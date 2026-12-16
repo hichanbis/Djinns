@@ -24,8 +24,9 @@ Le **Focus Time Battle** est un système de combat au tour par tour dynamique ce
 ### 2.1 Timeline et État « Focus »
 1. **Ordre initial :** Au début du combat, les unités (alliés et ennemis) sont placées sur la timeline selon leur **Agilité** (et en supposant une attaque simple de coût `0` pour les héros au départ).
 2. **Coût des commandes (délai) :** Chaque action possède un coût en unités de timeline qui détermine quand l'unité agira à nouveau :
-   - **Défense :** `-1` (agit plus tôt)
+   - **Garde (Défense) :** `0`
    - **Attaque simple / Objet :** `0`
+   - **Divination :** `0`
    - **Magie Niveau 1 (faible) :** `+2`
    - **Magie Niveau 2 (moyenne) :** `+3`
    - **Magie Niveau 3 (forte) :** `+4`
@@ -39,12 +40,12 @@ Le **Focus Time Battle** est un système de combat au tour par tour dynamique ce
   - Sa **défense est réduite pendant 1 tour**.
   - S'il était en état *Enhance*, celui-ci est annulé.
 
-### 2.3 Enhance (Exaltation)
-- Avant de choisir sa commande, un héros peut sacrifier **`N%` de ses HP max** (le pourcentage dépend du **Djinn équipé** via le Lien d'âme).
+### 2.3 Enhance *(nom provisoire)*
+- Avant de choisir sa commande, un héros peut sacrifier **`N%` de ses HP max** (le pourcentage et les bonus dépendent du **Djinn équipé** via le Lien d'âme).
 - **Effets de l'Enhance :**
   - Réduit la durée de **Focus** (permet d'agir plus vite sur la timeline).
-  - Augmente la **Défense** et/ou booste l'**impact** de la commande (sauf pour les objets).
-  - Permet de **regagner une partie des HP sacrifiés** si une faiblesse ennemie est touchée.
+  - Augmente la **Défense** et booste la puissance de la commande (**+10 %** pour un djinn faible jusqu'à **+30 %** pour un djinn fort, hors objets).
+  - Restaure **50 % des HP sacrifiés** si une faiblesse ennemie est touchée.
 - **Durée :** Reste actif jusqu'au prochain tour du personnage ou jusqu'à ce qu'il soit **Broken**.
 
 ### 2.4 Cases d'Opportunité sur la Timeline *(optionnel — à tester en prototype)*
@@ -65,10 +66,14 @@ Inspirées de *Trails of Cold Steel*, des cases bonus peuvent apparaître sur ce
 Vaincre un djinn uniquement par les dégâts ne fait que le repousser temporairement. Pour le bannir définitivement :
 1. **Divination :** Commande de combat permettant de percer les apparences du djinn pour révéler son **élément**, son **rang** et son **Nom véritable** (ainsi que ses faiblesses).
 2. **Domination :** Affaiblir le djinn / briser sa garde en combat.
-3. **Rituel du Calame (Bannissement) :** Bouton dédié en combat déclenchant une **mini-cutscene non jouable** : le bannisseur calligraphie le Nom du djinn dans les airs en traits de lumière avec son calame et prononce *« Ilā mārij min nār »*, dissolvant le djinn en **essence primordiale**.
+3. **Rituel du Calame (Bannissement) :** Bouton dédié en combat — débloqué dès que la **Divination est effectuée** et que le djinn est **affaibli** (`HP ≤ 25 %` ou en état `Break`) — déclenchant une **mini-cutscene non jouable** : le bannisseur calligraphie le Nom du djinn dans les airs en traits de lumière avec son calame et prononce *« Ilā mārij min nār »*, dissolvant le djinn en **essence primordiale**.
 
 ### 3.2 Éléments & Lien d'âme *(débloqué au Chapitre 3)*
-- **Les 6 éléments :** Eau, Terre, Feu, Vent, Lumière, Ténèbres *(table des faiblesses à finaliser en Phase 0)*.
+- **Les 4 éléments (cycle de faiblesses) :** **Eau > Feu > Vent > Terre > Eau**
+  - *Eau* bat *Feu*
+  - *Feu* bat *Vent*
+  - *Vent* bat *Terre*
+  - *Terre* bat *Eau*
 - **Lien d'âme :** Menu permettant d'équiper l'essence primordiale des djinns bannis sur un personnage (1 **Slot Actif** + **Slots Passifs** selon les maquettes), conférant des bonus de stats, des affinités élémentaires, des aptitudes magiques et le coût `N%` de son *Enhance*.
 
 ---

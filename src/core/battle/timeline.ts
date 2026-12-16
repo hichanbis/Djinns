@@ -1,7 +1,7 @@
 import { Combatant, CommandKind } from './types';
 
 export const COMMAND_DELAY_COST: Record<CommandKind, number> = {
-  defend: -1,
+  defend: 0,
   attack: 0,
   item: 0,
   divination: 0,

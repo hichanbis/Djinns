@@ -24,6 +24,7 @@ function makeCombatant(overrides: Partial<Combatant> = {}): Combatant {
     brokenTurns: 0,
     isEnhanced: false,
     enhanceHpCostPct: 15,
+    enhancePowerPct: 20,
     weaknesses: ['fire'],
     ...overrides,
   };

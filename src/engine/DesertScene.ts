@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { addInkOutline, createCelMaterial } from './celShader';
+import { loadCelModel } from './modelLoader';
 
 interface CharacterRig {
   root: THREE.Group;
-  leftLeg: THREE.Mesh;
-  rightLeg: THREE.Mesh;
-  leftArm: THREE.Mesh;
-  rightArm: THREE.Mesh;
+  leftLeg?: THREE.Object3D;
+  rightLeg?: THREE.Object3D;
+  leftArm?: THREE.Object3D;
+  rightArm?: THREE.Object3D;
 }
 
 export class DesertScene {
@@ -18,9 +19,11 @@ export class DesertScene {
   private clock = new THREE.Clock();
   private keys = new Set<string>();
   private character: CharacterRig;
+  private ifritGroup: THREE.Group | null = null;
   private riftMesh: THREE.Mesh;
   private embers: THREE.Points;
   private walkTime = 0;
+  private disposed = false;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -45,7 +48,10 @@ export class DesertScene {
     this.buildEnvironment();
     this.riftMesh = this.buildSkyRift();
     this.embers = this.buildEmbers();
-    this.character = this.buildCassim();
+    this.character = { root: new THREE.Group() };
+    this.scene.add(this.character.root);
+
+    void this.loadModels();
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
@@ -213,72 +219,38 @@ export class DesertScene {
     return points;
   }
 
-  private buildCassim(): CharacterRig {
-    const root = new THREE.Group();
+  private async loadModels(): Promise<void> {
+    try {
+      const [cassim, mahdi, ifrit] = await Promise.all([
+        loadCelModel('./models/cassim.glb'),
+        loadCelModel('./models/mahdi.glb'),
+        loadCelModel('./models/ifrit.glb'),
+      ]);
 
-    const tunicMat = createCelMaterial(0x2d4f8a);
-    const sashMat = createCelMaterial(0xa83232);
-    const skinMat = createCelMaterial(0xd99b72);
-    const hairMat = createCelMaterial(0x1e1a24);
-    const bootMat = createCelMaterial(0x4a3222);
+      if (this.disposed) return;
 
-    // Torso
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.85, 0.36), tunicMat);
-    torso.position.y = 1.25;
-    torso.castShadow = true;
-    addInkOutline(torso, 1.06);
+      this.character.root.add(cassim.root);
+      this.character.leftLeg = cassim.parts['LegL'];
+      this.character.rightLeg = cassim.parts['LegR'];
+      this.character.leftArm = cassim.parts['ArmL'];
+      this.character.rightArm = cassim.parts['ArmR'];
 
-    // Red sash
-    const sash = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.18, 0.38), sashMat);
-    sash.position.y = 0.9;
-    addInkOutline(sash, 1.05);
+      // Place Mahdi near the first sandstone arch
+      mahdi.root.position.set(-2.2, 0, -5.5);
+      mahdi.root.rotation.y = 0.45;
+      this.scene.add(mahdi.root);
 
-    // Head + Hair
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 0.46), skinMat);
-    head.position.y = 1.96;
-    head.castShadow = true;
-    addInkOutline(head, 1.06);
-
-    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.24, 0.52), hairMat);
-    hair.position.y = 2.16;
-    addInkOutline(hair, 1.04);
-
-    // Legs
-    const legGeo = new THREE.BoxGeometry(0.24, 0.72, 0.26);
-    const leftLeg = new THREE.Mesh(legGeo, bootMat);
-    leftLeg.position.set(-0.18, 0.42, 0);
-    leftLeg.castShadow = true;
-    addInkOutline(leftLeg, 1.06);
-
-    const rightLeg = new THREE.Mesh(legGeo, bootMat);
-    rightLeg.position.set(0.18, 0.42, 0);
-    rightLeg.castShadow = true;
-    addInkOutline(rightLeg, 1.06);
-
-    // Arms + Calame in left hand
-    const armGeo = new THREE.BoxGeometry(0.2, 0.68, 0.2);
-    const leftArm = new THREE.Mesh(armGeo, skinMat);
-    leftArm.position.set(-0.46, 1.25, 0);
-    leftArm.castShadow = true;
-    addInkOutline(leftArm, 1.06);
-
-    const calame = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.02, 0.03, 0.55, 6),
-      createCelMaterial(0x7cc6ff, 0x3b9eff)
-    );
-    calame.position.set(0, -0.35, 0.18);
-    calame.rotation.x = Math.PI / 2.5;
-    leftArm.add(calame);
-
-    const rightArm = new THREE.Mesh(armGeo, skinMat);
-    rightArm.position.set(0.46, 1.25, 0);
-    rightArm.castShadow = true;
-    addInkOutline(rightArm, 1.06);
-
-    root.add(torso, sash, head, hair, leftLeg, rightLeg, leftArm, rightArm);
-    this.scene.add(root);
-
-    return { root, leftLeg, rightLeg, leftArm, rightArm };
+      // Place Ifrit floating in front of the central arch for inspection
+      ifrit.root.position.set(2.4, 0.25, -8.5);
+      ifrit.root.rotation.y = -0.35;
+      const fireLight = new THREE.PointLight(0xff6a1a, 3.0, 9);
+      fireLight.position.set(0, 1.8, 0.5);
+      ifrit.root.add(fireLight);
+      this.ifritGroup = ifrit.root;
+      this.scene.add(ifrit.root);
+    } catch (err) {
+      console.error('Failed to load GLB character models:', err);
+    }
   }
 
   private handleResize = (): void => {
@@ -330,15 +302,15 @@ export class DesertScene {
 
       this.walkTime += dt * 10;
       const swing = Math.sin(this.walkTime) * 0.55;
-      this.character.leftLeg.rotation.x = swing;
-      this.character.rightLeg.rotation.x = -swing;
-      this.character.leftArm.rotation.x = -swing * 0.7;
-      this.character.rightArm.rotation.x = swing * 0.7;
+      if (this.character.leftLeg) this.character.leftLeg.rotation.x = swing;
+      if (this.character.rightLeg) this.character.rightLeg.rotation.x = -swing;
+      if (this.character.leftArm) this.character.leftArm.rotation.x = -swing * 0.7;
+      if (this.character.rightArm) this.character.rightArm.rotation.x = swing * 0.7;
     } else {
-      this.character.leftLeg.rotation.x *= 0.85;
-      this.character.rightLeg.rotation.x *= 0.85;
-      this.character.leftArm.rotation.x *= 0.85;
-      this.character.rightArm.rotation.x *= 0.85;
+      if (this.character.leftLeg) this.character.leftLeg.rotation.x *= 0.85;
+      if (this.character.rightLeg) this.character.rightLeg.rotation.x *= 0.85;
+      if (this.character.leftArm) this.character.leftArm.rotation.x *= 0.85;
+      if (this.character.rightArm) this.character.rightArm.rotation.x *= 0.85;
     }
 
     // Smooth third-person follow camera
@@ -361,15 +333,19 @@ export class DesertScene {
 
     this.updateMovement(dt);
 
-    // Subtle dimensional rift pulse and floating embers
+    // Subtle dimensional rift pulse, Ifrit hover, and floating embers
     const elapsed = this.clock.elapsedTime;
     this.riftMesh.rotation.z = 0.4 + Math.sin(elapsed * 0.8) * 0.05;
+    if (this.ifritGroup) {
+      this.ifritGroup.position.y = 0.25 + Math.sin(elapsed * 2.2) * 0.14;
+    }
     this.embers.rotation.y += dt * 0.05;
 
     this.renderer.render(this.scene, this.camera);
   };
 
   public dispose(): void {
+    this.disposed = true;
     if (this.animationFrameId !== null) {
       cancelAnimationFrame(this.animationFrameId);
     }

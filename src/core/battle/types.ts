@@ -1,4 +1,4 @@
-export type ElementType = 'water' | 'earth' | 'fire' | 'wind' | 'light' | 'dark';
+export type ElementType = 'water' | 'fire' | 'wind' | 'earth';
 
 export type CommandKind = 'attack' | 'item' | 'defend' | 'magic_1' | 'magic_2' | 'magic_3' | 'banish' | 'divination';
 
@@ -33,6 +33,8 @@ export interface Combatant {
   isEnhanced: boolean;
   /** Cost in % of maxHp to activate Enhance (depends on equipped Djinn) */
   enhanceHpCostPct: number;
+  /** Power boost % when Enhance is active (10% weak djinn -> 30% strong djinn) */
+  enhancePowerPct: number;
   weaknesses: ElementType[];
 }
 
