@@ -222,9 +222,9 @@ export class DesertScene {
   private async loadModels(): Promise<void> {
     try {
       const [cassim, mahdi, ifrit] = await Promise.all([
-        loadCelModel('./models/cassim.glb'),
-        loadCelModel('./models/mahdi.glb'),
-        loadCelModel('./models/ifrit.glb'),
+        loadCelModel('./models/cassim.glb?v=2'),
+        loadCelModel('./models/mahdi.glb?v=2'),
+        loadCelModel('./models/ifrit.glb?v=2'),
       ]);
 
       if (this.disposed) return;
