@@ -29,9 +29,12 @@ export async function loadCelModel(url: string, outlineThickness = 1.035): Promi
 
       const srcMat = obj.material as THREE.MeshStandardMaterial;
       const hasEmissive = srcMat.emissive && (srcMat.emissive.r > 0.05 || srcMat.emissive.g > 0.05 || srcMat.emissive.b > 0.05);
+      const hasVertexColors = Boolean(obj.geometry.attributes.color);
 
       obj.material = new THREE.MeshToonMaterial({
         color: srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff),
+        map: srcMat.map ?? null,
+        vertexColors: hasVertexColors,
         gradientMap: getToonGradientMap(),
         emissive: hasEmissive ? srcMat.emissive.clone() : new THREE.Color(0x000000),
         emissiveIntensity: hasEmissive ? 1.2 : 0,
