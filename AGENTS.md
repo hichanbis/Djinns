@@ -167,6 +167,8 @@ Transformer les maquettes approuvées en écrans interactifs selon les règles d
 
 Vérifier dans le navigateur un parcours complet de l'ouverture du menu au retour en jeu. Pour le Lien d'âme, choisir un personnage, prévisualiser les effets d'une essence, l'équiper, puis rouvrir le menu pour vérifier que le choix est conservé.
 
+Pour une règle de combat, vérifier l’aperçu et l’exécution sur le même parcours en jeu. Observer l’aperçu avant validation, l’état pendant l’attente, puis l’ordre des actions et le moment où la ressource est débitée. Inclure un cas limite qui départage les interprétations. En duel, une aptitude à `+2` doit ainsi s’exécuter après deux tours du même adversaire et débiter ses AP au déclenchement.
+
 ### 6.2 Cinématiques en temps réel
 
 Scripter dans le moteur la mise en scène des cinématiques en temps réel à partir du scénario et des assets du jeu. Le script orchestre les caméras, les déplacements, les animations, les dialogues, les sous-titres et les sons. Préparer les animations spécifiques à la scène dans Blender si nécessaire, puis les déclencher depuis le jeu.
@@ -278,6 +280,8 @@ Avant de considérer une modification du code comme terminée :
 4. Inspecter les modifications visuelles dans le navigateur.
 5. Inspecter les assets modifiés dans le jeu réel.
 6. Vérifier le déploiement et la page publiée lorsque celui-ci est concerné.
+
+Après un push qui déclenche un déploiement, attendre la réussite du workflow et vérifier que la page publique sert les fichiers attendus pour le commit poussé. Pour un asset remplacé, vérifier le fichier publié en le comparant à l’export livré.
 
 Commandes historiques :
 - `npm run dev` — serveur de développement Vite.
