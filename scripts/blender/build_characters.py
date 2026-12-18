@@ -19,7 +19,7 @@ from lib_stylized import (
     reset_scene,
 )
 
-OUT_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "public", "models"))
+OUT_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", "public", "models"))
 
 
 def build_cassim():

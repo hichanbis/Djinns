@@ -1,0 +1,24 @@
+﻿{
+    "exclude": [
+        "find-skills",
+        "ge-daily-activity",
+        "ge-dev-grooming",
+        "ge-fixtures-to-ui-dossier",
+        "ge-github-management",
+        "ge-grill-me",
+        "ge-jira-management",
+        "ge-powerpoint-builder",
+        "ge-qa-execution",
+        "ge-qa-grooming",
+        "ge-qa-reporting",
+        "ge-qa-test-error-management",
+        "ge-qa-ui-automation",
+        "ge-skill-contributor",
+        "ge-skill-manager",
+        "ge-teams-management",
+        "ge-to-tickets",
+        "ge-unit-test-rules",
+        "ge-weekly-ai-digest",
+        "ge-xray-management"
+    ]
+}
