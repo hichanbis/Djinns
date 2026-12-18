@@ -120,6 +120,7 @@ body,
 
 /* Game viewport & HUD */
 .game-viewport {
+  --hud-inset: clamp(0.75rem, 2.4vw, 1.75rem);
   position: relative;
   width: 100%;
   height: 100%;
@@ -130,65 +131,245 @@ body,
   height: 100%;
 }
 
-.hud-top-left {
+.canvas-host canvas {
+  display: block;
+}
+
+.opening-menu {
   position: absolute;
-  top: 1.25rem;
-  left: 1.25rem;
-  padding: 0.7rem 1.1rem;
-  background: rgba(15, 19, 34, 0.78);
+  inset: var(--hud-inset) auto auto var(--hud-inset);
+}
+
+.opening-objective {
+  position: absolute;
+  inset: var(--hud-inset) var(--hud-inset) auto auto;
+  max-width: calc(100% - 9rem);
+  padding: 0.65rem 1rem 0.7rem 1.2rem;
   border: 1px solid var(--border-gold);
-  backdrop-filter: blur(6px);
-}
-
-.hud-location {
-  font-family: Georgia, serif;
+  border-right: 3px solid var(--gold);
+  background: linear-gradient(110deg, #121423d9, #191620f5);
+  box-shadow: 0 0.35rem 1.25rem #08090d40;
   font-size: 1rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.opening-location {
+  margin-bottom: 0.2rem;
   color: var(--gold-bright);
-  letter-spacing: 0.04em;
-}
-
-.hud-objective {
-  margin-top: 0.2rem;
-  font-size: 0.82rem;
-  color: var(--ink-muted);
-}
-
-.hud-top-right {
-  position: absolute;
-  top: 1.25rem;
-  right: 1.25rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
 }
 
 .btn-hud {
-  padding: 0.55rem 1rem;
-  font-size: 0.82rem;
-  color: var(--parchment);
-  background: rgba(15, 19, 34, 0.82);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.95rem;
   border: 1px solid var(--border-gold);
+  color: var(--parchment);
+  background: #111421ed;
   cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .btn-hud:hover {
-  background: rgba(23, 35, 66, 0.95);
+  border-color: var(--gold-bright);
+  background: #242238;
 }
 
-.hud-bottom-left {
+.btn-hud:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 3px;
+}
+
+.btn-hud-accent {
+  border-color: var(--gold-bright);
+  color: #20170d;
+  background: linear-gradient(155deg, var(--gold-bright), var(--gold));
+}
+
+.btn-hud-accent:hover {
+  background: var(--gold-bright);
+}
+
+.opening-controls {
   position: absolute;
-  bottom: 1.25rem;
-  left: 1.25rem;
-  padding: 0.65rem 1rem;
-  background: rgba(15, 19, 34, 0.78);
-  border: 1px solid rgba(217, 177, 95, 0.3);
-  font-size: 0.82rem;
-  color: var(--ink-muted);
+  inset: auto auto var(--hud-inset) var(--hud-inset);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border-gold);
+  color: var(--parchment);
+  background: #111421ed;
+  font-size: 0.78rem;
+}
+
+.opening-keys {
+  display: flex;
+  gap: 0.25rem;
 }
 
 .hud-key {
-  display: inline-block;
-  padding: 0.1rem 0.45rem;
-  margin-right: 0.3rem;
+  display: inline-grid;
+  min-width: 1.45rem;
+  min-height: 1.45rem;
+  place-items: center;
+  padding: 0 0.28rem;
+  border: 1px solid currentColor;
+  border-radius: 0.15rem;
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: 0.73rem;
+  font-weight: 600;
+}
+
+.btn-hud-accent .hud-key {
+  color: inherit;
+}
+
+.opening-interaction {
+  position: absolute;
+  inset: auto auto var(--hud-inset) 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--hud-inset));
+  border-color: var(--gold);
+  box-shadow: 0 0.3rem 1.2rem #08090d70;
+}
+
+.opening-dialogue,
+.opening-result {
+  max-height: calc(100% - 2 * var(--hud-inset));
+  overflow: auto;
+  padding: clamp(1rem, 3vw, 1.9rem);
+  border: 1px solid var(--border-gold);
+  border-top: 2px solid var(--gold);
+  background: linear-gradient(135deg, #211d28fa, #0d101cf7 70%);
+  box-shadow: 0 0.75rem 3rem #08090dab;
+}
+
+.opening-dialogue {
+  position: absolute;
+  inset: auto 0 var(--hud-inset);
+  width: min(45rem, calc(100% - 2 * var(--hud-inset)));
+  margin-inline: auto;
+}
+
+.opening-speaker {
+  margin-bottom: 0.45rem;
+  color: var(--gold-bright);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.35rem, 2.8vw, 2rem);
+  font-weight: 600;
+}
+
+.opening-line {
+  min-height: 3.2em;
+  color: var(--parchment);
+  font-size: clamp(1rem, 1.8vw, 1.16rem);
+  line-height: 1.58;
+}
+
+.opening-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+}
+
+.opening-overlay,
+.opening-loading {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: var(--hud-inset);
+}
+
+.opening-overlay {
+  inset: 0;
+  background: radial-gradient(ellipse at center, #0d101c45, #0d101cc7);
+}
+
+.opening-loading {
+  inset: 0;
+  color: var(--gold-bright);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.25rem;
+  text-align: center;
+  text-shadow: 0 1px 5px #0d101c;
+  pointer-events: none;
+}
+
+.opening-result {
+  width: min(28rem, 100%);
+  text-align: center;
+}
+
+.opening-result h1 {
+  color: var(--gold-bright);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.5rem, 4vw, 2.35rem);
+  font-weight: 600;
+}
+
+.opening-result .opening-actions {
+  justify-content: center;
+  margin-top: 1.25rem;
+}
+
+.desert-waypoint {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 0.22rem 0.6rem;
   border: 1px solid var(--border-gold);
   color: var(--gold-bright);
-  font-size: 0.75rem;
+  background: #111421ed;
+  box-shadow: 0 0.18rem 0.65rem #17141770;
+  font-size: 0.82rem;
   font-weight: 600;
+  pointer-events: none;
+}
+
+.desert-waypoint::after {
+  position: absolute;
+  bottom: -0.5rem;
+  left: calc(50% - 0.23rem);
+  width: 0.46rem;
+  height: 0.46rem;
+  transform: rotate(45deg);
+  border: 1px solid #392b23;
+  background: var(--gold-bright);
+  content: '';
+}
+
+@media (max-width: 47rem) {
+  .opening-interaction {
+    bottom: calc(var(--hud-inset) + 2.9rem);
+  }
+}
+
+@media (max-width: 20rem) {
+  .opening-objective {
+    top: calc(var(--hud-inset) + 3.25rem);
+    max-width: calc(100% - 2 * var(--hud-inset));
+  }
+
+  .opening-controls {
+    right: var(--hud-inset);
+  }
+
+  .opening-interaction {
+    bottom: calc(var(--hud-inset) + 3.75rem);
+  }
 }

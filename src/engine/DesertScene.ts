@@ -1,256 +1,212 @@
 import * as THREE from 'three';
-import { addInkOutline, createCelMaterial } from './celShader';
-import { loadCelModel } from './modelLoader';
+import { disposeModel, loadCelModel, loadEnvironment, type LoadedModel } from './modelLoader';
 
-interface CharacterRig {
-  root: THREE.Group;
-  leftLeg?: THREE.Object3D;
-  rightLeg?: THREE.Object3D;
-  leftArm?: THREE.Object3D;
-  rightArm?: THREE.Object3D;
+export type SceneStatus = 'loading' | 'ready' | 'error';
+type ScenePhase = 'exploring' | 'dialogue' | 'complete';
+type ActorMotion = 'Idle' | 'Walk' | 'Talk';
+
+interface SceneEvents {
+  onStatus: (status: SceneStatus) => void;
+  onProximity: (canTalk: boolean) => void;
 }
 
+interface Actor {
+  root: THREE.Group;
+  mixer: THREE.AnimationMixer;
+  clips: THREE.AnimationClip[];
+  currentAction?: THREE.AnimationAction;
+}
+
+const movementKeys = new Set([
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyQ',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+]);
+
+const mahdiPosition = { x: -1.6, z: -8.5 };
+const talkDistance = 2;
+const walkPlayback = 1.3;
+const walkSpeed = 0.85 * walkPlayback;
+
 export class DesertScene {
-  private scene: THREE.Scene;
+  private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
-  private container: HTMLElement;
-  private animationFrameId: number | null = null;
+  private waypoint = document.createElement('span');
+  private animationFrameId = 0;
   private clock = new THREE.Clock();
   private keys = new Set<string>();
-  private character: CharacterRig;
-  private ifritGroup: THREE.Group | null = null;
-  private riftMesh: THREE.Mesh;
-  private embers: THREE.Points;
-  private walkTime = 0;
+  private raycaster = new THREE.Raycaster();
+  private cameraPosition = new THREE.Vector3();
+  private cameraTarget = new THREE.Vector3();
+  private cameraAim = new THREE.Vector3(0, 1.13, 0);
+  private waypointPosition = new THREE.Vector3();
+  private ground: THREE.Mesh | null = null;
+  private cassim: Actor | null = null;
+  private mahdi: Actor | null = null;
+  private phase: ScenePhase = 'exploring';
+  private speaker: string | null = null;
+  private canTalk = false;
   private disposed = false;
 
-  constructor(container: HTMLElement) {
-    this.container = container;
-    this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x161b33);
-    this.scene.fog = new THREE.FogExp2(0x1b213c, 0.018);
-
-    const width = container.clientWidth || window.innerWidth;
-    const height = container.clientHeight || window.innerHeight;
-
-    this.camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 200);
-    this.camera.position.set(0, 4.5, 8);
+  constructor(
+    private container: HTMLElement,
+    private events: SceneEvents,
+  ) {
+    this.scene.fog = new THREE.FogExp2(0xdfb88e, 0.013);
+    this.camera = new THREE.PerspectiveCamera(51, 1, 0.1, 180);
+    this.camera.position.set(0, 2.85, 6.4);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    container.appendChild(this.renderer.domElement);
+    this.container.appendChild(this.renderer.domElement);
+
+    this.waypoint.className = 'desert-waypoint';
+    this.waypoint.ariaHidden = 'true';
+    this.waypoint.textContent = 'Mahdi';
+    this.waypoint.hidden = true;
+    this.container.appendChild(this.waypoint);
 
     this.setupLights();
-    this.buildEnvironment();
-    this.riftMesh = this.buildSkyRift();
-    this.embers = this.buildEmbers();
-    this.character = { root: new THREE.Group() };
-    this.scene.add(this.character.root);
-
-    void this.loadModels();
+    this.addSky();
+    this.handleResize();
+    void this.loadAssets();
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
-
+    window.addEventListener('blur', this.clearKeys);
     this.animate();
   }
 
   private setupLights(): void {
-    const hemi = new THREE.HemisphereLight(0x8ea8ff, 0x7a5130, 0.75);
-    this.scene.add(hemi);
+    this.scene.add(new THREE.HemisphereLight(0xffeed9, 0x976c54, 1.8));
 
-    const dirLight = new THREE.DirectionalLight(0xffcf8b, 1.8);
-    dirLight.position.set(14, 22, 10);
-    dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(1024, 1024);
-    dirLight.shadow.camera.near = 1;
-    dirLight.shadow.camera.far = 70;
-    const d = 22;
-    dirLight.shadow.camera.left = -d;
-    dirLight.shadow.camera.right = d;
-    dirLight.shadow.camera.top = d;
-    dirLight.shadow.camera.bottom = -d;
-    this.scene.add(dirLight);
+    const sun = new THREE.DirectionalLight(0xffdfae, 2.35);
+    sun.position.set(13, 19, 2);
+    sun.target.position.set(0, 0, -11);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -24;
+    sun.shadow.camera.right = 24;
+    sun.shadow.camera.top = 24;
+    sun.shadow.camera.bottom = -24;
+    sun.shadow.camera.far = 62;
+    sun.shadow.bias = -0.0002;
+    sun.shadow.normalBias = 0.01;
+    this.scene.add(sun, sun.target);
   }
 
-  private getTerrainHeight(x: number, z: number): number {
-    const dist = Math.hypot(x, z);
-    // PlaneGeometry is rotated -PI/2 around X, so local +Y maps to world -Z
-    return dist > 6 ? Math.sin(x * 0.15) * Math.cos(-z * 0.15) * 0.85 : 0;
-  }
-
-  private buildEnvironment(): void {
-    // Sandstone desert floor
-    const groundGeo = new THREE.PlaneGeometry(140, 140, 32, 32);
-    const pos = groundGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      pos.setZ(i, this.getTerrainHeight(x, -y));
-    }
-    groundGeo.computeVertexNormals();
-
-    const groundMat = createCelMaterial(0xc89a64);
-    const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    this.scene.add(ground);
-
-    // Stylized Arabian sandstone arches along the route
-    const archPositions = [
-      { x: 0, z: -10 },
-      { x: 0, z: -24 },
-      { x: -12, z: -16 },
-    ];
-    for (const p of archPositions) {
-      this.createSandstoneArch(p.x, p.z);
-    }
-
-    // Scattered sandstone rocks
-    const rockGeo = new THREE.DodecahedronGeometry(0.9, 0);
-    const rockMat = createCelMaterial(0x9a6d45);
-    const rockCoords = [
-      [-6, -4],
-      [7, -7],
-      [-9, -14],
-      [10, -18],
-      [5, 4],
-    ];
-    for (const [rx, rz] of rockCoords) {
-      const rock = new THREE.Mesh(rockGeo, rockMat);
-      const groundY = this.getTerrainHeight(rx, rz);
-      rock.position.set(rx, groundY + 0.28, rz);
-      rock.rotation.set(rx * 0.3, rz * 0.5, 0);
-      rock.scale.set(1.2, 0.8, 1.0);
-      rock.castShadow = true;
-      rock.receiveShadow = true;
-      addInkOutline(rock, 1.05);
-      this.scene.add(rock);
-    }
-  }
-
-  private createSandstoneArch(x: number, z: number): void {
-    const group = new THREE.Group();
-    const baseY = this.getTerrainHeight(x, z);
-    group.position.set(x, baseY - 0.35, z);
-
-    const stoneMat = createCelMaterial(0xd9b382);
-    const pillarGeo = new THREE.BoxGeometry(1.1, 4.4, 1.1);
-
-    const leftPillar = new THREE.Mesh(pillarGeo, stoneMat);
-    leftPillar.position.set(-2.6, 2.2, 0);
-    leftPillar.castShadow = true;
-    leftPillar.receiveShadow = true;
-    addInkOutline(leftPillar, 1.03);
-
-    const rightPillar = new THREE.Mesh(pillarGeo, stoneMat);
-    rightPillar.position.set(2.6, 2.2, 0);
-    rightPillar.castShadow = true;
-    rightPillar.receiveShadow = true;
-    addInkOutline(rightPillar, 1.03);
-
-    const lintelGeo = new THREE.BoxGeometry(6.8, 1.0, 1.3);
-    const lintel = new THREE.Mesh(lintelGeo, stoneMat);
-    lintel.position.set(0, 4.8, 0);
-    lintel.castShadow = true;
-    addInkOutline(lintel, 1.03);
-
-    // Warm brass lantern hanging in the center
-    const lanternGeo = new THREE.OctahedronGeometry(0.28, 0);
-    const lanternMat = createCelMaterial(0xffcf6e, 0xffaa33);
-    const lantern = new THREE.Mesh(lanternGeo, lanternMat);
-    lantern.position.set(0, 3.9, 0);
-
-    const lanternLight = new THREE.PointLight(0xffa940, 2.5, 10);
-    lanternLight.position.set(0, 3.8, 0);
-
-    group.add(leftPillar, rightPillar, lintel, lantern, lanternLight);
-    this.scene.add(group);
-  }
-
-  private buildSkyRift(): THREE.Mesh {
-    const riftGeo = new THREE.TorusGeometry(4.5, 0.35, 8, 24);
-    const riftMat = new THREE.MeshBasicMaterial({
-      color: 0xff8c42,
-      wireframe: false,
+  private addSky(): void {
+    const material = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        horizon: { value: new THREE.Color(0xe5c099) },
+        daylight: { value: new THREE.Color(0xb6cbd3) },
+        haze: { value: new THREE.Color(0xf8ddaa) },
+      },
+      vertexShader: `
+        varying vec3 skyPosition;
+        void main() {
+          skyPosition = (modelMatrix * vec4(position, 1.0)).xyz;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 horizon;
+        uniform vec3 daylight;
+        uniform vec3 haze;
+        varying vec3 skyPosition;
+        void main() {
+          vec3 direction = normalize(skyPosition - cameraPosition);
+          float elevation = smoothstep(0.0, 0.48, direction.y);
+          float sunlight = pow(max(dot(direction, normalize(vec3(0.8, 0.1, -0.5))), 0.0), 4.0);
+          vec3 color = mix(horizon, daylight, elevation);
+          gl_FragColor = vec4(mix(color, haze, sunlight * 0.55), 1.0);
+          #include <colorspace_fragment>
+        }
+      `,
     });
-    const rift = new THREE.Mesh(riftGeo, riftMat);
-    rift.position.set(0, 18, -48);
-    rift.rotation.set(0.3, 0.2, 0.4);
-    rift.scale.set(2.2, 0.65, 1);
-
-    const innerGeo = new THREE.PlaneGeometry(16, 4.5);
-    const innerMat = new THREE.MeshBasicMaterial({
-      color: 0x3b1e54,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.85,
-    });
-    const inner = new THREE.Mesh(innerGeo, innerMat);
-    rift.add(inner);
-
-    this.scene.add(rift);
-    return rift;
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(122, 32, 16), material);
+    sky.renderOrder = -1;
+    this.scene.add(sky);
   }
 
-  private buildEmbers(): THREE.Points {
-    const count = 90;
-    const positions = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 40;
-      positions[i * 3 + 1] = Math.random() * 8 + 0.5;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 40;
+  private async loadAssets(): Promise<void> {
+    const [environment, cassim, mahdi] = await Promise.allSettled([
+      loadEnvironment('./models/bala-road.glb'),
+      loadCelModel('./models/cassim-opening.glb'),
+      loadCelModel('./models/mahdi-opening.glb'),
+    ]);
+
+    if (this.disposed || environment.status === 'rejected' || cassim.status === 'rejected' || mahdi.status === 'rejected') {
+      if (environment.status === 'fulfilled') disposeModel(environment.value);
+      if (cassim.status === 'fulfilled') disposeModel(cassim.value.root);
+      if (mahdi.status === 'fulfilled') disposeModel(mahdi.value.root);
+      if (!this.disposed) this.events.onStatus('error');
+      return;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const mat = new THREE.PointsMaterial({
-      color: 0xffc86b,
-      size: 0.14,
-      transparent: true,
-      opacity: 0.8,
+
+    const ground = environment.value.getObjectByName('WalkableGround');
+    if (!(ground instanceof THREE.Mesh)) {
+      disposeModel(environment.value);
+      disposeModel(cassim.value.root);
+      disposeModel(mahdi.value.root);
+      this.events.onStatus('error');
+      return;
+    }
+
+    this.ground = ground;
+    environment.value.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.receiveShadow = object === ground;
+        object.castShadow = object !== ground;
+      }
     });
-    const points = new THREE.Points(geo, mat);
-    this.scene.add(points);
-    return points;
+    this.scene.add(environment.value);
+    environment.value.updateMatrixWorld(true);
+
+    this.cassim = this.addActor(cassim.value, 0, 1.5, Math.PI);
+    this.mahdi = this.addActor(mahdi.value, mahdiPosition.x, mahdiPosition.z, 0.36);
+    this.events.onStatus('ready');
   }
 
-  private async loadModels(): Promise<void> {
-    try {
-      const [cassim, mahdi, ifrit] = await Promise.all([
-        loadCelModel('./models/cassim.glb?v=2'),
-        loadCelModel('./models/mahdi.glb?v=2'),
-        loadCelModel('./models/ifrit.glb?v=2'),
-      ]);
+  private addActor(model: LoadedModel, x: number, z: number, heading: number): Actor {
+    const root = new THREE.Group();
+    root.add(model.root);
+    root.position.set(x, this.groundHeightAt(x, z), z);
+    root.rotation.y = heading;
+    this.scene.add(root);
+    const actor = { root, clips: model.animations, mixer: new THREE.AnimationMixer(model.root) };
+    this.playMotion(actor, 'Idle');
+    return actor;
+  }
 
-      if (this.disposed) return;
+  private playMotion(actor: Actor, motion: ActorMotion): void {
+    const clip = THREE.AnimationClip.findByName(actor.clips, motion)
+      ?? THREE.AnimationClip.findByName(actor.clips, 'Idle');
+    if (!clip || actor.currentAction?.getClip() === clip) return;
 
-      this.character.root.add(cassim.root);
-      this.character.leftLeg = cassim.parts['LegL'];
-      this.character.rightLeg = cassim.parts['LegR'];
-      this.character.leftArm = cassim.parts['ArmL'];
-      this.character.rightArm = cassim.parts['ArmR'];
-
-      // Place Mahdi near the first sandstone arch
-      mahdi.root.position.set(-2.2, 0, -5.5);
-      mahdi.root.rotation.y = 0.45;
-      this.scene.add(mahdi.root);
-
-      // Place Ifrit floating in front of the central arch for inspection
-      ifrit.root.position.set(2.4, 0.25, -8.5);
-      ifrit.root.rotation.y = -0.35;
-      const fireLight = new THREE.PointLight(0xff6a1a, 3.0, 9);
-      fireLight.position.set(0, 1.8, 0.5);
-      ifrit.root.add(fireLight);
-      this.ifritGroup = ifrit.root;
-      this.scene.add(ifrit.root);
-    } catch (err) {
-      console.error('Failed to load GLB character models:', err);
+    const next = actor.mixer.clipAction(clip);
+    next.reset().setEffectiveTimeScale(clip.name === 'Walk' ? walkPlayback : 1);
+    if (clip.name === 'Talk') {
+      next.setLoop(THREE.LoopOnce, 1);
+      next.clampWhenFinished = true;
     }
+    next.fadeIn(0.2).play();
+    actor.currentAction?.fadeOut(0.2);
+    actor.currentAction = next;
+  }
+
+  private groundHeightAt(x: number, z: number): number {
+    if (!this.ground) return 0;
+    this.raycaster.ray.origin.set(x, 30, z);
+    this.raycaster.ray.direction.set(0, -1, 0);
+    return this.raycaster.intersectObject(this.ground, false)[0]?.point.y ?? 0;
   }
 
   private handleResize = (): void => {
@@ -261,100 +217,141 @@ export class DesertScene {
     this.renderer.setSize(width, height);
   };
 
-  private handleKeyDown = (e: KeyboardEvent): void => {
-    this.keys.add(e.code);
+  private handleKeyDown = (event: KeyboardEvent): void => {
+    if (this.phase !== 'exploring' || !movementKeys.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    this.keys.add(event.code);
   };
 
-  private handleKeyUp = (e: KeyboardEvent): void => {
-    this.keys.delete(e.code);
+  private handleKeyUp = (event: KeyboardEvent): void => {
+    this.keys.delete(event.code);
   };
 
-  private updateMovement(dt: number): void {
-    let moveX = 0;
-    let moveZ = 0;
+  private clearKeys = (): void => {
+    this.keys.clear();
+  };
 
-    // Support both QWERTY (W/A/S/D), AZERTY (Z/Q/S/D), and Arrow keys
-    if (this.keys.has('KeyW') || this.keys.has('KeyZ') || this.keys.has('ArrowUp')) moveZ -= 1;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ += 1;
-    if (this.keys.has('KeyA') || this.keys.has('KeyQ') || this.keys.has('ArrowLeft')) moveX -= 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
+  public updatePhase(phase: ScenePhase, speaker: string | null): void {
+    this.phase = phase;
+    this.speaker = speaker;
+    if (phase !== 'exploring') this.clearKeys();
+  }
 
-    const isMoving = moveX !== 0 || moveZ !== 0;
-    if (isMoving) {
-      const len = Math.hypot(moveX, moveZ);
-      moveX /= len;
-      moveZ /= len;
+  private updateMovement(cassim: Actor, mahdi: Actor, dt: number): boolean {
+    const right = this.keys.has('KeyD') || this.keys.has('ArrowRight');
+    const left = this.keys.has('KeyA') || this.keys.has('KeyQ') || this.keys.has('ArrowLeft');
+    const backward = this.keys.has('KeyS') || this.keys.has('ArrowDown');
+    const forward = this.keys.has('KeyW') || this.keys.has('KeyZ') || this.keys.has('ArrowUp');
+    const dx = Number(right) - Number(left);
+    const dz = Number(backward) - Number(forward);
+    const length = Math.hypot(dx, dz);
 
-      const speed = 6.2;
-      this.character.root.position.x = THREE.MathUtils.clamp(
-        this.character.root.position.x + moveX * speed * dt,
-        -28,
-        28
-      );
-      this.character.root.position.z = THREE.MathUtils.clamp(
-        this.character.root.position.z + moveZ * speed * dt,
-        -35,
-        25
-      );
+    if (length === 0) return false;
 
-      const targetAngle = Math.atan2(moveX, moveZ);
-      this.character.root.rotation.y = targetAngle;
-
-      this.walkTime += dt * 10;
-      const swing = Math.sin(this.walkTime) * 0.55;
-      if (this.character.leftLeg) this.character.leftLeg.rotation.x = swing;
-      if (this.character.rightLeg) this.character.rightLeg.rotation.x = -swing;
-      if (this.character.leftArm) this.character.leftArm.rotation.x = -swing * 0.7;
-      if (this.character.rightArm) this.character.rightArm.rotation.x = swing * 0.7;
-    } else {
-      if (this.character.leftLeg) this.character.leftLeg.rotation.x *= 0.85;
-      if (this.character.rightLeg) this.character.rightLeg.rotation.x *= 0.85;
-      if (this.character.leftArm) this.character.leftArm.rotation.x *= 0.85;
-      if (this.character.rightArm) this.character.rightArm.rotation.x *= 0.85;
+    const player = cassim.root.position;
+    const companion = mahdi.root.position;
+    const step = (walkSpeed * dt) / length;
+    let x = THREE.MathUtils.clamp(player.x + dx * step, -7.8, 7.8);
+    let z = THREE.MathUtils.clamp(player.z + dz * step, -24, 4.5);
+    const distance = Math.hypot(x - companion.x, z - companion.z);
+    const personalSpace = 0.75;
+    if (distance < personalSpace && distance > 0) {
+      x = companion.x + (x - companion.x) * personalSpace / distance;
+      z = companion.z + (z - companion.z) * personalSpace / distance;
     }
 
-    // Smooth third-person follow camera
-    const targetCamPos = new THREE.Vector3(
-      this.character.root.position.x,
-      this.character.root.position.y + 4.2,
-      this.character.root.position.z + 7.5
-    );
-    this.camera.position.lerp(targetCamPos, Math.min(1, dt * 6));
-    this.camera.lookAt(
-      this.character.root.position.x,
-      this.character.root.position.y + 1.4,
-      this.character.root.position.z - 1.0
-    );
+    const moved = Math.hypot(x - player.x, z - player.z) > 0.001;
+    player.set(x, this.groundHeightAt(x, z), z);
+    this.turnActor(cassim, Math.atan2(dx, dz), dt);
+    return moved;
+  }
+
+  private turnActor(actor: Actor, heading: number, dt: number): void {
+    const difference = heading - actor.root.rotation.y;
+    const shortestTurn = Math.atan2(Math.sin(difference), Math.cos(difference));
+    actor.root.rotation.y += shortestTurn * (1 - Math.exp(-14 * dt));
+  }
+
+  private updateCamera(cassim: Actor, mahdi: Actor, dt: number): void {
+    const player = cassim.root.position;
+    const companion = mahdi.root.position;
+    if (this.phase === 'exploring') {
+      this.cameraPosition.set(player.x, player.y + 2.85, player.z + 4.9);
+      this.cameraTarget.set(player.x, player.y + 1.13, player.z - 1.55);
+    } else {
+      const dx = companion.x - player.x;
+      const dz = companion.z - player.z;
+      const distance = Math.hypot(dx, dz);
+      const side = dz < 0 ? 1 : -1;
+      this.turnActor(cassim, Math.atan2(dx, dz), dt);
+      this.turnActor(mahdi, Math.atan2(-dx, -dz), dt);
+
+      this.cameraTarget.copy(player).lerp(companion, 0.5);
+      this.cameraTarget.y += 0.95;
+      this.cameraPosition.copy(this.cameraTarget);
+      const framing = 4.2 / Math.min(1, this.camera.aspect + 0.25);
+      this.cameraPosition.x -= dz * side * framing / distance;
+      this.cameraPosition.y += 0.9;
+      this.cameraPosition.z += dx * side * framing / distance + 0.6;
+    }
+    const blend = 1 - Math.exp(-8 * dt);
+    this.camera.position.lerp(this.cameraPosition, blend);
+    this.cameraAim.lerp(this.cameraTarget, blend);
+    this.camera.lookAt(this.cameraAim);
+  }
+
+  private updateWaypoint(cassim: Actor, mahdi: Actor): void {
+    const player = cassim.root.position;
+    const companion = mahdi.root.position;
+    const nearby = this.phase === 'exploring'
+      && Math.hypot(player.x - companion.x, player.z - companion.z) <= talkDistance;
+    if (nearby !== this.canTalk) {
+      this.canTalk = nearby;
+      this.events.onProximity(nearby);
+    }
+
+    this.waypoint.hidden = this.phase !== 'exploring';
+    if (this.waypoint.hidden) return;
+    this.camera.updateMatrixWorld();
+    this.waypointPosition.copy(companion);
+    this.waypointPosition.y += 1.99;
+    this.waypointPosition.applyMatrix4(this.camera.matrixWorldInverse);
+    const behind = this.waypointPosition.z > -this.camera.near;
+    if (!behind) this.waypointPosition.applyMatrix4(this.camera.projectionMatrix);
+
+    const x = THREE.MathUtils.clamp(50 + this.waypointPosition.x * 50, 9, 91);
+    const y = behind ? 80 : THREE.MathUtils.clamp(50 - this.waypointPosition.y * 50, 16, 80);
+    this.waypoint.style.left = `${x}%`;
+    this.waypoint.style.top = `${y}%`;
   }
 
   private animate = (): void => {
     this.animationFrameId = requestAnimationFrame(this.animate);
     const dt = Math.min(this.clock.getDelta(), 0.05);
-
-    this.updateMovement(dt);
-
-    // Subtle dimensional rift pulse, Ifrit hover, and floating embers
-    const elapsed = this.clock.elapsedTime;
-    this.riftMesh.rotation.z = 0.4 + Math.sin(elapsed * 0.8) * 0.05;
-    if (this.ifritGroup) {
-      this.ifritGroup.position.y = 0.25 + Math.sin(elapsed * 2.2) * 0.14;
+    if (this.cassim && this.mahdi) {
+      const moving = this.phase === 'exploring' && this.updateMovement(this.cassim, this.mahdi, dt);
+      this.playMotion(this.cassim, moving ? 'Walk' : 'Idle');
+      this.playMotion(this.mahdi, this.phase === 'dialogue' && this.speaker === 'Mahdi' ? 'Talk' : 'Idle');
+      this.cassim.mixer.update(dt);
+      this.mahdi.mixer.update(dt);
+      this.updateCamera(this.cassim, this.mahdi, dt);
+      this.updateWaypoint(this.cassim, this.mahdi);
     }
-    this.embers.rotation.y += dt * 0.05;
-
     this.renderer.render(this.scene, this.camera);
   };
 
   public dispose(): void {
     this.disposed = true;
-    if (this.animationFrameId !== null) {
-      cancelAnimationFrame(this.animationFrameId);
-    }
+    cancelAnimationFrame(this.animationFrameId);
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.clearKeys);
+    this.cassim?.mixer.stopAllAction();
+    this.mahdi?.mixer.stopAllAction();
+    disposeModel(this.scene);
     this.renderer.dispose();
-    if (this.renderer.domElement.parentNode === this.container) {
-      this.container.removeChild(this.renderer.domElement);
-    }
+    this.renderer.domElement.remove();
+    this.waypoint.remove();
   }
 }
