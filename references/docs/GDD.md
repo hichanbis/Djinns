@@ -1,135 +1,153 @@
 # Djinns — Game Design Document (GDD)
 
 > **Documents compagnons :** *Lore.md & Scénario.md*  
-> **Approche de production :** Itérative, chapitre par chapitre. Priorité absolue à la validation du cœur de jeu sur les **Chapitres 1 à 3** (Arc de Damas → Bala) avant de produire les Chapitres 4 à 8.
+> **Approche de production :** Itérative, chapitre par chapitre. Priorité absolue à la validation du cœur de jeu sur les **Chapitres 1 à 3** (Arc de Damas → Bala) avant de produire les Chapitres 4 à 8\.
 
 ---
 
-## 1. Vision & Piliers du Projet
+## 1\. Vision & Piliers du Projet
 
-- **Genre :** JRPG tactique au tour par tour en 3D, inspiré de *Shin Megami Tensei V*.
-- **Univers :** Fantasy inspirée de la civilisation arabe médiévale et des *Mille et Une Nuits*.
-- **Rendu visuel :** 3D en **cel-shading** moderne (références : *Shin Megami Tensei V*, *Persona 5*, *Trails of Cold Steel IV*), fidèle aux concept arts de [concept-art/](../concept-art/) avec une production value, un rendu et un niveau de détail similaire à ces références. L’objectif est la production d’un jeu commercialement viable et non un prototype.
-- **Distribution cible :**
-  1. **Web (prioritaire)** : jouable directement dans un navigateur moderne via une simple URL.
+- **Genre :** JRPG tactique au tour par tour en 3D, inspiré de *Shin Megami Tensei V*.  
+- **Univers :** Fantasy inspirée de la civilisation arabe médiévale et des *Mille et Une Nuits*.  
+- **Rendu visuel :** 3D en **cel-shading** moderne (références : *Shin Megami Tensei V*, *Persona 5*, *Trails of Cold Steel IV*), fidèle aux concept arts de [concept-art/](../concept-art/) avec une production value, un rendu et un niveau de détail similaire à ces références. L’objectif est la production d’un jeu commercialement viable et non un prototype.  
+- **Distribution cible :**  
+  1. **Web (prioritaire)** : jouable directement dans un navigateur moderne via une simple URL.  
   2. **PC / Steam (ultérieur)** : encapsulation desktop (Tauri / Electron) sans réécriture du jeu.
 
 ---
 
-## 2. Système de Combat : Focus Time Battle
+## 2\. Système de Combat : Focus Time Battle
 
 Le **Focus Time Battle** est un système de combat au tour par tour dynamique centré sur la manipulation permanente d'une **timeline** visible à l'écran.
 
 ### 2.1 Timeline et État « Focus »
-1. **Ordre initial :** Au début du combat, les unités (alliés et ennemis) sont placées sur la timeline selon leur **Agilité** (et en supposant une attaque simple de coût `0` pour les héros au départ).
-2. **Coût des commandes (délai) :** Chaque action possède un coût en unités de timeline qui détermine quand l'unité agira à nouveau :
-   - **Garde :** `0`
-   - **Attaque simple / Objet :** `0`
-   - **Divination :** `0`
-   - **Aptitude Niveau 1 (faible) :** `+2`
-   - **Aptitude Niveau 2 (moyenne) :** `+3`
-   - **Aptitude Niveau 3 (forte) :** `+4`
-3. **Passage en mode Focus :** Dès qu'un combattant choisit sa commande, son coût est appliqué, sa nouvelle position sur la timeline est recalculée, et, s’il valide (si le combattant est contrôlé par le joueur), passe en état **Focus (ou Garde)** jusqu'à l'arrivée de son tour.
-4. **Retour à l'état Prêt :** Une fois le tour passé, le joueur reprend un état **Prêt**.
+
+1. **Ordre initial :** Au début du combat, les unités (alliés et ennemis) sont placées sur la timeline selon leur **Agilité** (et en supposant une attaque simple de coût `0` pour les héros au départ).  
+2. **Coût des commandes (délai) :** Chaque action possède un coût en unités de timeline qui détermine quand l'unité agira à nouveau :  
+   - **Garde :** `0`  
+   - **Attaque simple / Objet :** `0`  
+   - **Divination :** `0`  
+   - **Aptitude Niveau 1 (faible) :** `+2`  
+   - **Aptitude Niveau 2 (moyenne) :** `+3`  
+   - **Aptitude Niveau 3 (forte) :** `+4`  
+3. **Passage en mode Focus :** Dès qu'un combattant choisit sa commande, son coût est appliqué, sa nouvelle position sur la timeline est recalculée, et, s’il valide (si le combattant est contrôlé par le joueur), passe en état **Focus (ou Garde)** jusqu'à l'arrivée de son tour.  
+4. **Retour à l'état Prêt :** Une fois le tour passé, le joueur reprend un état **Prêt**.  
 5. **Sortie de l'état Prêt :** Un combattant sort de l’état **Prêt** si c’est son tour de jouer, ou s’il est en état de **Rupture**, ou **KO** (`0 HP`).
 
 ### 2.2 Break (Rupture)
-- Chaque ennemi possède un **compteur de Rupture** propre.
-- Toucher une **faiblesse élémentaire** (ou activer une opportunité *Break*) réduit ce compteur.
-- Lorsque le compteur atteint `0`, l'ennemi subit une **Rupture** :
-  - Son prochain tour est **retardé de `2` sur la timeline**.
-  - Sa **défense est réduite pendant `1` tour**.
-  - S'il était en état *Bravoure*, celui-ci est annulé.
+
+- Chaque ennemi possède un **compteur de Rupture** propre.  
+- Toucher une **faiblesse élémentaire** (ou activer une opportunité *Break*) réduit ce compteur.  
+- Lorsque le compteur atteint `0`, l'ennemi subit une **Rupture** :  
+  - Son prochain tour est **retardé de `2` sur la timeline**.  
+  - Sa **défense est réduite pendant `1` tour**.  
+  - S'il était en état *Bravoure*, celui-ci est annulé.  
 - Le joueur est en **Rupture** à la première faiblesse élémentaire touchée.
 
 ### 2.3 Bravoure
-- Avant de choisir sa commande, un héros peut sacrifier **`N%` de ses HP max** (le pourcentage et les bonus dépendent du **Djinn équipé** via le Lien d'âme).
-- **Effets de Bravoure :**
-  - Réduit le **coût des aptitudes de `1`**.
-  - Booste la puissance de la commande (**+10 %** pour un djinn faible jusqu'à **+30 %** pour un djinn fort, hors objets).
-  - Restaure **50 % des HP sacrifiés** si une faiblesse ennemie est touchée.
+
+- Avant de choisir sa commande, un héros peut sacrifier **`N%` de ses HP max** (le pourcentage et les bonus dépendent du **Djinn équipé** via le Lien d'âme).  
+- **Effets de Bravoure :**  
+  - Réduit le **coût des aptitudes de `1`**.  
+  - Booste la puissance de la commande (**\+10 %** pour un djinn faible jusqu'à **\+30 %** pour un djinn fort, hors objets).  
+  - Restaure **50 % des HP sacrifiés** si une faiblesse ennemie est touchée.  
 - **Durée :** Reste actif jusqu'au prochain tour du personnage ou jusqu'à ce qu'il soit **Broken**.
 
 ### 2.4 Cases d'Opportunité sur la Timeline *(optionnel — à tester en prototype)*
+
 Inspirées de *Trails of Cold Steel*, des cases bonus peuvent apparaître sur certains crans de la timeline :
-- **HP Heal 10% / 50%** : restaure `10 %` ou `50 %` des HP max.
-- **Dmg Up 10% / 50%** : augmente les dégâts de l'action de `10 %` ou `50 %`.
-- **Critical** : toutes les actions (attaques, aptitudes, soins — hors objets) deviennent critiques.
-- **Steal** : vole un objet à la cible si elle est touchée.
+
+- **HP Heal 10% / 50%** : restaure `10 %` ou `50 %` des HP max.  
+- **Dmg Up 10% / 50%** : augmente les dégâts de l'action de `10 %` ou `50 %`.  
+- **Critical** : toutes les actions (attaques, aptitudes, soins — hors objets) deviennent critiques.  
+- **Steal** : vole un objet à la cible si elle est touchée.  
 - **Break** : déclenche directement un *Break* sur la cible si elle est touchée.
 
 *(Implémenté derrière un interrupteur de configuration afin d'évaluer en jeu si cela enrichit la tactique sans alourdir la lecture.)*
 
 ### 2.5 Statistiques
+
 Chaque personnage a les statistiques suivantes :
-- **Vitalité :** Détermine les HP.
-- **Force :** Détermine la puissance d’attaque et d’aptitude physique.
-- **Agilité :** Détermine la rapidité et la probabilité d’esquiver les attaques/aptitudes.
-- **Intelligence :** Détermine la puissance d’aptitude magique.
+
+- **Vitalité :** Détermine les HP.  
+- **Force :** Détermine la puissance d’attaque et d’aptitude physique.  
+- **Agilité :** Détermine la rapidité et la probabilité d’esquiver les attaques/aptitudes.  
+- **Intelligence :** Détermine la puissance d’aptitude magique.  
 - **Volonté :** Détermine les AP. Toutes les aptitudes consomment des AP.
 
 ---
 
-## 3. Boucle de Bannissement & Lien d'âme
+## 3\. Boucle de Bannissement & Lien d'âme
 
 ### 3.1 Les 3 étapes du Bannissement (héritage Banou Sharif)
+
 Vaincre un djinn uniquement par les dégâts ne fait que le repousser temporairement. Pour le bannir définitivement :
-1. **Divination :** Commande de combat permettant de percer les apparences du djinn pour révéler son **élément**, son **rang** et son **Nom véritable** (ainsi que ses faiblesses).
-2. **Domination :** Affaiblir le djinn / briser sa garde en combat.
+
+1. **Divination :** Commande de combat permettant de percer les apparences du djinn pour révéler son **élément**, son **rang** et son **Nom véritable** (ainsi que ses faiblesses).  
+2. **Domination :** Affaiblir le djinn / briser sa garde en combat.  
 3. **Rituel du Calame (Bannissement) :** Bouton dédié en combat — débloqué dès que la **Divination est effectuée** et que le djinn est **affaibli** (`HP ≤ 25 %` ou en état `Break`) — déclenchant une **mini-cutscene non jouable** : le bannisseur calligraphie le Nom du djinn dans les airs en traits de lumière avec son calame et prononce *« Ilā mārij min nār »*, dissolvant le djinn en **essence primordiale**.
 
-### 3.2 Éléments & Lien d'âme *(débloqué au Chapitre 3)*
-- **Les 4 éléments (cycle de faiblesses) :** **Eau > Feu > Vent > Terre > Eau**
-  - *Eau* bat *Feu*
-  - *Feu* bat *Vent*
-  - *Vent* bat *Terre*
-  - *Terre* bat *Eau*
-- **Lien d'âme :** Menu permettant d'équiper l'essence primordiale des djinns bannis sur un personnage (1 **Slot Actif** + **Slots Passifs** selon les maquettes), conférant des bonus de stats, des affinités élémentaires, des aptitudes magiques et le coût `N%` de sa **Bravoure**. *(Note : le Google Doc mentionnait encore l'ancien terme « Enhance » ici.)*
+### 3.2 Éléments & Lien d'âme *(débloqué au Chapitre 3\)*
+
+- **Les 4 éléments (cycle de faiblesses) :** **Eau \> Feu \> Vent \> Terre \> Eau**  
+  - *Eau* bat *Feu*  
+  - *Feu* bat *Vent*  
+  - *Vent* bat *Terre*  
+  - *Terre* bat *Eau*  
+- ***1 seul djinn lié à la fois** (pour le moment) : confère des bonus de stats, des affinités élémentaires, des aptitudes magiques, **1 bonus passif lié** et le coût `N%` de sa **Bravoure**.*  
+- ***3 passifs équipables maximum** : le passif du djinn actuellement lié \+ **0 à 2 passifs maîtrisés** (débloqués une fois suffisamment d'expérience/maîtrise acquise avec un djinn, puis réutilisables même sans l'avoir équipé).*  
+- ***Représentation visuelle du lien :** la partie inférieure éthérée du djinn lié s'enroule autour de la taille du porteur comme une ceinture lumineuse (ex. Marid des Vents pour l'élément Vent, et non Marid des Sables, le sable relevant de la Terre).*
 
 ---
 
-## 4. Spécificités des protagonistes en combat
+## 4\. Spécificités des protagonistes en combat
 
 | Personnage | Arme & style initial | Passif / Particularité de combat |
-| :--- | :--- | :--- |
-| **Cassim** (18 ans) | Vieux calame d'Hichem (dégâts physiques) + cimeterre | Maîtrise le véritable rituel de bannissement dès le Chapitre 3. Possède une aptitude physique dès le départ. Attaque du calame (`+10 %` de dégâts par rapport à une attaque normale). |
+| :---- | :---- | :---- |
+| **Cassim** (18 ans) | Vieux calame d'Hichem (dégâts physiques) \+ cimeterre | Maîtrise le véritable rituel de bannissement dès le Chapitre 3\. Possède une aptitude physique dès le départ. Attaque du calame (`+10 %` de dégâts par rapport à une attaque normale). |
 | **Mahdi** (14 ans) | Épée (cimeterre) | **`+20 %` d'efficacité** sur les **objets**. |
-| **Lina** | Dague + herbes / maraboutisme sobre | Possède des **aptitudes magiques de soin dès le départ**. |
-| **Heider** *(temporaire Ch. 3)* | Cimeterre + calame ancien | 3e personnage jouable temporaire durant la remontée des catacombes et le boss de Bala. |
+| **Lina** | Dague \+ herbes / maraboutisme sobre | Possède des **aptitudes magiques de soin dès le départ**. |
+| **Heider** *(temporaire Ch. 3\)* | Cimeterre \+ calame ancien | 3e personnage jouable temporaire durant la remontée des catacombes et le boss de Bala. |
 
 ---
 
-## 5. Direction Artistique 3D & Interface (UI)
+## 5\. Direction Artistique 3D & Interface (UI)
 
 ### 5.1 Rendu 3D Cel-Shading
-- **Style :** Shaders *Toon* à paliers d'ombre nets, *rim lighting* chaud (soleil du désert / braises nocturnes), contours *outlines* fins, *bloom* sélectif sur les traits lumineux du calame, les failles dimensionnelles et les djinns.
+
+- **Style :** Shaders *Toon* à paliers d'ombre nets, *rim lighting* chaud (soleil du désert / braises nocturnes), contours *outlines* fins, *bloom* sélectif sur les traits lumineux du calame, les failles dimensionnelles et les djinns.  
 - **Environnements cibles (Arc 1–3) :** Ruelle/cour de Damas (nuit), route désertique rocailleuse, cité marchande de Bala (jour & nuit du Festival du Feu), échoppe de Lina, oasis verdoyante, cachots & catacombes embrasées, grand-place de Bala.
 
-### 5.2 Refonte de l'UI (à faire par rapport aux maquettes)
-Les maquettes actuelles (`Combat.jpeg`, `Exploration.jpeg`, `Soul link menu.jpeg`) servent de référence de cadrage 3D, mais l'UI doit être **refondue** :
-- Abandonner les bannières modernes/anguleuses et icônes PlayStation fixes.
-- Créer une **charte UI « Enluminure & Astrolabe »** : or brossé, lapis-lazuli, parchemin sombre, ornements géométriques arabes discrets.
-- Mettre en avant la **timeline Focus Time Battle** (icônes d'unités, états *Focus / Break / Bravoure*, prévisualisation du déplacement sur la timeline avant validation de la commande).
+### 5.2 Refonte de l'UI & Ergonomie manette *(à ajouter à la section existante)*
+
+* **Repli du menu principal :** lorsqu'on entre dans un sous-menu (*Aptitudes*, *Items*, *Lien d'âme*, *Djinns*, etc.), la colonne verticale de gauche se replie / disparaît complètement pour laisser tout l'écran au sous-menu actif et éviter tout conflit de focus.  
+* **Navigation manette déterministe (ex. écran *Lien d'âme*) :**  
+  * **Haut / Bas :** parcourt uniquement la pile verticale d'emplacements (`Djinn lié` → `Passif lié` → `Passif maîtrisé 1` → `Passif maîtrisé 2`), puis la liste filtrée après validation (`A` / `Croix`).  
+  * **L1 / R1 :** passe directement au menu principal précédent / suivant.  
+  * **Onglets dédiés en haut (`L2 / R2` ou sélecteur dédié) :** bascule entre les héros (*Cassim*, *Mahdi*, *Lina*).  
+  * **Rond / Cercle / Échap :** ferme le tiroir de sélection si ouvert, sinon ramène au menu principal.
+
+&nbsp;
 
 ---
 
-## 6. Architecture Technique & Pipeline
+## 6\. Architecture Technique & Pipeline
 
-- **Stack cœur :** TypeScript + Vite + Three.js + React (UI superposée au canvas) + Vitest.
-- **Structure modulaire (prête pour Steam) :**
-  - `src/core/` : logique pure (Focus Time Battle, timeline, Break, Bravoure, Lien d'âme, dialogues, quêtes) — 0 dépendance navigateur.
-  - `src/engine/` : moteur Three.js (cel-shading, outlines, particules, chargement `.glb`, audio).
-  - `src/ui/` : composants React (HUD combat, timeline, menus, dialogues).
-  - `src/platform/` : abstraction sauvegardes/contrôles (Web `IndexedDB` vs Desktop Tauri/Steamworks).
+- **Stack cœur :** TypeScript \+ Vite \+ Three.js \+ React (UI superposée au canvas) \+ Vitest.  
+- **Structure modulaire (prête pour Steam) :**  
+  - `src/core/` : logique pure (Focus Time Battle, timeline, Break, Bravoure, Lien d'âme, dialogues, quêtes) — 0 dépendance navigateur.  
+  - `src/engine/` : moteur Three.js (cel-shading, outlines, particules, chargement `.glb`, audio).  
+  - `src/ui/` : composants React (HUD combat, timeline, menus, dialogues).  
+  - `src/platform/` : abstraction sauvegardes/contrôles (Web `IndexedDB` vs Desktop Tauri/Steamworks).  
 - **Pipeline 3D :** Blender piloté par scripts Python (`--background --python`) pour modélisation architecturale, props, optimisation, rigging et export `.glb`.
 
 ---
 
-## 7. Feuille de route (Approche par Chapitre)
+## 7\. Feuille de route (Approche par Chapitre)
 
-- **Phase 0 — Fondations :** GDD initial, récupération des concept arts, installation Blender, initialisation du repo TypeScript/Three.js + tests unitaires du *Focus Time Battle*.
-- **Phase 1 — Vertical Slice :** Scène désertique test exploration et dialogue + Cassim + Mahdi + 1 djinn mineur + boucle complète combat (Timeline, Break, Bravoure, Divination, Cutscene Bannissement, Lien d'âme).
+- **Phase 0 — Fondations :** GDD initial, récupération des concept arts, installation Blender, initialisation du repo TypeScript/Three.js \+ tests unitaires du *Focus Time Battle*.  
+- **Phase 1 — Vertical Slice :** Scène désertique test exploration et dialogue \+ Cassim \+ Mahdi \+ 1 djinn mineur \+ boucle complète combat (Timeline, Break, Bravoure, Divination, Cutscene Bannissement, Lien d'âme).  
 - **Phase 2 — Chapitre 1 (*La route de Bala*) :** Cinématique Damas, désert, combat tutoriel contre les deux hommes d'Al Ras, scène du poison.
-- **Phase 3 — Chapitres 2 & 3 (*L'arc de Bala — Démo jouable URL*) :** Bala, échoppe de Lina, oasis, défaite face à Amir, cachots, Heider, catacombes, boss Kamil & Karb, recrutement de Lina.
-- **Phase 4 — Chapitres 4 à 8 :** Écriture détaillée puis production chapitre par chapitre après validation des Chapitres 1–3.
+- **Phase 3 — Chapitres 2 & 3 (*L'arc de Bala — Démo jouable URL*) :** Bala, échoppe de Lina, oasis, défaite face à Amir, cachots, Heider, catacombes, boss Kamil & Karb, recrutement de Lina.  
+- **Phase 4 — Chapitres 4 à 8 :** Écriture détaillée puis production chapitre par chapitre après validation des Chapitres 1–3.  
 - **Phase 5 — Polish, Audio & Portage Steam.**

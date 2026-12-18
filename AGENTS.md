@@ -1,6 +1,7 @@
 # Djinns — Instructions pour les agents
 
 > Instructions permanentes applicables à tous les agents de développement et de production du projet.
+> Ne pas utiliser les skills globaux ge- durant le développement même si disponibles.
 
 ## 1. Mission
 
@@ -31,10 +32,9 @@ Distinguer les informations confirmées, provisoires et inconnues. Ne poser une 
 
 ### 2.1 Synchronisation Google Drive
 
-Les documents Markdown et les concept arts présents localement sont des copies de travail des fichiers stockés sur Google Drive :
+Les documents Markdown présents localement sont des copies de travail des fichiers stockés sur Google Drive :
 
 - `references/docs/` ↔ `Djinns/docs/` sur Google Drive pour `GDD.md`, `lore.md` et `scenario.md`.
-- `references/concept-art/` ↔ `Djinns/ConceptArts/` sur Google Drive.
 
 **Toute modification d'un fichier local ou de son équivalent Google Drive doit être répercutée dans les deux versions, dans les deux sens.**
 
@@ -160,6 +160,18 @@ Configuration initiale du projet :
 Ces versions constituent un état historique de référence, pas une autorisation à modifier les dépendances sans vérifier la configuration actuelle.
 
 Éviter les réécritures architecturales et les dépendances inutiles. Privilégier les modifications ciblées et maintenables.
+
+### 6.1 Menus jouables
+
+Transformer les maquettes approuvées en écrans interactifs selon les règles de jeu, la charte visuelle et les consignes de navigation du GDD. Utiliser React pour l'interface et ses interactions, Three.js pour les éléments de décor ou de personnage rendus en temps réel, et la logique de jeu TypeScript pour les règles et les valeurs affichées.
+
+Vérifier dans le navigateur un parcours complet de l'ouverture du menu au retour en jeu. Pour le Lien d'âme, choisir un personnage, prévisualiser les effets d'une essence, l'équiper, puis rouvrir le menu pour vérifier que le choix est conservé.
+
+### 6.2 Cinématiques en temps réel
+
+Scripter dans le moteur la mise en scène des cinématiques en temps réel à partir du scénario et des assets du jeu. Le script orchestre les caméras, les déplacements, les animations, les dialogues, les sous-titres et les sons. Préparer les animations spécifiques à la scène dans Blender si nécessaire, puis les déclencher depuis le jeu.
+
+Vérifier dans le jeu le déclenchement de la scène, le bon déroulement de la mise en scène et la restitution des commandes au joueur.
 
 ## 7. Production 3D avec Blender et Meshy
 
