@@ -1,4 +1,4 @@
-"""Rig the existing Mahdi mesh for the opening, with Idle and Talk clips."""
+"""Rig Mahdi from his original model and export the Bala road clips."""
 
 from math import radians
 from pathlib import Path
@@ -9,6 +9,9 @@ from mathutils import Euler, Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from opening_export import export_cel_gltf
+from hero_battle import add_hero_battle_motion
+from mahdi_glasses import make_wire_rims, remove_opaque_lenses, restore_eye_surfaces
+from mahdi_hands import add_finger_bones, fit_held_prop, hand_weights, pose_fingers
 
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -68,6 +71,7 @@ def build_rig():
         bone(f"UpperArm.{side}", shoulder, elbow, "Chest")
         bone(f"Forearm.{side}", elbow, wrist, f"UpperArm.{side}")
         bone(f"Hand.{side}", wrist, (sign * 0.441, -0.074, 0.743), f"Forearm.{side}")
+        add_finger_bones(side, sign, bone)
         bone(f"Thigh.{side}", hip, knee, "Pelvis")
         bone(f"Shin.{side}", knee, ankle, f"Thigh.{side}")
         bone(f"Foot.{side}", ankle, (sign * 0.157, -0.125, 0.024), f"Shin.{side}")
@@ -93,7 +97,6 @@ def region_weights(point):
     upper_arm_limit = 1 - smoothstep(1.245, 1.29, z)
     arm = smoothstep(arm_inner, arm_inner + 0.075, x) * upper_arm_limit
     elbow = smoothstep(0.236, 0.321, x)
-    wrist = smoothstep(0.342, 0.414, x)
 
     legs = 1 - smoothstep(0.575, 0.708, z)
     knee = smoothstep(0.374, 0.49, z)
@@ -109,8 +112,7 @@ def region_weights(point):
 
     return {
         f"UpperArm.{side}": arm * (1 - elbow),
-        f"Forearm.{side}": arm * elbow * (1 - wrist),
-        f"Hand.{side}": arm * elbow * wrist,
+        **{name: arm * elbow * weight for name, weight in hand_weights(point, side).items()},
         f"Thigh.{side}": torso * legs * knee,
         f"Shin.{side}": torso * legs * (1 - knee) * ankle,
         f"Foot.{side}": torso * legs * (1 - knee) * (1 - ankle),
@@ -156,13 +158,22 @@ def animate(rig, name, poses):
     action.use_fake_user = True
     rig.animation_data_create().action = action
     for frame, changes in poses:
-        for bone_name, angles in (NEUTRAL | changes).items():
-            bone = rig.pose.bones[bone_name]
+        angles_by_bone = NEUTRAL | changes
+        for bone in rig.pose.bones:
+            if not bone.bone.use_deform:
+                continue
+            angles = angles_by_bone.get(bone.name, (0, 0, 0))
             basis = bone.bone.matrix_local.to_quaternion()
             world_rotation = Euler(tuple(radians(angle) for angle in angles), "XYZ").to_quaternion()
             bone.rotation_mode = "QUATERNION"
             bone.rotation_quaternion = basis.inverted() @ world_rotation @ basis
-            bone.keyframe_insert(data_path="rotation_quaternion", frame=frame, group=bone_name)
+            bone.location = (0, 0, 0)
+        pose_fingers(rig, "L", .15)
+        pose_fingers(rig, "R", .14)
+        for bone in rig.pose.bones:
+            if bone.bone.use_deform:
+                bone.keyframe_insert(data_path="rotation_quaternion", frame=frame, group=bone.name)
+        rig.pose.bones["Pelvis"].keyframe_insert(data_path="location", frame=frame, group="Pelvis")
     return action
 
 
@@ -197,9 +208,13 @@ def add_motion(rig):
 
 def main():
     mesh = load_mesh()
+    remove_opaque_lenses(mesh)
     rig = build_rig()
     skin(mesh, rig)
+    glasses = make_wire_rims(rig)
+    eyes = restore_eye_surfaces(rig, mesh)
     add_motion(rig)
+    battle_props = add_hero_battle_motion(rig, "Mahdi", fit_held_prop=fit_held_prop, pose_fingers=pose_fingers)
 
     scene = bpy.context.scene
     scene.render.fps = 30
@@ -209,15 +224,22 @@ def main():
     SOURCE.parent.mkdir(parents=True, exist_ok=True)
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.file.pack_all()
+    for prop in battle_props:
+        prop.hide_set(True)
     bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE))
 
-    # The editable file opens with Idle enabled. The GLB includes both tracks.
-    rig.animation_data.nla_tracks["Talk"].mute = False
+    # The editable file opens in exploration. The GLB also includes the battle tracks and weapon.
+    for track in rig.animation_data.nla_tracks:
+        track.mute = False
+    for prop in battle_props:
+        prop.hide_set(False)
     export_cel_gltf(
         mesh,
+        props=(*battle_props, glasses, eyes),
         filepath=str(EXPORT),
         export_format="GLB",
         export_animation_mode="NLA_TRACKS",
+        export_anim_slide_to_zero=True,
     )
 
 

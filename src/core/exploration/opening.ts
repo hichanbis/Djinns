@@ -1,7 +1,14 @@
 export type OpeningState =
   | { phase: 'exploring' }
   | { phase: 'dialogue'; lineIndex: number }
+  | { phase: 'ambush' }
+  | { phase: 'confrontation'; lineIndex: number }
+  | { phase: 'battle' }
+  | { phase: 'escape' }
+  | { phase: 'aftermath'; lineIndex: number }
   | { phase: 'complete' };
+
+export type OpeningAction = 'advance' | 'ambush-arrived' | 'battle-won' | 'enemies-escaped';
 
 export const initialOpeningState: OpeningState = { phase: 'exploring' };
 
@@ -21,16 +28,70 @@ export const openingDialogue = [
   },
 ] as const;
 
-export function advanceOpening(state: OpeningState): OpeningState {
+const confrontationDialogue = [
+  {
+    speaker: 'Homme d’Al Ras',
+    text: 'Vous repartez surtout à Damas. Al Ras veut son or… et il veut avoir une petite conversation avec vous.',
+  },
+  {
+    speaker: 'Cassim',
+    text: 'Reste derrière moi, Mahdi.',
+  },
+] as const;
+
+// Scène 1.2 — La lame empoisonnée.
+const aftermathDialogue = [
+  {
+    speaker: 'Mahdi',
+    text: 'Aïe… Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc…',
+  },
+  {
+    speaker: 'Cassim',
+    text: 'Du venin… Je t’avais dit de rester derrière moi !',
+  },
+  {
+    speaker: 'Mahdi',
+    text: 'Désolé… en plus il a pris la bourse.',
+  },
+  {
+    speaker: 'Cassim',
+    text: 'On s’en fiche de la bourse, tiens-toi à moi. Bala est juste derrière cette crête. On va trouver quelqu’un pour te soigner.',
+  },
+] as const;
+
+const dialogue = { dialogue: openingDialogue, confrontation: confrontationDialogue, aftermath: aftermathDialogue };
+
+export function getOpeningLine(state: OpeningState): { speaker: string; text: string } | null {
+  return 'lineIndex' in state ? dialogue[state.phase][state.lineIndex] ?? null : null;
+}
+
+export function isLastOpeningLine(state: OpeningState): boolean {
+  return 'lineIndex' in state && state.lineIndex === dialogue[state.phase].length - 1;
+}
+
+export function advanceOpening(state: OpeningState, action: OpeningAction = 'advance'): OpeningState {
+  if (action === 'ambush-arrived') {
+    return state.phase === 'ambush' ? { phase: 'confrontation', lineIndex: 0 } : state;
+  }
+  if (action === 'battle-won') {
+    return state.phase === 'battle' ? { phase: 'escape' } : state;
+  }
+  if (action === 'enemies-escaped') {
+    return state.phase === 'escape' ? { phase: 'aftermath', lineIndex: 0 } : state;
+  }
+
   switch (state.phase) {
     case 'exploring':
       return { phase: 'dialogue', lineIndex: 0 };
-    case 'dialogue': {
-      const lineIndex = state.lineIndex + 1;
-      return lineIndex < openingDialogue.length
-        ? { phase: 'dialogue', lineIndex }
-        : { phase: 'complete' };
-    }
+    case 'dialogue':
+      return isLastOpeningLine(state) ? { phase: 'ambush' } : { ...state, lineIndex: state.lineIndex + 1 };
+    case 'confrontation':
+      return isLastOpeningLine(state) ? { phase: 'battle' } : { ...state, lineIndex: state.lineIndex + 1 };
+    case 'aftermath':
+      return isLastOpeningLine(state) ? { phase: 'complete' } : { ...state, lineIndex: state.lineIndex + 1 };
+    case 'ambush':
+    case 'battle':
+    case 'escape':
     case 'complete':
       return state;
   }

@@ -21,7 +21,7 @@ export function computeBaseInterval(agility: number): number {
 /**
  * Initializes the timeline order at the start of combat based on agility.
  */
-export function initializeTimeline(combatants: Combatant[]): Combatant[] {
+export function initializeTimeline<T extends Combatant>(combatants: readonly T[]): T[] {
   return combatants
     .map((c) => ({
       ...c,
@@ -32,8 +32,17 @@ export function initializeTimeline(combatants: Combatant[]): Combatant[] {
 }
 
 /**
- * Computes the next timeline tick after a combatant chooses a command.
- * Enhance reduces the delay cost by 1 (minimum -1) if active.
+ * Bravoure shortens aptitudes by one timeline unit.
+ */
+export function computeCommandDelay(command: CommandKind, enhanced: boolean): number {
+  const cost = COMMAND_DELAY_COST[command];
+  return enhanced && (command === 'magic_1' || command === 'magic_2' || command === 'magic_3')
+    ? cost - 1
+    : cost;
+}
+
+/**
+ * Computes the next timeline tick with the agility interval and command delay.
  */
 export function computeNextTick(
   combatant: Combatant,
@@ -41,18 +50,16 @@ export function computeNextTick(
   enhanced: boolean
 ): number {
   const baseInterval = computeBaseInterval(combatant.agility);
-  const rawCost = COMMAND_DELAY_COST[command];
-  const effectiveCost = enhanced ? Math.max(-1, rawCost - 1) : rawCost;
-  return combatant.timelineTick + Math.max(1, baseInterval + effectiveCost * 2);
+  return combatant.timelineTick + baseInterval + computeCommandDelay(command, enhanced);
 }
 
 /**
  * Activates Enhance on a combatant by sacrificing N% of maxHp.
- * Returns null if the combatant does not have enough HP (> 1 HP must remain).
+ * Returns null if Bravoure is already active or the sacrifice would cause KO.
  */
 export function applyEnhance(combatant: Combatant): Combatant | null {
   const cost = Math.ceil((combatant.maxHp * combatant.enhanceHpCostPct) / 100);
-  if (combatant.hp <= cost) {
+  if (combatant.isEnhanced || combatant.hp <= cost) {
     return null;
   }
   return {
@@ -66,9 +73,9 @@ export function applyEnhance(combatant: Combatant): Combatant | null {
  * Applies weakness hit / Break logic to a target.
  * When breakGauge reaches 0, delays the enemy on the timeline and sets brokenTurns = 1.
  */
-export function applyBreakHit(target: Combatant, amount = 1, delayTicks = 6): Combatant {
+export function applyBreakHit(target: Combatant, amount = 1, delayTicks = 2): Combatant {
   const nextGauge = Math.max(0, target.breakGauge - amount);
-  if (nextGauge === 0) {
+  if (nextGauge === 0 || target.team === 'player') {
     return {
       ...target,
       breakGauge: target.maxBreakGauge,
@@ -86,6 +93,6 @@ export function applyBreakHit(target: Combatant, amount = 1, delayTicks = 6): Co
 /**
  * Returns combatants sorted by their next turn on the timeline.
  */
-export function sortTimeline(combatants: Combatant[]): Combatant[] {
+export function sortTimeline<T extends Combatant>(combatants: readonly T[]): T[] {
   return [...combatants].sort((a, b) => a.timelineTick - b.timelineTick || b.agility - a.agility);
 }

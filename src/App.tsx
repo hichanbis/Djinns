@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { advanceOpening, initialOpeningState, openingDialogue } from './core/exploration/opening';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { advanceBattle, chooseBattleCommand, createAmbushBattle, type BattleCommandId } from './core/battle/ambush';
+import { advanceOpening, getOpeningLine, initialOpeningState, isLastOpeningLine } from './core/exploration/opening';
 import { DesertScene, type SceneStatus } from './engine/DesertScene';
 import { GameAudio } from './platform/audio';
+import { BattleHUD } from './ui/BattleHUD';
+import { BattleSmoke } from './ui/BattleSmoke';
 import { GameHUD } from './ui/GameHUD';
 import { TitleScreen } from './ui/TitleScreen';
 
@@ -56,10 +59,32 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
   const [opening, advance] = useReducer(advanceOpening, initialOpeningState);
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading');
   const [canTalk, setCanTalk] = useState(false);
+  const [transition, setTransition] = useState(false);
+  const [battle, setBattle] = useState(createAmbushBattle);
+  const [impactedSequence, setImpactedSequence] = useState(0);
+  const [presentedSequence, setPresentedSequence] = useState(0);
+  const [highlightedTarget, setHighlightedTarget] = useState<string | null>(null);
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<DesertScene | null>(null);
-  const line = opening.phase === 'dialogue' ? openingDialogue[opening.lineIndex] : null;
+  const line = getOpeningLine(opening);
   const speaker = line?.speaker ?? null;
+  const lastLine = isLastOpeningLine(opening);
+  const battleActive = opening.phase === 'battle';
+  const action = battle.lastAction;
+  const playingAction = action !== null && presentedSequence < action.sequence;
+  const displayedBattle = useMemo(() => (
+    playingAction ? { ...battle, phase: 'resolving' as const, activeId: null } : battle
+  ), [battle, playingAction]);
+  const hudBattle = useMemo(() => {
+    if (!action || impactedSequence >= action.sequence) return displayedBattle;
+    const hpBeforeImpact = action.kind === 'damage' ? action.amount : action.kind === 'heal' ? -action.amount : 0;
+    return {
+      ...displayedBattle,
+      lastAction: null,
+      combatants: displayedBattle.combatants.map((unit) => unit.id === action.targetId
+        ? { ...unit, hp: unit.hp + hpBeforeImpact } : unit),
+    };
+  }, [action, displayedBattle, impactedSequence]);
 
   useEffect(() => {
     if (!canvasHostRef.current) return;
@@ -68,6 +93,10 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
       sceneRef.current = new DesertScene(canvasHostRef.current, {
         onStatus: setSceneStatus,
         onProximity: setCanTalk,
+        onAmbushArrived: () => advance('ambush-arrived'),
+        onEscapeFinished: () => advance('enemies-escaped'),
+        onBattleImpact: setImpactedSequence,
+        onBattleBeatComplete: setPresentedSequence,
         onFootstep: (intensity) => audio.playFootstep(intensity),
       });
     } catch (error) {
@@ -85,11 +114,40 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
     sceneRef.current?.updatePhase(opening.phase, speaker);
   }, [opening.phase, speaker]);
 
-  const canInteract = sceneStatus === 'ready'
-    && (opening.phase === 'dialogue' || (opening.phase === 'exploring' && canTalk));
+  useEffect(() => {
+    if (!battleActive) return;
+    sceneRef.current?.updateBattle(displayedBattle, highlightedTarget);
+  }, [battleActive, displayedBattle, highlightedTarget]);
+
+  useEffect(() => {
+    if (!battleActive || transition || playingAction || battle.phase !== 'resolving') return;
+    const timer = window.setTimeout(() => setBattle(advanceBattle), 105);
+    return () => window.clearTimeout(timer);
+  }, [battleActive, battle, playingAction, transition]);
+
+  const canInteract = sceneStatus === 'ready' && !transition
+    && (line !== null || (opening.phase === 'exploring' && canTalk));
   const interact = useCallback(() => {
-    if (canInteract) advance();
-  }, [canInteract]);
+    if (!canInteract) return;
+    if (opening.phase === 'confrontation' && lastLine) setTransition(true);
+    else advance('advance');
+  }, [canInteract, opening.phase, lastLine]);
+
+  const coverBattle = useCallback(() => {
+    setBattle(createAmbushBattle());
+    setImpactedSequence(0);
+    setPresentedSequence(0);
+    setHighlightedTarget(null);
+    advance('advance');
+  }, []);
+
+  const revealBattle = useCallback(() => setTransition(false), []);
+
+  function chooseCommand(commandId: BattleCommandId, targetId?: string) {
+    if (!battleActive || transition || playingAction) return;
+    setHighlightedTarget(null);
+    setBattle((state) => chooseBattleCommand(state, commandId, targetId));
+  }
 
   const moveWithTouch = useCallback((x: number, z: number) => {
     sceneRef.current?.setTouchMovement(x, z);
@@ -111,19 +169,35 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
   return (
     <main className="game-viewport" aria-label="Route de Bala">
       <div ref={canvasHostRef} className="canvas-host" />
-      <GameHUD
-        sceneStatus={sceneStatus}
-        phase={opening.phase}
-        canTalk={canTalk}
-        line={line}
-        isLastLine={opening.phase === 'dialogue' && opening.lineIndex === openingDialogue.length - 1}
-        muted={muted}
-        onToggleSound={onToggleSound}
-        onTouchMovement={moveWithTouch}
-        onInteract={interact}
-        onReplay={onReplay}
-        onExitToTitle={onExitToTitle}
-      />
+      {!battleActive && opening.phase !== 'escape' && !transition && (
+        <GameHUD
+          sceneStatus={sceneStatus}
+          phase={opening.phase}
+          canTalk={canTalk}
+          line={line}
+          isLastLine={lastLine}
+          muted={muted}
+          onToggleSound={onToggleSound}
+          onTouchMovement={moveWithTouch}
+          onInteract={interact}
+          onReplay={onReplay}
+          onExitToTitle={onExitToTitle}
+        />
+      )}
+      {battleActive && !transition && (
+        <BattleHUD
+          battle={hudBattle}
+          preparing={action && impactedSequence < action.sequence ? action : null}
+          onChooseCommand={chooseCommand}
+          onRetry={() => setTransition(true)}
+          onContinue={() => advance('battle-won')}
+          onExitToTitle={onExitToTitle}
+          muted={muted}
+          onToggleSound={onToggleSound}
+          onHighlightTarget={setHighlightedTarget}
+        />
+      )}
+      {transition && <BattleSmoke onCovered={coverBattle} onFinish={revealBattle} />}
     </main>
   );
 }

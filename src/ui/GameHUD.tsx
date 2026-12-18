@@ -1,9 +1,10 @@
 import type { PointerEvent } from 'react';
+import type { OpeningState } from '../core/exploration/opening';
 import { TouchMovement } from './TouchMovement';
 
 interface GameHUDProps {
   sceneStatus: 'loading' | 'ready' | 'error';
-  phase: 'exploring' | 'dialogue' | 'complete';
+  phase: OpeningState['phase'];
   canTalk: boolean;
   line: { speaker: string; text: string } | null;
   isLastLine: boolean;
@@ -30,6 +31,8 @@ export function GameHUD({
 }: GameHUDProps) {
   const loadFailed = sceneStatus === 'error';
   const complete = sceneStatus === 'ready' && phase === 'complete';
+  const advanceLabel = isLastLine && phase === 'confrontation' ? 'Engager le combat'
+    : isLastLine && phase === 'aftermath' ? 'Terminer' : 'Continuer';
   const soundToggle = (
     <button
       type="button"
@@ -73,6 +76,8 @@ export function GameHUD({
       </div>
     );
   }
+
+  if (phase === 'battle') return null;
 
   return (
     <>
@@ -121,7 +126,7 @@ export function GameHUD({
         </>
       )}
 
-      {sceneStatus === 'ready' && phase === 'dialogue' && line && (
+      {sceneStatus === 'ready' && line && (
         <section
           className="opening-dialogue"
           role="dialog"
@@ -140,7 +145,7 @@ export function GameHUD({
             autoFocus
           >
             <kbd className="hud-key" aria-hidden="true">E</kbd>
-            {isLastLine ? 'Terminer' : 'Continuer'}
+            {advanceLabel}
           </button>
         </section>
       )}

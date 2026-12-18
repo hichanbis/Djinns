@@ -1,18 +1,27 @@
 import * as THREE from 'three';
+import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { AmbushBattleState } from '../core/battle/ambush';
 import { crossedFootfall, gaitAtSpeed, movementTarget, runSpeed, updateVelocity, type Gait } from '../core/exploration/locomotion';
+import type { OpeningState } from '../core/exploration/opening';
+import { BalaBattleScene } from './BalaBattleScene';
+import { SandDust } from './SandDust';
 import { disposeModel, loadCelModel, loadEnvironment, type LoadedModel } from './modelLoader';
 
 export type SceneStatus = 'loading' | 'ready' | 'error';
-type ScenePhase = 'exploring' | 'dialogue' | 'complete';
-type ActorMotion = Gait | 'Talk';
+type ScenePhase = OpeningState['phase'];
+type ActorMotion = Gait | 'Talk' | 'Guard' | 'Wound' | 'Poisoned' | 'Cover' | 'Support' | 'Ride' | 'Trot';
 
 interface SceneEvents {
   onStatus: (status: SceneStatus) => void;
   onProximity: (canTalk: boolean) => void;
   onFootstep: (intensity: number) => void;
+  onAmbushArrived: () => void;
+  onEscapeFinished: () => void;
+  onBattleImpact: (sequence: number) => void;
+  onBattleBeatComplete: (sequence: number) => void;
 }
 
-interface Actor {
+export interface Actor {
   root: THREE.Group;
   terrainPivot: THREE.Group;
   terrainNormal: THREE.Vector3;
@@ -21,6 +30,20 @@ interface Actor {
   playing: Set<THREE.AnimationAction>;
   currentAction?: THREE.AnimationAction;
 }
+
+const ambushFormation = [
+  { x: 0.1, z: -3.2, startX: 2.9, startZ: -7.5, delay: 0 },
+  { x: -0.7, z: -4.9, startX: 1.6, startZ: -8.7, delay: 0.24 },
+] as const;
+const arrivalDuration = 2.75;
+const retreatTrack = [
+  { x: 1.24, z: -5.3, crossSpeed: 0.09, speed: 5.3 },
+  { x: -1.05, z: -3.95, crossSpeed: 0.17, speed: 5.0 },
+] as const;
+const trackingDuration = 1.15;
+const escapeDuration = 4.35;
+const woundDuration = 1.88;
+const hoofContacts = [0, 0.5];
 
 const movementKeys = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyQ',
@@ -55,11 +78,30 @@ export class DesertScene {
   private terrainTilt = new THREE.Quaternion();
   private cameraPosition = new THREE.Vector3();
   private cameraTarget = new THREE.Vector3();
+  private cameraRight = new THREE.Vector3();
+  private shotAxis = new THREE.Vector3();
+  private shotSide = new THREE.Vector3();
   private cameraAim = new THREE.Vector3(0, 1.13, 0);
   private waypointPosition = new THREE.Vector3();
   private ground: THREE.Mesh | null = null;
   private cassim: Actor | null = null;
   private mahdi: Actor | null = null;
+  private enemies: Actor[] = [];
+  private mounts: Actor[] = [];
+  private ambushAssets: SceneStatus = 'loading';
+  private battleScene: BalaBattleScene;
+  private ambushOrigin = new THREE.Vector3();
+  private ambushCassimStart = new THREE.Vector3();
+  private retreatDust = new SandDust(this.scene);
+  private dustOrigin = new THREE.Vector3();
+  private phaseElapsed = 0;
+  private shotElapsed = 0;
+  private cutToShot = false;
+  private escapeShot: 'tracking' | 'distance' | 'wound' = 'tracking';
+  private escapeReported = false;
+  private woundDetail = false;
+  private reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private ambushReported = false;
   private phase: ScenePhase = 'exploring';
   private speaker: string | null = null;
   private canTalk = false;
@@ -72,6 +114,12 @@ export class DesertScene {
     this.scene.fog = new THREE.FogExp2(0xdfb88e, 0.013);
     this.camera = new THREE.PerspectiveCamera(51, 1, 0.1, 180);
     this.camera.position.set(0, 2.85, 6.4);
+    this.battleScene = new BalaBattleScene(
+      this.camera,
+      this.scene,
+      (actor, x, z) => this.placeActorOnGround(actor, x, z),
+      { onImpact: events.onBattleImpact, onComplete: events.onBattleBeatComplete, onFootstep: events.onFootstep },
+    );
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.compactRendering ? 1.5 : 2));
@@ -91,6 +139,7 @@ export class DesertScene {
     this.addSky();
     this.handleResize();
     void this.loadAssets();
+    void this.loadAmbushActors();
 
     this.resizeObserver = new ResizeObserver(this.handleResize);
     this.resizeObserver.observe(this.container);
@@ -157,8 +206,8 @@ export class DesertScene {
   private async loadAssets(): Promise<void> {
     const [environment, cassim, mahdi] = await Promise.allSettled([
       loadEnvironment('./models/bala-road.glb'),
-      loadCelModel('./models/cassim-opening.glb?v=5'),
-      loadCelModel('./models/mahdi-opening.glb?v=2'),
+      loadCelModel('./models/cassim-opening.glb?v=8'),
+      loadCelModel('./models/mahdi-opening.glb?v=5'),
     ]);
 
     if (this.disposed || environment.status === 'rejected' || cassim.status === 'rejected' || mahdi.status === 'rejected') {
@@ -191,7 +240,44 @@ export class DesertScene {
 
     this.cassim = this.addActor(cassim.value, 0, 1.5, Math.PI);
     this.mahdi = this.addActor(mahdi.value, mahdiPosition.x, mahdiPosition.z, 0.36);
-    this.events.onStatus('ready');
+    this.showHeroWeapons(false);
+    this.showWound(false);
+    if (this.ambushAssets === 'ready') this.events.onStatus('ready');
+  }
+
+  private async loadAmbushActors(): Promise<void> {
+    const [captain, henchman, camel] = await Promise.allSettled([
+      loadCelModel('./models/al-ras-leader-bala.glb?v=3'),
+      loadCelModel('./models/al-ras-axe-bala.glb?v=3'),
+      loadCelModel('./models/bala-camel.glb?v=3'),
+    ]);
+
+    if (this.disposed || captain.status === 'rejected' || henchman.status === 'rejected'
+      || camel.status === 'rejected' || !camel.value.root.getObjectByName('RiderSocket')) {
+      for (const asset of [captain, henchman, camel]) {
+        if (asset.status === 'fulfilled') disposeModel(asset.value.root);
+      }
+      this.ambushAssets = 'error';
+      if (!this.disposed) this.events.onStatus('error');
+      return;
+    }
+
+    for (const enemy of [captain.value, henchman.value]) {
+      const actor = this.addActor(enemy, 0, 0, 0);
+      actor.root.visible = false;
+      this.enemies.push(actor);
+    }
+    camel.value.root.traverse((object) => {
+      if (object instanceof THREE.SkinnedMesh && object.name === 'Dromedary') object.receiveShadow = false;
+    });
+    const secondCamel = { root: cloneRig(camel.value.root) as THREE.Group, animations: camel.value.animations };
+    for (const mount of [camel.value, secondCamel]) {
+      const actor = this.addActor(mount, 0, 0, 0);
+      actor.root.visible = false;
+      this.mounts.push(actor);
+    }
+    this.ambushAssets = 'ready';
+    if (this.cassim && this.mahdi) this.events.onStatus('ready');
   }
 
   private addActor(model: LoadedModel, x: number, z: number, heading: number): Actor {
@@ -224,14 +310,16 @@ export class DesertScene {
     const next = actor.mixer.clipAction(clip);
     if (previous !== next) {
       const alreadyPlaying = actor.playing.has(next);
-      if (!alreadyPlaying || clip.name === 'Talk') {
+      const singleGesture = clip.name === 'Talk' || clip.name === 'Cover'
+        || clip.name === 'Support' || clip.name === 'Wound';
+      if (!alreadyPlaying || singleGesture) {
         const weight = alreadyPlaying ? next.getEffectiveWeight() : Number(previous === undefined);
         next.reset();
         const previousClip = previous?.getClip();
         if (previous && previousClip && gaitTiming.has(previousClip.name) && gaitTiming.has(clip.name)) {
           next.time = (previous.time / previousClip.duration) * clip.duration;
         }
-        if (clip.name === 'Talk') {
+        if (singleGesture) {
           next.setLoop(THREE.LoopOnce, 1);
           next.clampWhenFinished = true;
         }
@@ -256,7 +344,14 @@ export class DesertScene {
   }
 
   private updateCassimAnimation(cassim: Actor, speed: number, dt: number): void {
-    const motion = this.phase === 'dialogue' && this.speaker === 'Cassim' ? 'Talk' : this.gait;
+    let motion: ActorMotion = this.speaker === 'Cassim' ? 'Talk' : this.gait;
+    if (this.phase === 'confrontation' && this.speaker === 'Cassim') {
+      motion = cassim.clips.has('Cover') ? 'Cover' : 'Guard';
+    }
+    if (this.phase === 'aftermath' || this.phase === 'complete' || this.phase === 'escape' && this.escapeShot === 'wound') {
+      if (speed > 0.1) motion = 'Walk';
+      else if (cassim.clips.has('Support') && (this.phase !== 'escape' || this.shotElapsed > 0.58)) motion = 'Support';
+    }
     this.playMotion(cassim, motion, speed, dt);
     const action = cassim.currentAction;
     const clip = action?.getClip();
@@ -290,8 +385,6 @@ export class DesertScene {
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
     this.camera.aspect = width / height;
-    const portrait = THREE.MathUtils.clamp((1 - this.camera.aspect) / 0.55, 0, 1);
-    this.camera.fov = THREE.MathUtils.lerp(51, 60, portrait);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
   };
@@ -319,10 +412,59 @@ export class DesertScene {
     this.touchMovement.z = z;
   }
 
+  private showHeroWeapons(visible: boolean): void {
+    for (const actor of [this.cassim, this.mahdi]) {
+      for (const name of ['BattleSword', 'BattleCalame']) {
+        const gear = actor?.root.getObjectByName(name);
+        if (gear) gear.visible = visible;
+      }
+    }
+  }
+
+  private showWound(visible: boolean): void {
+    const wound = this.mahdi?.root.getObjectByName('BattleWound');
+    if (wound) wound.visible = visible;
+  }
+
   public updatePhase(phase: ScenePhase, speaker: string | null): void {
-    this.phase = phase;
+    const newBeat = phase !== this.phase || speaker !== this.speaker;
+    const woundContinues = this.phase === 'escape' && phase === 'aftermath' && this.escapeShot === 'wound';
+    if (newBeat && !woundContinues && (phase === 'ambush' || phase === 'confrontation' || phase === 'escape' || phase === 'aftermath')) {
+      this.shotElapsed = 0;
+      this.cutToShot = true;
+    }
     this.speaker = speaker;
+    if (phase !== 'battle') this.showHeroWeapons(phase === 'confrontation' && speaker === 'Cassim');
+    if (phase === this.phase) return;
+
+    if (this.phase === 'battle') {
+      this.battleScene.leave();
+      this.cameraAim.copy(this.camera.position).add(this.camera.getWorldDirection(this.cameraTarget));
+    }
+    this.phase = phase;
+    this.phaseElapsed = 0;
     if (phase !== 'exploring') this.clearMovement();
+
+    if (phase === 'ambush' && this.cassim && this.mahdi) {
+      this.ambushCassimStart.copy(this.cassim.root.position);
+      this.ambushOrigin.copy(this.cassim.root.position).lerp(this.mahdi.root.position, 0.5);
+      this.ambushReported = false;
+      if (this.ambushAssets === 'error') this.events.onStatus('error');
+      this.updateAmbush(this.cassim, this.mahdi, 0);
+    }
+    if (phase === 'battle' && this.cassim && this.mahdi) {
+      this.battleScene.enter(this.cassim, this.mahdi, this.enemies);
+    }
+    if (phase === 'escape') {
+      this.escapeShot = 'tracking';
+      this.escapeReported = false;
+      this.woundDetail = false;
+      this.mountFugitives();
+    }
+  }
+
+  public updateBattle(battle: AmbushBattleState, highlightedTarget: string | null): void {
+    this.battleScene.sync(battle, highlightedTarget);
   }
 
   private updateMovement(cassim: Actor, mahdi: Actor, dt: number): number {
@@ -358,35 +500,291 @@ export class DesertScene {
     actor.root.rotation.y += shortestTurn * (1 - Math.exp(-response * dt));
   }
 
+  private faceActor(actor: Actor, target: THREE.Vector3, dt: number): void {
+    const origin = actor.root.position;
+    this.turnActor(actor, Math.atan2(target.x - origin.x, target.z - origin.z), dt);
+  }
+
+  private moveCassimInFront(cassim: Actor, mahdi: Actor, dt: number): number {
+    if (dt === 0) return 0;
+    const companion = mahdi.root.position;
+    const origin = cassim.root.position;
+    const startX = this.ambushCassimStart.x - companion.x;
+    const startZ = this.ambushCassimStart.z - companion.z;
+    const startAngle = Math.atan2(startX, startZ);
+    const captain = ambushFormation[0];
+    const destinationAngle = Math.atan2(
+      this.ambushOrigin.x + captain.x - companion.x,
+      this.ambushOrigin.z + captain.z - companion.z,
+    ) + 0.48;
+    const turn = destinationAngle - startAngle;
+    const angleDelta = Math.atan2(Math.sin(turn), Math.cos(turn));
+    const progress = THREE.MathUtils.smoothstep(this.phaseElapsed, 0.27, arrivalDuration - 0.28);
+    const angle = startAngle + progress * angleDelta;
+    const radius = THREE.MathUtils.lerp(Math.hypot(startX, startZ), 0.98, progress);
+    const x = companion.x + radius * Math.sin(angle);
+    const z = companion.z + radius * Math.cos(angle);
+    const dx = x - origin.x;
+    const dz = z - origin.z;
+    const speed = Math.hypot(dx, dz) / dt;
+    if (speed > 0) this.placeActorOnGround(cassim, x, z);
+    if (speed > 0.1) this.turnActor(cassim, Math.atan2(dx, dz), dt);
+    return speed;
+  }
+
+  private updateAmbush(cassim: Actor, mahdi: Actor, dt: number): number {
+    const captain = this.enemies[0];
+    if (!captain) return 0;
+
+    for (const [index, actor] of this.enemies.entries()) {
+      const position = ambushFormation[index];
+      if (this.phase === 'ambush') {
+        const duration = arrivalDuration - 0.28;
+        const time = THREE.MathUtils.clamp((this.phaseElapsed - position.delay) / duration, 0, 1);
+        const progress = THREE.MathUtils.smoothstep(time, 0, 1);
+        const x = THREE.MathUtils.lerp(position.startX, position.x, progress);
+        const z = THREE.MathUtils.lerp(position.startZ, position.z, progress);
+        this.placeActorOnGround(actor, this.ambushOrigin.x + x, this.ambushOrigin.z + z);
+        actor.root.visible = true;
+        const dx = position.x - position.startX;
+        const dz = position.z - position.startZ;
+        if (progress === 0) actor.root.rotation.y = Math.atan2(dx, dz);
+        if (progress > 0.82) this.faceActor(actor, this.ambushOrigin, dt);
+        const speed = 6 * time * (1 - time) * Math.hypot(dx, dz) / duration;
+        this.playMotion(actor, speed > 0.12 ? 'Walk' : 'Guard', speed, dt);
+      } else {
+        this.faceActor(actor, cassim.root.position, dt);
+        const speaking = index === 0 && this.speaker === 'Homme d’Al Ras';
+        this.playMotion(actor, speaking ? 'Talk' : 'Guard', 0, dt);
+      }
+      this.alignActorToGround(actor, 1 - Math.exp(-20 * dt));
+      actor.mixer.update(dt);
+    }
+
+    const speed = this.phase === 'ambush' ? this.moveCassimInFront(cassim, mahdi, dt) : 0;
+    if (speed <= 0.1) this.faceActor(cassim, captain.root.position, dt);
+    this.faceActor(mahdi, captain.root.position, dt);
+    if (this.phase === 'ambush' && this.phaseElapsed >= arrivalDuration && !this.ambushReported) {
+      this.ambushReported = true;
+      this.events.onAmbushArrived();
+    }
+    return speed;
+  }
+
+  private approachMahdi(cassim: Actor, mahdi: Actor, dt: number): number {
+    const player = cassim.root.position;
+    const companion = mahdi.root.position;
+    const dx = companion.x - player.x;
+    const dz = companion.z - player.z;
+    const distance = Math.hypot(dx, dz);
+    const remaining = distance - 0.72;
+    this.faceActor(cassim, companion, dt);
+    this.faceActor(mahdi, player, dt);
+    if (remaining < 0.035 || dt === 0) return 0;
+
+    const step = Math.min(remaining, dt * Math.min(1.65, remaining * 5));
+    this.placeActorOnGround(cassim, player.x + dx / distance * step, player.z + dz / distance * step);
+    return step / dt;
+  }
+
+  private mountFugitives(): void {
+    for (const [index, rider] of this.enemies.entries()) {
+      const mount = this.mounts[index];
+      const socket = mount?.root.getObjectByName('RiderSocket');
+      if (!socket) continue;
+
+      socket.add(rider.root);
+      rider.root.position.set(0, 0, 0);
+      rider.root.quaternion.identity();
+      rider.terrainPivot.quaternion.identity();
+      rider.root.visible = true;
+      mount.root.visible = true;
+      const path = retreatTrack[index];
+      mount.root.rotation.y = Math.atan2(path.crossSpeed, -path.speed);
+      const weapon = rider.root.getObjectByName('AlRasWeapon');
+      if (weapon) weapon.visible = false;
+      this.playMotion(rider, 'Ride', 0, 0);
+      this.playMotion(mount, mount.clips.has('Trot') ? 'Trot' : 'Run', path.speed, 0);
+      const stride = mount.currentAction;
+      const ride = rider.currentAction;
+      if (stride) stride.time = stride.getClip().duration * index * 0.31;
+      if (ride) ride.time = ride.getClip().duration * index * 0.47;
+    }
+  }
+
+  private updateEscape(dt: number): void {
+    const shot = this.phaseElapsed < trackingDuration ? 'tracking'
+      : this.phaseElapsed < escapeDuration ? 'distance' : 'wound';
+    if (shot !== this.escapeShot) {
+      this.escapeShot = shot;
+      this.shotElapsed = 0;
+      this.cutToShot = true;
+      if (shot === 'wound') {
+        for (const mount of this.mounts) mount.root.visible = false;
+        this.retreatDust.clear();
+      }
+    }
+
+    if (shot === 'wound') {
+      const detail = this.shotElapsed < 0.57;
+      if (detail !== this.woundDetail) {
+        this.woundDetail = detail;
+        this.cutToShot = true;
+      }
+      if (this.shotElapsed >= 0.075) this.showWound(true);
+      if (this.phaseElapsed >= escapeDuration + woundDuration && !this.escapeReported) {
+        this.escapeReported = true;
+        this.events.onEscapeFinished();
+      }
+      return;
+    }
+
+    for (const [index, mount] of this.mounts.entries()) {
+      const path = retreatTrack[index];
+      const x = this.ambushOrigin.x + path.x + this.phaseElapsed * path.crossSpeed;
+      const z = this.ambushOrigin.z + path.z - this.phaseElapsed * path.speed;
+      this.placeActorOnGround(mount, x, z);
+      this.alignActorToGround(mount, 1 - Math.exp(-7 * dt));
+      this.playMotion(mount, mount.clips.has('Trot') ? 'Trot' : 'Run', path.speed, dt);
+      const gait = mount.currentAction;
+      const previousTime = gait?.time ?? 0;
+      mount.mixer.update(dt);
+      if (gait && !this.reduceMotion) {
+        const period = gait.getClip().duration;
+        if (crossedFootfall(previousTime / period, gait.time / period, hoofContacts)) {
+          this.dustOrigin.copy(mount.root.position);
+          this.dustOrigin.z += 0.65;
+          this.retreatDust.emit(this.dustOrigin, -path.crossSpeed, 1.2, 0.8);
+        }
+      }
+      this.playMotion(this.enemies[index], 'Ride', 0, dt);
+      this.enemies[index].mixer.update(dt);
+    }
+  }
+
+  private setShotAxis(cassim: THREE.Vector3, opposite: THREE.Vector3): void {
+    this.shotAxis.subVectors(opposite, cassim).setY(0).normalize();
+    this.shotSide.set(-this.shotAxis.z, 0, this.shotAxis.x);
+  }
+
+  private frameArrival(cassim: THREE.Vector3, captain: THREE.Vector3, portrait: number): number {
+    this.setShotAxis(this.ambushOrigin, captain);
+    const arrival = this.reduceMotion ? 0 : THREE.MathUtils.smoothstep(this.phaseElapsed, 0, arrivalDuration);
+    this.cameraTarget.copy(cassim).lerp(captain, 0.53);
+    this.cameraTarget.y += THREE.MathUtils.lerp(1.16, 0.95, portrait);
+    this.cameraPosition.copy(this.cameraTarget)
+      .addScaledVector(this.shotSide, THREE.MathUtils.lerp(6.7, 3.8, portrait) - 0.55 * arrival)
+      .addScaledVector(this.shotAxis, -THREE.MathUtils.lerp(3.7, 7.1, portrait));
+    this.cameraPosition.y = this.cameraTarget.y + THREE.MathUtils.lerp(0.83, 1.86, portrait);
+    return THREE.MathUtils.lerp(48, 57, portrait);
+  }
+
+  private frameSpeaker(
+    cassim: THREE.Vector3,
+    opposite: THREE.Vector3,
+    portrait: number,
+    close: boolean,
+  ): number {
+    this.setShotAxis(cassim, opposite);
+    if (close) this.shotSide.negate();
+    const onCassim = this.speaker === 'Cassim';
+    const speaker = onCassim ? cassim : opposite;
+    const lookDirection = onCassim ? 1 : -1;
+    const dolly = this.reduceMotion ? 0 : THREE.MathUtils.smoothstep(this.shotElapsed, 0, close ? 2 : 2.7);
+    const distance = close ? 2.18 - 0.18 * dolly : 3.05 - 0.28 * dolly;
+    const lateral = close ? 1.34 : 1.12;
+    const eyeHeight = close ? (onCassim ? 1.4 : 1.11) : 1.45;
+
+    // Both angles keep the lens on the same side of the line of sight.
+    this.cameraPosition.copy(speaker)
+      .addScaledVector(this.shotSide, lateral + portrait * 0.18)
+      .addScaledVector(this.shotAxis, lookDirection * distance);
+    this.cameraPosition.y += eyeHeight + 0.13;
+    this.cameraTarget.copy(speaker);
+    this.cameraTarget.y += eyeHeight - THREE.MathUtils.lerp(0.2, 0.02, portrait);
+    let horizontalLead = (onCassim ? 1 : -1) * THREE.MathUtils.lerp(0.30, 0.065, portrait);
+    if (close && !onCassim) horizontalLead += 0.29 * portrait;
+    if (!close && onCassim) horizontalLead -= 0.20 * portrait;
+    this.cameraRight.set(this.cameraPosition.z - speaker.z, 0, speaker.x - this.cameraPosition.x).normalize();
+    this.cameraTarget.addScaledVector(this.cameraRight, horizontalLead);
+    return THREE.MathUtils.lerp(close ? 37 : 40, close ? 49 : 51, portrait);
+  }
+
+  private frameEscape(portrait: number): number {
+    const captain = this.mounts[0].root.position;
+    const henchman = this.mounts[1].root.position;
+    this.cameraTarget.copy(captain).lerp(henchman, 0.5);
+    this.cameraTarget.y += 1.52;
+    if (this.escapeShot === 'tracking') {
+      const depth = THREE.MathUtils.lerp(5.15, 9.5, portrait);
+      const side = THREE.MathUtils.lerp(3.8, 2.4, portrait);
+      this.cameraPosition.copy(this.cameraTarget);
+      this.cameraPosition.x += side;
+      this.cameraPosition.y += 0.18;
+      this.cameraPosition.z += depth;
+      if (this.reduceMotion) this.cameraPosition.z += this.phaseElapsed * 5.16;
+      return THREE.MathUtils.lerp(43, 50, portrait);
+    }
+    this.cameraPosition.copy(this.ambushOrigin);
+    this.cameraPosition.x += 1.42;
+    this.cameraPosition.y += 1.82;
+    this.cameraPosition.z -= 0.1;
+    return THREE.MathUtils.lerp(47, 53, portrait);
+  }
+
+  private frameWound(mahdi: Actor, portrait: number): number {
+    const heading = mahdi.root.rotation.y;
+    const lean = THREE.MathUtils.smoothstep(this.shotElapsed, 0, 0.57);
+    this.shotAxis.set(-0.10, 0.93 - 0.085 * lean, 0.12).applyAxisAngle(up, heading);
+    this.shotSide.set(-0.49, 1.04, 0.93 + 0.14 * portrait).applyAxisAngle(up, heading);
+    this.cameraTarget.copy(mahdi.root.position).add(this.shotAxis);
+    this.cameraPosition.copy(mahdi.root.position).add(this.shotSide);
+    return THREE.MathUtils.lerp(38, 45, portrait);
+  }
+
   private updateCamera(cassim: Actor, mahdi: Actor, dt: number): void {
     const player = cassim.root.position;
     const companion = mahdi.root.position;
+    const portrait = THREE.MathUtils.clamp((1 - this.camera.aspect) / 0.55, 0, 1);
+    const captain = this.enemies[0]?.root.position;
+    let fieldOfView = THREE.MathUtils.lerp(51, 60, portrait);
+
     if (this.phase === 'exploring') {
       const x = player.x + this.velocity.x * 0.05;
       const z = player.z + this.velocity.z * 0.05;
       this.cameraPosition.set(x, player.y + 2.85, z + 4.9);
       this.cameraTarget.set(x, player.y + 1.13, z - 1.55);
+    } else if (this.phase === 'ambush' && captain) {
+      fieldOfView = this.frameArrival(player, captain, portrait);
+    } else if (this.phase === 'confrontation' && captain) {
+      fieldOfView = this.frameSpeaker(player, captain, portrait, false);
+    } else if (this.phase === 'escape' && this.escapeShot !== 'wound') {
+      fieldOfView = this.frameEscape(portrait);
+    } else if (this.phase === 'escape' && this.woundDetail) {
+      fieldOfView = this.frameWound(mahdi, portrait);
+    } else if (this.phase === 'aftermath' || this.phase === 'escape') {
+      fieldOfView = this.frameSpeaker(player, companion, portrait, true);
     } else {
-      const dx = companion.x - player.x;
-      const dz = companion.z - player.z;
-      const distance = Math.hypot(dx, dz);
-      const side = dz < 0 ? 1 : -1;
-      this.turnActor(cassim, Math.atan2(dx, dz), dt);
-      this.turnActor(mahdi, Math.atan2(-dx, -dz), dt);
-
-      const portrait = THREE.MathUtils.clamp((1 - this.camera.aspect) / 0.55, 0, 1);
+      this.setShotAxis(player, companion);
+      const side = this.shotSide.x < 0 ? -1 : 1;
       this.cameraTarget.copy(player).lerp(companion, 0.5);
       this.cameraTarget.y += THREE.MathUtils.lerp(0.95, 0.42, portrait);
-      this.cameraPosition.copy(this.cameraTarget);
       const framing = 4.2 / Math.min(1, this.camera.aspect + 0.25) + portrait * 0.35;
-      this.cameraPosition.x -= dz * side * framing / distance;
+      this.cameraPosition.copy(this.cameraTarget).addScaledVector(this.shotSide, side * framing);
       this.cameraPosition.y += THREE.MathUtils.lerp(0.9, 1.45, portrait);
-      this.cameraPosition.z += dx * side * framing / distance + 0.6;
+      this.cameraPosition.z += 0.6;
     }
-    const blend = 1 - Math.exp(-8 * dt);
+
+    const blend = this.cutToShot ? 1 : 1 - Math.exp(-9 * dt);
+    this.cutToShot = false;
     this.camera.position.lerp(this.cameraPosition, blend);
     this.cameraAim.lerp(this.cameraTarget, blend);
     this.camera.lookAt(this.cameraAim);
+    const fov = THREE.MathUtils.lerp(this.camera.fov, fieldOfView, blend);
+    if (Math.abs(fov - this.camera.fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   private updateWaypoint(cassim: Actor, mahdi: Actor): void {
@@ -416,13 +814,38 @@ export class DesertScene {
 
   private animate = (): void => {
     this.animationFrameId = requestAnimationFrame(this.animate);
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const frameDelta = Math.min(this.clock.getDelta(), 0.16);
+    const dt = this.phase === 'exploring' ? Math.min(frameDelta, 0.05) : frameDelta;
+    if (this.phase !== 'ambush' || this.ambushAssets === 'ready') this.phaseElapsed += frameDelta;
+    this.shotElapsed += frameDelta;
+    this.retreatDust.update(frameDelta, this.container.clientHeight * this.renderer.getPixelRatio());
+    if (this.phase === 'battle') {
+      this.battleScene.update(frameDelta);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
     if (this.cassim && this.mahdi) {
-      const speed = this.phase === 'exploring' ? this.updateMovement(this.cassim, this.mahdi, dt) : 0;
+      const duringAmbush = this.phase === 'ambush' || this.phase === 'confrontation';
+      const afterBattle = this.phase === 'aftermath' || this.phase === 'complete';
+      if (this.phase === 'escape') this.updateEscape(dt);
+      const woundReveal = this.phase === 'escape' && this.escapeShot === 'wound';
+      let speed = 0;
+      if (this.phase === 'exploring') speed = this.updateMovement(this.cassim, this.mahdi, dt);
+      if (duringAmbush) speed = this.updateAmbush(this.cassim, this.mahdi, dt);
+      if (afterBattle || woundReveal && this.shotElapsed >= 0.35) speed = this.approachMahdi(this.cassim, this.mahdi, dt);
+      if (this.phase === 'dialogue') {
+        this.faceActor(this.cassim, this.mahdi.root.position, dt);
+        this.faceActor(this.mahdi, this.cassim.root.position, dt);
+      }
       this.gait = gaitAtSpeed(speed, this.gait);
-      const dialogue = this.phase === 'dialogue';
       this.updateCassimAnimation(this.cassim, speed, dt);
-      this.playMotion(this.mahdi, dialogue && this.speaker === 'Mahdi' ? 'Talk' : 'Idle', 0, dt);
+      let mahdiMotion: ActorMotion = this.speaker === 'Mahdi' ? 'Talk' : 'Idle';
+      if (afterBattle) mahdiMotion = 'Poisoned';
+      if (woundReveal) mahdiMotion = this.mahdi.clips.has('Wound') ? 'Wound' : 'Poisoned';
+      if (this.phase === 'confrontation' && this.speaker === 'Cassim') {
+        mahdiMotion = this.mahdi.clips.has('Cover') ? 'Cover' : 'Guard';
+      }
+      this.playMotion(this.mahdi, mahdiMotion, 0, dt);
       this.mahdi.mixer.update(dt);
       this.updateCamera(this.cassim, this.mahdi, dt);
       const groundBlend = 1 - Math.exp(-20 * dt);
@@ -442,6 +865,10 @@ export class DesertScene {
     window.removeEventListener('blur', this.clearMovement);
     this.cassim?.mixer.stopAllAction();
     this.mahdi?.mixer.stopAllAction();
+    for (const enemy of this.enemies) enemy.mixer.stopAllAction();
+    for (const mount of this.mounts) mount.mixer.stopAllAction();
+    this.retreatDust.dispose();
+    this.battleScene.dispose();
     disposeModel(this.scene);
     this.renderer.dispose();
     this.renderer.domElement.remove();

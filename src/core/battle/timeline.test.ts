@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyBreakHit,
   applyEnhance,
+  computeCommandDelay,
   computeNextTick,
   initializeTimeline,
 } from './timeline';
@@ -57,6 +58,17 @@ describe('Focus Time Battle timeline', () => {
     expect(enhancedMagicTick).toBeLessThan(magicTick);
   });
 
+  it('charges the documented delay and Bravoure only speeds up aptitudes', () => {
+    expect(computeCommandDelay('defend', true)).toBe(0);
+    expect(computeCommandDelay('attack', true)).toBe(0);
+    expect(computeCommandDelay('item', false)).toBe(0);
+    expect(computeCommandDelay('divination', false)).toBe(0);
+    expect(computeCommandDelay('magic_1', false)).toBe(2);
+    expect(computeCommandDelay('magic_2', false)).toBe(3);
+    expect(computeCommandDelay('magic_3', false)).toBe(4);
+    expect(computeCommandDelay('magic_1', true)).toBe(1);
+  });
+
   it('sacrifices HP to activate Enhance and prevents lethal self-sacrifice', () => {
     // Arrange
     const healthy = makeCombatant({ hp: 100, maxHp: 100, enhanceHpCostPct: 15 });
@@ -70,6 +82,7 @@ describe('Focus Time Battle timeline', () => {
     expect(enhanced?.hp).toBe(85);
     expect(enhanced?.isEnhanced).toBe(true);
     expect(denied).toBeNull();
+    expect(applyEnhance({ ...healthy, isEnhanced: true })).toBeNull();
   });
 
   it('breaks enemy when breakGauge reaches 0, delaying timeline and clearing Enhance', () => {
@@ -91,5 +104,13 @@ describe('Focus Time Battle timeline', () => {
     expect(broken.isEnhanced).toBe(false);
     expect(broken.timelineTick).toBe(18);
     expect(broken.breakGauge).toBe(3);
+  });
+
+  it('breaks a hero on the first weakness hit and adds two timeline units by default', () => {
+    const hero = makeCombatant({ timelineTick: 9, breakGauge: 2 });
+    const broken = applyBreakHit(hero);
+
+    expect(broken.brokenTurns).toBe(1);
+    expect(broken.timelineTick).toBe(11);
   });
 });

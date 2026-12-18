@@ -167,6 +167,14 @@ body,
   display: block;
 }
 
+.battle-smoke {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .opening-menu {
   position: absolute;
   inset: var(--hud-top) auto auto var(--hud-left);

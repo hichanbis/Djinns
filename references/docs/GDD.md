@@ -129,7 +129,7 @@ Les maquettes actuelles (`Combat.jpeg`, `Exploration.jpeg`, `Soul link menu.jpeg
 
 - **Phase 0 — Fondations :** GDD initial, récupération des concept arts, installation Blender, initialisation du repo TypeScript/Three.js + tests unitaires du *Focus Time Battle*.
 - **Phase 1 — Vertical Slice :** Scène désertique test exploration et dialogue + Cassim + Mahdi + 1 djinn mineur + boucle complète combat (Timeline, Break, Bravoure, Divination, Cutscene Bannissement, Lien d'âme).
-- **Phase 2 — Chapitre 1 (*La route de Bala*) :** Cinématique Damas, désert, combat tutoriel contre les 3 hommes d'Al Ras, scène du poison.
+- **Phase 2 — Chapitre 1 (*La route de Bala*) :** Cinématique Damas, désert, combat tutoriel contre les deux hommes d'Al Ras, scène du poison.
 - **Phase 3 — Chapitres 2 & 3 (*L'arc de Bala — Démo jouable URL*) :** Bala, échoppe de Lina, oasis, défaite face à Amir, cachots, Heider, catacombes, boss Kamil & Karb, recrutement de Lina.
 - **Phase 4 — Chapitres 4 à 8 :** Écriture détaillée puis production chapitre par chapitre après validation des Chapitres 1–3.
 - **Phase 5 — Polish, Audio & Portage Steam.**

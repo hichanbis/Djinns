@@ -3,10 +3,11 @@
 import bpy
 
 
-def export_cel_gltf(mesh, **options):
+def export_cel_gltf(mesh, *, props=(), **options):
     removed_links = []
     try:
-        for material in mesh.data.materials:
+        materials = {material for obj in (mesh, *props) for material in obj.data.materials}
+        for material in materials:
             if material is None or material.node_tree is None:
                 continue
             tree = material.node_tree

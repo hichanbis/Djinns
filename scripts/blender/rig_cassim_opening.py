@@ -15,7 +15,9 @@ import bpy
 from mathutils import Euler, Matrix, Quaternion, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cassim_hands import build_finger_bones, create_grip_guides, digit_weights, fit_held_prop, pose_fingers, pose_relaxed_fingers
 from opening_export import export_cel_gltf
+from hero_battle import add_hero_battle_motion
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -55,6 +57,10 @@ def build_rig():
     rig = bpy.data.objects.new("Cassim rig", armature)
     bpy.context.collection.objects.link(rig)
     rig.show_in_front = True
+    finger_collections = {
+        "L": armature.collections.new("Doigts gauches"),
+        "R": armature.collections.new("Doigts droits"),
+    }
     bpy.context.view_layer.objects.active = rig
     mesh.select_set(False)
     rig.select_set(True)
@@ -92,10 +98,7 @@ def build_rig():
         bone(f"Upper arm.{side}", shoulder, elbow, f"Clavicle.{side}")
         bone(f"Forearm.{side}", elbow, wrist, f"Upper arm.{side}")
         bone(f"Hand.{side}", wrist, point(.445, -.097, .758), f"Forearm.{side}")
-        knuckles = point(.455, -.076, .812)
-        finger_joint = point(.474, -.079, .767)
-        bone(f"Fingers.{side}", knuckles, finger_joint, f"Hand.{side}")
-        bone(f"Fingertips.{side}", finger_joint, point(.478, -.084, .724), f"Fingers.{side}")
+        build_finger_bones(bone, side, finger_collections[side])
         bone(f"Thigh.{side}", hip, knee, "Pelvis")
         bone(f"Shin.{side}", knee, ankle, f"Thigh.{side}")
         bone(f"Foot.{side}", ankle, toe, f"Shin.{side}")
@@ -132,15 +135,13 @@ def weights_for(point):
     arm_blend = smooth(1.239, 1.390, z) * (1 - smooth(.178, .237, width))
     forearm = 1 - smooth(1.009, 1.160, z)
     hand = 1 - smooth(.827, .908, z)
-    fingers = smooth(.431, .459, width) * (1 - smooth(.786, .819, z))
-    fingertips = 1 - smooth(.749, .780, z)
     add(f"Clavicle.{side}", arm * arm_blend)
     add(f"Upper arm.{side}", arm * (1 - arm_blend) * (1 - forearm))
     add(f"Forearm.{side}", arm * (1 - arm_blend) * forearm * (1 - hand))
     palm = arm * (1 - arm_blend) * forearm * hand
-    add(f"Hand.{side}", palm * (1 - fingers))
-    add(f"Fingers.{side}", palm * fingers * (1 - fingertips))
-    add(f"Fingertips.{side}", palm * fingers * fingertips)
+    if palm > 0:
+        for joint, weight in digit_weights(point, side):
+            add(joint, palm * weight)
 
     body = 1 - arm
     lower_body = body * (1 - smooth(.843, .946, z))
@@ -260,8 +261,7 @@ def pose_arms(bones, swing, elbow_bend, shoulder_release, effort):
         )
         set_angles(bones[f"Forearm.{side}"], pitch=-elbow_bend - .39 * forward, roll=sign * 2.5 * effort)
         set_angles(bones[f"Hand.{side}"], pitch=-arm_swing * .12, yaw=sign * effort * 3)
-        set_angles(bones[f"Fingers.{side}"], roll=sign * (12 + 15 * effort))
-        set_angles(bones[f"Fingertips.{side}"], roll=sign * (10 + 22 * effort))
+        pose_relaxed_fingers(bones, side, .11 + .56 * effort)
 
 
 def ankle_from_sole(y, lift, pitch):
@@ -452,8 +452,7 @@ def retarget_run(bones, motion, phase):
         aim_at(forearm, forearm.head + forearm_direction)
         hand_direction = joints[f"middle_01_{suffix}"] - source_wrist
         aim_at(hand, hand.head + hand_direction)
-        set_angles(bones[f"Fingers.{side}"], roll=sign * 26)
-        set_angles(bones[f"Fingertips.{side}"], roll=sign * 23)
+        pose_relaxed_fingers(bones, side, .46)
 
         ankle, pitch = feet[side]
         position_leg(bones, side, sign, ankle, pitch, running=True)
@@ -496,7 +495,7 @@ def talk_pose(bones, phase):
     set_angles(bones["Upper arm.R"], pitch=-8.5 * wary - 16 * decisive, roll=5.0 * decisive, offset=True)
     set_angles(bones["Forearm.R"], pitch=-21 * wary - 39 * decisive, roll=-7 * decisive, yaw=5 * decisive, offset=True)
     set_angles(bones["Hand.R"], pitch=9 * decisive, yaw=-7 * decisive, offset=True)
-    set_angles(bones["Fingers.R"], roll=9 * decisive, offset=True)
+    pose_relaxed_fingers(bones, "R", .11 + .24 * decisive)
 
 
 def key_clip(rig, name, frames, pose, loop=True):
@@ -570,9 +569,54 @@ def check_poses(rig, mesh, destination):
         bpy.data.objects.remove(camera, do_unlink=True)
 
 
+def check_hands(rig, props, destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.render.resolution_x = 620
+    scene.render.resolution_y = 620
+    scene.render.resolution_percentage = 100
+    scene.display.shading.color_type = "TEXTURE"
+    scene.render.image_settings.file_format = "PNG"
+    samples = (
+        ("battle-idle", "BattleIdle", 14, ("L", "R")),
+        ("guard", "Guard", 24, ("L", "R")),
+        ("calame-contact", "Attack", 12, ("L",)),
+        ("sword-contact", "Ability", 12, ("R",)),
+        ("support", "Support", 23, ("R",)),
+    )
+    for label, clip, frame, sides in samples:
+        for track in rig.animation_data.nla_tracks:
+            track.mute = track.name != clip
+        scene.frame_set(frame)
+        for prop in props:
+            prop.hide_set(clip == "Support")
+            prop.hide_render = clip == "Support"
+        bpy.context.view_layer.update()
+
+        for side in sides:
+            hand = rig.pose.bones[f"Hand.{side}"]
+            sign = 1 if side == "L" else -1
+            palm_frame = hand.matrix.to_quaternion() @ hand.bone.matrix_local.to_quaternion().inverted()
+            held = next(prop for prop in props if prop.parent_bone == hand.name)
+            center = held.matrix_world.translation if clip != "Support" else hand.head.lerp(hand.tail, .7)
+            for view, offset in (("outer", (sign * .9, -.68, .39)), ("palm", (-sign * .84, -.83, -.29))):
+                bpy.ops.object.camera_add(location=center + palm_frame @ Vector(offset))
+                camera = bpy.context.object
+                camera.rotation_euler = (center - camera.location).to_track_quat("-Z", "Y").to_euler()
+                camera.data.type = "ORTHO"
+                camera.data.ortho_scale = .235
+                camera.data.clip_start = (camera.location - center).length - .13
+                scene.camera = camera
+                scene.render.filepath = str(destination / f"{label}-{side.lower()}-{view}.png")
+                bpy.ops.render.render(write_still=True)
+                bpy.data.objects.remove(camera, do_unlink=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview-dir", type=Path)
+    parser.add_argument("--hands-preview-dir", type=Path)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     mesh, rig = build_rig()
@@ -594,9 +638,13 @@ def main():
         strip = track.strips.new(action.name, 1, action)
         strip.action_slot = slot
 
+    battle_props = add_hero_battle_motion(rig, "Cassim", fit_held_prop=fit_held_prop, pose_fingers=pose_fingers)
+    for track in rig.animation_data.nla_tracks:
+        track.mute = False
     scene.frame_set(1)
     export_cel_gltf(
         mesh,
+        props=battle_props,
         filepath=str(ROOT / "public/models/cassim-opening.glb"),
         export_format="GLB",
         export_animation_mode="NLA_TRACKS",
@@ -604,6 +652,9 @@ def main():
         export_def_bones=True,
     )
 
+    for prop in battle_props:
+        prop.hide_set(True)
+    create_grip_guides(battle_props)
     for track in rig.animation_data.nla_tracks:
         track.mute = track.name != "Idle"
     scene.frame_set(1)
@@ -622,6 +673,8 @@ def main():
 
     if args.preview_dir:
         check_poses(rig, mesh, args.preview_dir)
+    if args.hands_preview_dir:
+        check_hands(rig, battle_props, args.hands_preview_dir)
 
 
 if __name__ == "__main__":

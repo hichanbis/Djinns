@@ -31,15 +31,15 @@
 - **Mahdi (revenant derrière un rocher en rajustant sa ceinture) :** « Ah, ça va mieux ! Avoue que tu stressais pour rien, Cassim. Même les hommes d'Al Ras ne traverseraient pas ce désert pour quelques pièces d'or. »
 - **Cassim (scrutant l'horizon, tendu) :** « Al Ras se fiche de la distance, Mahdi. C'est une question de principe pour lui. Et tant qu'on n'aura pas remboursé la dette, il ne lâchera pas l'affaire. Remonte en selle, on ne traîne pas. »
 - **Mahdi :** « Toujours aussi joyeux... On va enfin voir une nouvelle ville ! À Bala, personne ne connaît notre réputation. On repart à zéro ! »
-- **Homme d'Al Ras (surgir de derrière les dunes avec deux sbires, lames tirées) :** « Vous repartez surtout à Damas. Al Ras veut son or... et il veut avoir une petite conversation avec vous. »
+- **Homme d'Al Ras (surgissant de derrière les dunes avec un sbire, lames tirées) :** « Vous repartez surtout à Damas. Al Ras veut son or... et il veut avoir une petite conversation avec vous. »
 - **Cassim (dégainant le vieux calame, sur la défensive) :** « Reste derrière moi, Mahdi. »
-- *[Combat tutoriel : apprentissage du Focus Time Battle, des attaques simples, des objets et de la timeline face aux trois hommes de main d'Al Ras.]*
+- *[Combat tutoriel : apprentissage du Focus Time Battle, des attaques simples, des objets et de la timeline face aux deux hommes de main d'Al Ras.]*
 
 ## Acte 3 — La course contre le poison
 
 - **Scène 1.2 — La lame empoisonnée**
 
-[Les hommes d'Al Ras sont vaincus et s’enfuient. Mais en se retournant, Cassim voit Mahdi porter la main à son flanc : une entaille sombre suinte déjà.]
+[Vaincus, les deux hommes d’Al Ras s’enfuient à dos de chameau et disparaissent au loin. En se retournant, Cassim voit Mahdi porter la main à son flanc : une entaille sombre suinte déjà.]
 
 - **Mahdi (blêmissant, essayant de sourire) :** « Aïe... Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc... »
 - **Cassim (se précipitant pour le rattraper avant qu'il ne tombe) :** « Du venin… Je t'avais dit de rester derrière moi ! »
