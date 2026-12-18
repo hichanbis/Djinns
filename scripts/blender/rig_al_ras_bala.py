@@ -31,12 +31,13 @@ class Fighter:
     weapon: str
     grip: tuple
     weapon_scale: float
+    defeat_hip_drop: float
 
 
 LEADER = Fighter("al-ras-man1", "al-ras-leader-bala", 1.86, 0.102, 0.178, 0.229,
-                 0.245, 0.244, "al-ras-sword", (0.001, 0, 0.372), 0.96)
+                 0.245, 0.244, "al-ras-sword", (0.001, 0, 0.372), 0.96, .334)
 RETAINER = Fighter("al-ras-man2", "al-ras-axe-bala", 1.80, 0.131, 0.205, 0.263,
-                   0.277, 0.326, "hache", (-0.0025, 0, -0.026), 1.0)
+                   0.277, 0.326, "hache", (-0.0025, 0, -0.026), 1.0, .360)
 
 
 def import_mesh(stem, name):
@@ -226,7 +227,7 @@ def walk_pose(sign, passing=False):
     }
 
 
-def animate(rig, fighter, name, poses, neutral, weapon):
+def animate(rig, fighter, name, poses, neutral, weapon, *, boot_contacts=None):
     action = bpy.data.actions.new(name)
     action.use_fake_user = True
     rig.animation_data_create().action = action
@@ -243,6 +244,12 @@ def animate(rig, fighter, name, poses, neutral, weapon):
             bone.rotation_quaternion = orientation.inverted() @ gesture @ orientation
         root = rig.pose.bones["Root"]
         root.location = root.bone.matrix_local.to_quaternion().inverted() @ Vector(offset)
+        if boot_contacts is not None:
+            bpy.context.view_layer.update()
+            plant_defeat_stance(rig, boot_contacts, frame)
+            weapon_settle = smoothstep(7, 20, frame)
+            if weapon_settle > 0:
+                aim_held_weapon(rig, fighter, Vector((-.59, -.79, -.17)).normalized(), weapon_settle)
         if name == "Ride":
             bpy.context.view_layer.update()
             for side, sign in (("L", 1), ("R", -1)):
@@ -278,7 +285,7 @@ def aim_bone(bone, point):
     bpy.context.view_layer.update()
 
 
-def aim_held_weapon(rig, fighter, target):
+def aim_held_weapon(rig, fighter, target, weight=1):
     forearm = rig.pose.bones["Forearm.R"]
     hand = rig.pose.bones["Hand.R"]
     rest_shaft = grip_axis(fighter.source, "R")
@@ -296,7 +303,9 @@ def aim_held_weapon(rig, fighter, target):
     def around_arm(direction):
         return (direction - arm_axis * direction.dot(arm_axis)).normalized()
 
-    current = around_arm(shaft_in_pose())
+    shaft = shaft_in_pose()
+    target = shaft.lerp(target, weight).normalized()
+    current = around_arm(shaft)
     intended = around_arm(target)
     rotation = atan2(arm_axis.dot(current.cross(intended)), current.dot(intended))
     turn(forearm, Quaternion(arm_axis, max(radians(-68), min(radians(68), rotation))))
@@ -351,7 +360,7 @@ def settle_boot(rig, fighter, side, sign):
     position_limb_tip(thigh, shin, foot, foot.head + sole - current, Vector((sign * .37, -1, 0)))
 
 
-def plant_ankle(leg, target, side):
+def plant_ankle(leg, target, side, pitch=0):
     thigh, shin, foot = leg
     hip = thigh.head.copy()
     direction = (target - hip).normalized()
@@ -362,10 +371,56 @@ def plant_ankle(leg, target, side):
     bend = (pole - direction * pole.dot(direction)).normalized()
     aim_bone(thigh, hip + direction * along + bend * height)
     aim_bone(shin, hip + direction * reach)
-    planted = foot.bone.matrix_local.to_4x4()
+    foot_rotation = Quaternion((1, 0, 0), pitch) @ foot.bone.matrix_local.to_quaternion()
+    planted = foot_rotation.to_matrix().to_4x4()
     planted.translation = foot.head
     foot.matrix = planted
     bpy.context.view_layer.update()
+
+
+def defeat_boot_contacts(mesh, rig, height):
+    contacts = {}
+    for side, sign in (("L", 1), ("R", -1)):
+        ankle = rig.data.bones[f"Foot.{side}"].head_local
+        contacts[side] = [vertex.co - ankle for vertex in mesh.data.vertices
+                          if vertex.co.x * sign > 0 and vertex.co.z < height * .065]
+    return contacts
+
+
+def plant_defeat_stance(rig, boot_contacts, frame):
+    # Step onto the left sole before lowering the right knee. The rear toe stays tucked.
+    for side, sign in (("L", 1), ("R", -1)):
+        front = side == "L"
+        leg = tuple(rig.pose.bones[f"{name}.{side}"] for name in ("Thigh", "Shin", "Foot"))
+        ankle = leg[-1].bone.head_local.copy()
+        step = smoothstep(4 if front else 3, 13 if front else 15, frame)
+        tuck = smoothstep(5, 19, frame)
+        pitch = 0 if front else radians(47) * tuck
+        sole_rotation = Quaternion((1, 0, 0), pitch)
+        ground_height = -min((sole_rotation @ point).z for point in boot_contacts[side])
+        ankle.x += sign * .019
+        start_y = ankle.y + (-.03 if front else .07)
+        ankle.y = start_y + ((-.34 if front else .405) - start_y) * step
+        ankle.z = ground_height + .005 + sin(pi * step) * (.091 if front else .055)
+        plant_ankle(leg, ankle, sign, pitch)
+
+
+def defeat_poses(guard, hit, kneeling, hip_drop):
+    stand = Vector((0, 0, -.029))
+    recoil = Vector((0, .036, -.053))
+    settle = Vector((-.027, .048, -hip_drop))
+    for frame in range(1, 23):
+        if frame <= 4:
+            start, end = guard, hit
+            offset_start, offset_end = stand, recoil
+            weight = smoothstep(1, 4, frame)
+        else:
+            start, end = hit, kneeling
+            offset_start, offset_end = recoil, settle
+            weight = smoothstep(4, 20, frame)
+        pose = {name: Vector(start.get(name, (0, 0, 0))).lerp(Vector(end.get(name, (0, 0, 0))), weight)
+                for name in start.keys() | end.keys()}
+        yield frame, pose, offset_start.lerp(offset_end, weight)
 
 
 def animate_combat_stride(rig, fighter, name, neutral, reverse=False):
@@ -425,7 +480,7 @@ def animate_combat_stride(rig, fighter, name, neutral, reverse=False):
     return action
 
 
-def add_motion(rig, fighter, weapon):
+def add_motion(rig, fighter, weapon, mesh):
     hold = (0, 0, 0)
     axe = fighter == RETAINER
     neutral = NEUTRAL | ({"Forearm.R": (-12, 0, 0)} if axe else {})
@@ -451,9 +506,9 @@ def add_motion(rig, fighter, weapon):
         "UpperArm.L": (-12, 8, -9), "UpperArm.R": (4, 10, 8), "Forearm.R": (-12, 0, 0),
     }
     defeated = guard | {
-        "Pelvis": (9, -17, -9), "Spine": (21, -19, 10), "Head": (11, 2, 11),
-        "Thigh.R": (-31, 0, 0), "Shin.R": (55, 0, 0), "Thigh.L": (-16, 0, 0),
-        "Shin.L": (23, 0, 0), "UpperArm.R": (-9, -12, -9),
+        "Pelvis": (2, -2, -4), "Spine": (15, 2, 4), "Chest": (8, -3, -4), "Head": (14, -4, 4),
+        "UpperArm.L": (-24, 8, -13), "Forearm.L": (-19, 2, 6),
+        "UpperArm.R": (-6, -23, 3), "Forearm.R": (-15, 0, -5),
     }
     seated = {
         "Chest": (8, -1, 0), "Head": (-3, 0, 0),
@@ -488,13 +543,15 @@ def add_motion(rig, fighter, weapon):
         ("Dodge", [(1, guard, (0, 0, -0.029)),
                    (5, guard | {"Spine": (3, 22, 1), "Head": (0, -17, -2)}, (-0.15, 0.025, -0.085)),
                    (13, guard, (0, 0, -0.029))]),
-        ("Defeat", [(1, guard, (0, 0, -0.029)), (4, hit, (0, 0.062, -0.042)), (16, defeated, (-0.09, 0.13, -0.235))]),
         ("Ride", [(1, seated, (0, 0.06, saddle_level)),
                   (5, seated | {"Spine": (-6, -2, 0), "Head": (3, 0, -2)}, (0, 0.06, saddle_level)),
                   (9, seated | {"Spine": (5, 1, 0), "Head": (-2, 0, 2)}, (0, 0.06, saddle_level)),
                   (13, seated, (0, 0.06, saddle_level))]),
     ]
     clips = [animate(rig, fighter, name, poses, neutral, weapon) for name, poses in actions]
+    contacts = defeat_boot_contacts(mesh, rig, fighter.height)
+    clips.append(animate(rig, fighter, "Defeat", defeat_poses(guard, hit, defeated, fighter.defeat_hip_drop), neutral, weapon,
+                         boot_contacts=contacts))
     clips.extend((animate_combat_stride(rig, fighter, "BattleAdvance", neutral),
                   animate_combat_stride(rig, fighter, "BattleRetreat", neutral, reverse=True)))
     rig.animation_data.action = None
@@ -513,7 +570,7 @@ def build(fighter):
     rig = build_rig(fighter)
     skin(mesh, rig, fighter)
     weapon = attach_weapon(rig, fighter)
-    add_motion(rig, fighter, weapon)
+    add_motion(rig, fighter, weapon, mesh)
 
     scene = bpy.context.scene
     scene.render.fps = 30

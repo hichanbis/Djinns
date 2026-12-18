@@ -1,9 +1,35 @@
 import { readFile } from 'node:fs/promises';
+import { AnimationMixer, LoopOnce, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 
-async function loadAsset(name) {
-  const asset = await readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
+function readAsset(name) {
+  return readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
+}
+
+function assetDocument(asset) {
   return JSON.parse(asset.toString('utf8', 20, 20 + asset.readUInt32LE(12)));
+}
+
+async function loadAsset(name) {
+  return assetDocument(await readAsset(name));
+}
+
+async function loadAnimatedRig(name) {
+  const asset = await readAsset(name);
+  const document = assetDocument(asset);
+  const binaryOffset = 20 + asset.readUInt32LE(12);
+
+  // Keep the skin and its geometry while skipping texture decoding in Node.
+  for (const mesh of document.meshes) {
+    for (const primitive of mesh.primitives) delete primitive.material;
+  }
+  const json = Buffer.from(JSON.stringify(document));
+  const padding = Buffer.alloc((4 - json.length % 4) % 4, ' ');
+  const glb = Buffer.concat([asset.subarray(0, 20), json, padding, asset.subarray(binaryOffset)]);
+  glb.writeUInt32LE(glb.length, 8);
+  glb.writeUInt32LE(json.length + padding.length, 12);
+  return new GLTFLoader().parseAsync(new Uint8Array(glb).buffer, '');
 }
 
 it.each([
@@ -45,4 +71,52 @@ it('keeps Mahdi’s eye geometry behind the wire rims', async () => {
   const eyeFront = Math.max(...depths(eyes).map(({ max }) => max[2]));
   const backOfRims = Math.min(...depths(rims).map(({ min }) => min[2]));
   expect(backOfRims - eyeFront).toBeGreaterThan(0.003);
+});
+
+it.each(['al-ras-leader-bala', 'al-ras-axe-bala'])('%s settles its Defeat clip on one knee and one boot', async (name) => {
+  const { scene, animations } = await loadAnimatedRig(name);
+  const defeat = animations.find((clip) => clip.name === 'Defeat');
+  if (!defeat) throw new Error(`${name} is missing the Defeat clip`);
+
+  const mixer = new AnimationMixer(scene);
+  const action = mixer.clipAction(defeat);
+  action.setLoop(LoopOnce, 1);
+  action.clampWhenFinished = true;
+  action.play();
+  mixer.update(defeat.duration);
+  scene.updateMatrixWorld(true);
+
+  const [downKnee, raisedKnee, plantedBoot] = ['ShinR', 'ShinL', 'FootL'].map((jointName) => {
+    const joint = scene.getObjectByName(jointName);
+    if (!joint) throw new Error(`${name} is missing the ${jointName} joint`);
+    return joint.getWorldPosition(new Vector3());
+  });
+
+  expect(downKnee.y).toBeGreaterThan(0.025);
+  expect(downKnee.y).toBeLessThan(0.15);
+  expect(raisedKnee.y - downKnee.y).toBeGreaterThan(0.24);
+  expect(plantedBoot.z - downKnee.z).toBeGreaterThan(0.20);
+
+  let lowestVertex = Infinity;
+  let kneeContact = Infinity;
+  let bootContact = Infinity;
+  const point = new Vector3();
+  scene.traverse((mesh) => {
+    if (!mesh.isSkinnedMesh) return;
+    const vertexCount = mesh.geometry.getAttribute('position').count;
+    for (let index = 0; index < vertexCount; index++) {
+      mesh.getVertexPosition(index, point).applyMatrix4(mesh.matrixWorld);
+      lowestVertex = Math.min(lowestVertex, point.y);
+      if (Math.hypot(point.x - downKnee.x, point.z - downKnee.z) < 0.15) {
+        kneeContact = Math.min(kneeContact, point.y);
+      }
+      if (Math.hypot(point.x - plantedBoot.x, point.z - plantedBoot.z) < 0.15) {
+        bootContact = Math.min(bootContact, point.y);
+      }
+    }
+  });
+
+  expect(lowestVertex).toBeGreaterThan(-0.02);
+  expect(kneeContact).toBeLessThan(0.035);
+  expect(bootContact).toBeLessThan(0.035);
 });
