@@ -14,6 +14,8 @@ interface SceneEvents {
 
 interface Actor {
   root: THREE.Group;
+  terrainPivot: THREE.Group;
+  terrainNormal: THREE.Vector3;
   mixer: THREE.AnimationMixer;
   clips: Map<string, THREE.AnimationClip>;
   playing: Set<THREE.AnimationAction>;
@@ -32,6 +34,7 @@ const gaitTiming = new Map([
 
 const mahdiPosition = { x: -1.6, z: -8.5 };
 const talkDistance = 2;
+const up = new THREE.Vector3(0, 1, 0);
 
 export class DesertScene {
   private scene = new THREE.Scene();
@@ -47,6 +50,9 @@ export class DesertScene {
   private compactRendering = window.matchMedia('(pointer: coarse)').matches;
   private resizeObserver: ResizeObserver;
   private raycaster = new THREE.Raycaster();
+  private terrainNormalMatrix = new THREE.Matrix3();
+  private localTerrainNormal = new THREE.Vector3();
+  private terrainTilt = new THREE.Quaternion();
   private cameraPosition = new THREE.Vector3();
   private cameraTarget = new THREE.Vector3();
   private cameraAim = new THREE.Vector3(0, 1.13, 0);
@@ -151,7 +157,7 @@ export class DesertScene {
   private async loadAssets(): Promise<void> {
     const [environment, cassim, mahdi] = await Promise.allSettled([
       loadEnvironment('./models/bala-road.glb'),
-      loadCelModel('./models/cassim-opening.glb?v=3'),
+      loadCelModel('./models/cassim-opening.glb?v=4'),
       loadCelModel('./models/mahdi-opening.glb?v=2'),
     ]);
 
@@ -181,6 +187,7 @@ export class DesertScene {
     });
     this.scene.add(environment.value);
     environment.value.updateMatrixWorld(true);
+    this.terrainNormalMatrix.getNormalMatrix(ground.matrixWorld);
 
     this.cassim = this.addActor(cassim.value, 0, 1.5, Math.PI);
     this.mahdi = this.addActor(mahdi.value, mahdiPosition.x, mahdiPosition.z, 0.36);
@@ -189,16 +196,21 @@ export class DesertScene {
 
   private addActor(model: LoadedModel, x: number, z: number, heading: number): Actor {
     const root = new THREE.Group();
-    root.add(model.root);
-    root.position.set(x, this.groundHeightAt(x, z), z);
+    const terrainPivot = new THREE.Group();
+    terrainPivot.add(model.root);
+    root.add(terrainPivot);
     root.rotation.y = heading;
     this.scene.add(root);
     const actor: Actor = {
       root,
+      terrainPivot,
+      terrainNormal: up.clone(),
       clips: new Map(model.animations.map((clip) => [clip.name, clip])),
       mixer: new THREE.AnimationMixer(model.root),
       playing: new Set(),
     };
+    this.placeActorOnGround(actor, x, z);
+    this.alignActorToGround(actor, 1);
     this.playMotion(actor, 'Idle', 0, 0);
     actor.mixer.update(0);
     return actor;
@@ -238,7 +250,7 @@ export class DesertScene {
         continue;
       }
       const timing = gaitTiming.get(action.getClip().name);
-      if (timing) action.setEffectiveTimeScale(THREE.MathUtils.clamp(speed / timing.speed, 0.55, 1.75));
+      if (timing) action.setEffectiveTimeScale(Math.min(speed / timing.speed, 2.1));
       action.setEffectiveWeight(weight);
     }
   }
@@ -258,11 +270,20 @@ export class DesertScene {
     }
   }
 
-  private groundHeightAt(x: number, z: number): number {
-    if (!this.ground) return 0;
+  private placeActorOnGround(actor: Actor, x: number, z: number): void {
+    if (!this.ground) return;
     this.raycaster.ray.origin.set(x, 30, z);
     this.raycaster.ray.direction.set(0, -1, 0);
-    return this.raycaster.intersectObject(this.ground, false)[0]?.point.y ?? 0;
+    const contact = this.raycaster.intersectObject(this.ground, false)[0];
+    actor.root.position.set(x, contact?.point.y ?? 0, z);
+    actor.terrainNormal.copy(up);
+    if (contact?.normal) actor.terrainNormal.copy(contact.normal).applyNormalMatrix(this.terrainNormalMatrix);
+  }
+
+  private alignActorToGround(actor: Actor, blend: number): void {
+    this.localTerrainNormal.copy(actor.terrainNormal).applyAxisAngle(up, -actor.root.rotation.y);
+    this.terrainTilt.setFromUnitVectors(up, this.localTerrainNormal);
+    actor.terrainPivot.quaternion.slerp(this.terrainTilt, blend);
   }
 
   private handleResize = (): void => {
@@ -326,23 +347,25 @@ export class DesertScene {
     const speed = Math.hypot(dx, dz) / dt;
     this.velocity.x = dx / dt;
     this.velocity.z = dz / dt;
-    if (speed > 0) player.set(x, this.groundHeightAt(x, z), z);
-    if (speed >= 0.08) this.turnActor(cassim, Math.atan2(dx, dz), dt);
+    if (speed > 0) this.placeActorOnGround(cassim, x, z);
+    if (speed >= 0.08) this.turnActor(cassim, Math.atan2(dx, dz), dt, 22);
     return speed;
   }
 
-  private turnActor(actor: Actor, heading: number, dt: number): void {
+  private turnActor(actor: Actor, heading: number, dt: number, response = 14): void {
     const difference = heading - actor.root.rotation.y;
     const shortestTurn = Math.atan2(Math.sin(difference), Math.cos(difference));
-    actor.root.rotation.y += shortestTurn * (1 - Math.exp(-14 * dt));
+    actor.root.rotation.y += shortestTurn * (1 - Math.exp(-response * dt));
   }
 
   private updateCamera(cassim: Actor, mahdi: Actor, dt: number): void {
     const player = cassim.root.position;
     const companion = mahdi.root.position;
     if (this.phase === 'exploring') {
-      this.cameraPosition.set(player.x, player.y + 2.85, player.z + 4.9);
-      this.cameraTarget.set(player.x, player.y + 1.13, player.z - 1.55);
+      const x = player.x + this.velocity.x * 0.05;
+      const z = player.z + this.velocity.z * 0.05;
+      this.cameraPosition.set(x, player.y + 2.85, z + 4.9);
+      this.cameraTarget.set(x, player.y + 1.13, z - 1.55);
     } else {
       const dx = companion.x - player.x;
       const dz = companion.z - player.z;
@@ -402,6 +425,9 @@ export class DesertScene {
       this.playMotion(this.mahdi, dialogue && this.speaker === 'Mahdi' ? 'Talk' : 'Idle', 0, dt);
       this.mahdi.mixer.update(dt);
       this.updateCamera(this.cassim, this.mahdi, dt);
+      const groundBlend = 1 - Math.exp(-20 * dt);
+      this.alignActorToGround(this.cassim, groundBlend);
+      this.alignActorToGround(this.mahdi, groundBlend);
       this.updateWaypoint(this.cassim, this.mahdi);
     }
     this.renderer.render(this.scene, this.camera);

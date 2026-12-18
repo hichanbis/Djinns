@@ -29,8 +29,13 @@ describe('Cassim’s locomotion', () => {
     expect(velocity.x).toBeCloseTo(coarse.x);
     expect(velocity.x).toBeGreaterThan(runSpeed * 0.85);
 
-    for (let frame = 0; frame < 12; frame++) updateVelocity(velocity, noTouch, 1 / 60);
+    let brakingDistance = 0;
+    for (let frame = 0; frame < 12; frame++) {
+      updateVelocity(velocity, noTouch, 1 / 60);
+      brakingDistance += velocity.x / 60;
+    }
     expect(velocity).toEqual({ x: 0, z: 0 });
+    expect(brakingDistance).toBeLessThan(0.13);
   });
 
   it('keeps the previous gait near the run threshold', () => {

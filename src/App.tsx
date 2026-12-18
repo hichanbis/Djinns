@@ -88,10 +88,8 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
   const canInteract = sceneStatus === 'ready'
     && (opening.phase === 'dialogue' || (opening.phase === 'exploring' && canTalk));
   const interact = useCallback(() => {
-    if (!canInteract) return;
-    audio.playDialogue();
-    advance();
-  }, [audio, canInteract]);
+    if (canInteract) advance();
+  }, [canInteract]);
 
   const moveWithTouch = useCallback((x: number, z: number) => {
     sceneRef.current?.setTouchMovement(x, z);

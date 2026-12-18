@@ -6,7 +6,7 @@ export interface MovementVector {
 export type Gait = 'Idle' | 'Walk' | 'Run';
 
 export const walkSpeed = 1.1;
-export const runSpeed = 2.95;
+export const runSpeed = 4.1;
 
 export function movementTarget(keys: ReadonlySet<string>, touch: MovementVector): MovementVector {
   const right = keys.has('KeyD') || keys.has('ArrowRight');
@@ -27,10 +27,11 @@ export function movementTarget(keys: ReadonlySet<string>, touch: MovementVector)
 }
 
 export function updateVelocity(velocity: MovementVector, target: MovementVector, dt: number): void {
-  const blend = 1 - Math.exp(-22 * dt);
+  const braking = target.x === 0 && target.z === 0;
+  const blend = 1 - Math.exp(-(braking ? 30 : 22) * dt);
   velocity.x += (target.x - velocity.x) * blend;
   velocity.z += (target.z - velocity.z) * blend;
-  if (target.x === 0 && target.z === 0 && Math.hypot(velocity.x, velocity.z) < 0.04) {
+  if (braking && Math.hypot(velocity.x, velocity.z) < 0.04) {
     velocity.x = 0;
     velocity.z = 0;
   }

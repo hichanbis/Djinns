@@ -2,14 +2,13 @@ import { platformStorage } from './storage';
 
 const muteKey = 'djinns.audio.muted';
 const audioDirectory = `${import.meta.env.BASE_URL}audio/`;
-const footstepFiles = ['sand-step-1.wav', 'sand-step-2.wav', 'sand-step-3.wav'];
+const footstepFiles = ['bala-sand-step-1.wav', 'bala-sand-step-2.wav', 'bala-sand-step-3.wav'];
 
 interface AudioMix {
   context: AudioContext;
   music: HTMLAudioElement;
   musicGain: GainNode;
   footsteps: AudioBuffer[];
-  dialogue: AudioBuffer | null;
   effects: Set<AudioBufferSourceNode>;
 }
 
@@ -56,13 +55,8 @@ export class GameAudio {
     const count = mix.footsteps.length;
     const offset = 1 + Math.floor(Math.random() * (count - 1));
     this.lastFootstep = (this.lastFootstep + offset) % count;
-    const rate = 0.94 + strength * 0.10 + Math.random() * 0.08;
-    this.playEffect(mix, mix.footsteps[this.lastFootstep], 0.15 + strength * 0.17, rate);
-  }
-
-  public playDialogue(): void {
-    const mix = this.mix;
-    if (mix?.dialogue) this.playEffect(mix, mix.dialogue, 0.23, 1);
+    const rate = 0.96 + strength * 0.05 + Math.random() * 0.04;
+    this.playEffect(mix, mix.footsteps[this.lastFootstep], 0.07 + strength * 0.09, rate);
   }
 
   private syncPlayback = (): void => {
@@ -100,13 +94,10 @@ export class GameAudio {
       context.createMediaElementSource(music).connect(musicGain);
       musicGain.connect(context.destination);
 
-      const mix: AudioMix = { context, music, musicGain, footsteps: [], dialogue: null, effects: new Set() };
+      const mix: AudioMix = { context, music, musicGain, footsteps: [], effects: new Set() };
       this.mix = mix;
       void Promise.all(footstepFiles.map((file) => this.loadSound(context, file))).then((buffers) => {
         mix.footsteps = buffers.filter((buffer) => buffer !== null);
-      });
-      void this.loadSound(context, 'dialogue.wav').then((buffer) => {
-        mix.dialogue = buffer;
       });
       return mix;
     } catch (error) {

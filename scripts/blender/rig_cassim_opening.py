@@ -28,7 +28,10 @@ TALK_FRAMES = 72
 
 WALK_STANCE = .61
 WALK_SPEED = .85
-RUN_SPEED = 2.95
+RUN_SPEED = 4.1
+RUN_FRAMES = 20
+RUN_STANCE = 8 / RUN_FRAMES
+SOURCE_RUN_STANCE = 5 / 28
 
 
 def build_rig():
@@ -345,22 +348,74 @@ def align_torso(bone, across, up, strength):
     set_world_rotation(bone, Quaternion().slerp(orientation, strength) @ rest)
 
 
-def run_ankle(foot, ball, root, stride_scale):
-    direction = ball - foot
-    # Compensate for the difference between the mannequin and Cassim's boot.
-    pitch = -30.7 - math.degrees(math.atan2(direction.z, -direction.y))
-    sine = math.sin(math.radians(pitch))
-    cosine = math.cos(math.radians(pitch))
-    edge = -.151 if pitch >= 0 else .070
-    sole_y = foot.y - root.y - edge * (1 - cosine) + .104 * sine
-    lift = max(0, foot.z + edge * sine - .104 * cosine - .024) * .58
-    y, z, pitch = ankle_from_sole(sole_y * stride_scale, lift, min(64, max(-26, pitch)))
-    return Vector((foot.x * 1.16, y, z)), pitch
+def run_plant(phase):
+    t = phase / RUN_STANCE
+    # In armature space the road goes towards +Y at the player's forward speed.
+    # Both sole edges have fixed world positions, with continuous roll between them.
+    heel_y = -.389 + RUN_SPEED * RUN_FRAMES / FPS * phase
+    pitch = -8 * (1 - smooth(0, .23, t)) + 53 * smooth(.53, 1, t)
+    return ankle_from_sole(heel_y - .077, 0, pitch)
 
 
-def retarget_run(bones, joints, stride_scale, phase):
-    pelvis = joints["pelvis"] - joints["root"]
-    set_pelvis(bones, (pelvis.x * .75, .012, (pelvis.z - .868) * .44 - .015))
+def run_foot(motion, side, sign, phase):
+    width = sign * .104
+    if phase <= RUN_STANCE:
+        y, z, pitch = run_plant(phase)
+        return Vector((width, y, z)), pitch
+
+    t = (phase - RUN_STANCE) / (1 - RUN_STANCE)
+    offset = .5 if side == "R" else 0
+    source_phase = SOURCE_RUN_STANCE + (1 - SOURCE_RUN_STANCE) * t - offset
+    foot_key, ball_key = f"foot_{side.lower()}", f"ball_{side.lower()}"
+    source = motion(source_phase)
+    foot = source[foot_key]
+    direction = source[ball_key] - foot
+    source_pitch = -30.7 - math.degrees(math.atan2(direction.z, -direction.y))
+    source_rad = math.radians(source_pitch)
+    source_edge = -.151 if source_pitch >= 0 else .070
+    source_height = foot.z + source_edge * math.sin(source_rad) - .104 * math.cos(source_rad) - .024
+
+    takeoff_y, _, takeoff_pitch = run_plant(RUN_STANCE)
+    landing_y, _, landing_pitch = run_plant(0)
+    swing_distance = RUN_SPEED * RUN_FRAMES / FPS * (1 - RUN_STANCE)
+    y = swing_position(t, landing_y, takeoff_y, .25 * swing_distance)
+    original_takeoff = motion(SOURCE_RUN_STANCE - offset)[foot_key]
+    original_landing = motion(1 - offset)[foot_key]
+    recovery = foot - original_takeoff.lerp(original_landing, t)
+    envelope = math.sin(math.pi * t) ** 2
+    y += .33 * envelope * recovery.y
+    width += .65 * envelope * (foot.x - width)
+
+    pitch = min(72, max(-18, source_pitch))
+    pitch = (1 - smooth(0, .22, t)) * takeoff_pitch + smooth(0, .22, t) * pitch
+    pitch += (landing_pitch - pitch) * smooth(.71, 1, t)
+    lift = max(0, source_height) * .54 * smooth(0, .25, t) * (1 - smooth(.72, 1, t))
+    clearance = math.sin(math.pi * t)
+    lift += .055 * clearance + .031 * math.sqrt(clearance) * (1 - clearance)
+    _, z, _ = ankle_from_sole(0, lift, pitch)
+    return Vector((width, y, z)), pitch
+
+
+def fit_run_legs(bones, feet):
+    lower_by = 0
+    for side, _ in SIDES:
+        thigh = bones[f"Thigh.{side}"]
+        shin = bones[f"Shin.{side}"]
+        hip_to_ankle = thigh.head - feet[side][0]
+        reach = thigh.length + shin.length - .006
+        vertical_reach = math.sqrt(max(0, reach**2 - hip_to_ankle.x**2 - hip_to_ankle.y**2))
+        lower_by = max(lower_by, hip_to_ankle.z - vertical_reach)
+    pelvis = bones["Pelvis"]
+    pelvis.location -= pelvis.bone.matrix_local.to_quaternion().inverted() @ Vector((0, 0, lower_by))
+    bpy.context.view_layer.update()
+
+
+def retarget_run(bones, motion, phase):
+    joints = motion(phase)
+    stride = (phase * 2) % 1
+    transfer = math.cos(math.tau * (phase - .19))
+    compression = math.cos(math.tau * (stride - .075))
+    set_pelvis(bones, (.026 * transfer, -.028, -.097 - .028 * compression))
     bpy.context.view_layer.update()
     hips = joints["thigh_l"] - joints["thigh_r"]
     shoulders = joints["upperarm_l"] - joints["upperarm_r"]
@@ -368,6 +423,9 @@ def retarget_run(bones, joints, stride_scale, phase):
     align_torso(bones["Spine"], hips.lerp(shoulders, .55), joints["spine_03"] - joints["spine_01"], .67)
     align_torso(bones["Chest"], shoulders, joints["neck_01"] - joints["spine_03"], .68)
     align_torso(bones["Head"], shoulders, joints["Head"] - joints["neck_01"], .23)
+    feet = {side: run_foot(motion, side, sign, (phase + (.5 if side == "R" else 0)) % 1)
+            for side, sign in SIDES}
+    fit_run_legs(bones, feet)
 
     for side, sign in SIDES:
         suffix = side.lower()
@@ -378,9 +436,11 @@ def retarget_run(bones, joints, stride_scale, phase):
         source_wrist = joints[f"hand_{suffix}"]
         upper_direction = source_elbow - joints[f"upperarm_{suffix}"]
         forearm_direction = source_wrist - source_elbow
-        # Preserve the swing and elbow flex while bringing the elbows into Cassim's running plane.
-        upper_direction.x *= .44
-        forearm_direction.x *= .60
+        # A soft elbow lane and shoulder lead keep the arm swing close to the coat.
+        set_angles(bones[f"Clavicle.{side}"], pitch=10 * upper_direction.y, yaw=sign * 1.8 * transfer)
+        bpy.context.view_layer.update()
+        upper_direction.x *= .37
+        forearm_direction.x *= .56
         aim_at(upper, upper.head + upper_direction)
         aim_at(forearm, forearm.head + forearm_direction)
         hand_direction = joints[f"middle_01_{suffix}"] - source_wrist
@@ -388,7 +448,7 @@ def retarget_run(bones, joints, stride_scale, phase):
         set_angles(bones[f"Fingers.{side}"], roll=sign * 26)
         set_angles(bones[f"Fingertips.{side}"], roll=sign * 23)
 
-        ankle, pitch = run_ankle(joints[f"foot_{suffix}"], joints[f"ball_{suffix}"], joints["root"], stride_scale)
+        ankle, pitch = feet[side]
         position_leg(bones, side, sign, ankle, pitch)
         foot_phase = phase + (.5 if side == "R" else 0)
         echo = math.sin(math.tau * (foot_phase - .16))
@@ -402,18 +462,20 @@ def retarget_run(bones, joints, stride_scale, phase):
 def load_run():
     path = ROOT / "sources/3d/quaternius-jog.json"
     data = json.loads(path.read_text(encoding="utf-8"))
-    samples = [dict(zip(data["joints"], map(Vector, values), strict=True)) for values in data["frames"]]
-    frames = len(samples) - 1
-    source_speed = abs(samples[-1]["root"].y - samples[0]["root"].y) * data["fps"] / frames
-    stride_scale = RUN_SPEED / source_speed
-    run_frames = round(frames * FPS / data["fps"])
+    samples = []
+    for values in data["frames"][:-1]:
+        joints = dict(zip(data["joints"], map(Vector, values), strict=True))
+        samples.append({joint: position - joints["root"] for joint, position in joints.items()})
+    count = len(samples)
 
-    def pose(bones, phase):
+    def motion(phase):
         # The library starts one sample before the left foot lands. Sync it with Walk.
-        sample = samples[(round(phase * frames) + 1) % frames]
-        retarget_run(bones, sample, stride_scale, phase)
+        sample = (phase * count + 1) % count
+        index = math.floor(sample)
+        return {joint: position.lerp(samples[(index + 1) % count][joint], sample - index)
+                for joint, position in samples[index].items()}
 
-    return run_frames, pose
+    return RUN_FRAMES, lambda bones, phase: retarget_run(bones, motion, phase)
 
 
 def talk_pose(bones, phase):
