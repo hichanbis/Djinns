@@ -64,6 +64,10 @@ function OpeningGame({ onReplay, onExitToTitle }: OpeningGameProps) {
     if (canInteract) advance();
   }, [canInteract]);
 
+  const moveWithTouch = useCallback((x: number, z: number) => {
+    sceneRef.current?.setTouchMovement(x, z);
+  }, []);
+
   useEffect(() => {
     if (!canInteract) return;
 
@@ -86,6 +90,7 @@ function OpeningGame({ onReplay, onExitToTitle }: OpeningGameProps) {
         canTalk={canTalk}
         line={line}
         isLastLine={opening.phase === 'dialogue' && opening.lineIndex === openingDialogue.length - 1}
+        onTouchMovement={moveWithTouch}
         onInteract={interact}
         onReplay={onReplay}
         onExitToTitle={onExitToTitle}

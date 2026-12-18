@@ -1,9 +1,13 @@
+import type { PointerEvent } from 'react';
+import { TouchMovement } from './TouchMovement';
+
 interface GameHUDProps {
   sceneStatus: 'loading' | 'ready' | 'error';
   phase: 'exploring' | 'dialogue' | 'complete';
   canTalk: boolean;
   line: { speaker: string; text: string } | null;
   isLastLine: boolean;
+  onTouchMovement: (x: number, z: number) => void;
   onInteract: () => void;
   onReplay: () => void;
   onExitToTitle: () => void;
@@ -15,12 +19,21 @@ export function GameHUD({
   canTalk,
   line,
   isLastLine,
+  onTouchMovement,
   onInteract,
   onReplay,
   onExitToTitle,
 }: GameHUDProps) {
   const loadFailed = sceneStatus === 'error';
   const complete = sceneStatus === 'ready' && phase === 'complete';
+
+  function interactOnSecondaryTouch(event: PointerEvent<HTMLButtonElement>) {
+    // A second finger can release the button while the joystick owns the primary touch.
+    if (event.pointerType !== 'touch' || event.isPrimary) return;
+
+    const releaseTarget = document.elementFromPoint(event.clientX, event.clientY);
+    if (event.currentTarget.contains(releaseTarget)) onInteract();
+  }
 
   if (loadFailed || complete) {
     return (
@@ -70,7 +83,10 @@ export function GameHUD({
               <kbd className="hud-key">WASD</kbd>
               <kbd className="hud-key">Flèches</kbd>
             </div>
+            <span className="opening-walk"><kbd className="hud-key">Maj</kbd> Marcher</span>
           </div>
+
+          <TouchMovement onMovement={onTouchMovement} />
 
           {canTalk && (
             <button
@@ -78,6 +94,7 @@ export function GameHUD({
               className="btn-hud opening-interaction"
               aria-keyshortcuts="E"
               onClick={onInteract}
+              onPointerUp={interactOnSecondaryTouch}
             >
               <kbd className="hud-key" aria-hidden="true">E</kbd>
               Parler à Mahdi

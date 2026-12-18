@@ -2,9 +2,13 @@
 
 from math import radians
 from pathlib import Path
+import sys
 
 import bpy
 from mathutils import Euler, Matrix, Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from opening_export import export_cel_gltf
 
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -209,7 +213,8 @@ def main():
 
     # The editable file opens with Idle enabled. The GLB includes both tracks.
     rig.animation_data.nla_tracks["Talk"].mute = False
-    bpy.ops.export_scene.gltf(
+    export_cel_gltf(
+        mesh,
         filepath=str(EXPORT),
         export_format="GLB",
         export_animation_mode="NLA_TRACKS",

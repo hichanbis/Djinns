@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { gaitAtSpeed, movementTarget, runSpeed, updateVelocity, type Gait } from '../core/exploration/locomotion';
 import { disposeModel, loadCelModel, loadEnvironment, type LoadedModel } from './modelLoader';
 
 export type SceneStatus = 'loading' | 'ready' | 'error';
 type ScenePhase = 'exploring' | 'dialogue' | 'complete';
-type ActorMotion = 'Idle' | 'Walk' | 'Talk';
+type ActorMotion = Gait | 'Talk';
 
 interface SceneEvents {
   onStatus: (status: SceneStatus) => void;
@@ -13,7 +14,8 @@ interface SceneEvents {
 interface Actor {
   root: THREE.Group;
   mixer: THREE.AnimationMixer;
-  clips: THREE.AnimationClip[];
+  clips: Map<string, THREE.AnimationClip>;
+  playing: Set<THREE.AnimationAction>;
   currentAction?: THREE.AnimationAction;
 }
 
@@ -21,11 +23,11 @@ const movementKeys = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'KeyQ',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
 ]);
+const walkKeys = new Set(['ShiftLeft', 'ShiftRight']);
+const gaitClipSpeed = new Map<string, number>([['Walk', 0.85], ['Run', runSpeed]]);
 
 const mahdiPosition = { x: -1.6, z: -8.5 };
 const talkDistance = 2;
-const walkPlayback = 1.3;
-const walkSpeed = 0.85 * walkPlayback;
 
 export class DesertScene {
   private scene = new THREE.Scene();
@@ -35,6 +37,11 @@ export class DesertScene {
   private animationFrameId = 0;
   private clock = new THREE.Clock();
   private keys = new Set<string>();
+  private touchMovement = { x: 0, z: 0 };
+  private velocity = { x: 0, z: 0 };
+  private gait: Gait = 'Idle';
+  private compactRendering = window.matchMedia('(pointer: coarse)').matches;
+  private resizeObserver: ResizeObserver;
   private raycaster = new THREE.Raycaster();
   private cameraPosition = new THREE.Vector3();
   private cameraTarget = new THREE.Vector3();
@@ -57,7 +64,7 @@ export class DesertScene {
     this.camera.position.set(0, 2.85, 6.4);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.compactRendering ? 1.5 : 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
@@ -75,10 +82,11 @@ export class DesertScene {
     this.handleResize();
     void this.loadAssets();
 
-    window.addEventListener('resize', this.handleResize);
+    this.resizeObserver = new ResizeObserver(this.handleResize);
+    this.resizeObserver.observe(this.container);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
-    window.addEventListener('blur', this.clearKeys);
+    window.addEventListener('blur', this.clearMovement);
     this.animate();
   }
 
@@ -89,7 +97,7 @@ export class DesertScene {
     sun.position.set(13, 19, 2);
     sun.target.position.set(0, 0, -11);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.setScalar(this.compactRendering ? 1024 : 2048);
     sun.shadow.camera.left = -24;
     sun.shadow.camera.right = 24;
     sun.shadow.camera.top = 24;
@@ -139,8 +147,8 @@ export class DesertScene {
   private async loadAssets(): Promise<void> {
     const [environment, cassim, mahdi] = await Promise.allSettled([
       loadEnvironment('./models/bala-road.glb'),
-      loadCelModel('./models/cassim-opening.glb'),
-      loadCelModel('./models/mahdi-opening.glb'),
+      loadCelModel('./models/cassim-opening.glb?v=2'),
+      loadCelModel('./models/mahdi-opening.glb?v=2'),
     ]);
 
     if (this.disposed || environment.status === 'rejected' || cassim.status === 'rejected' || mahdi.status === 'rejected') {
@@ -181,25 +189,54 @@ export class DesertScene {
     root.position.set(x, this.groundHeightAt(x, z), z);
     root.rotation.y = heading;
     this.scene.add(root);
-    const actor = { root, clips: model.animations, mixer: new THREE.AnimationMixer(model.root) };
-    this.playMotion(actor, 'Idle');
+    const actor: Actor = {
+      root,
+      clips: new Map(model.animations.map((clip) => [clip.name, clip])),
+      mixer: new THREE.AnimationMixer(model.root),
+      playing: new Set(),
+    };
+    this.playMotion(actor, 'Idle', 0, 0);
     return actor;
   }
 
-  private playMotion(actor: Actor, motion: ActorMotion): void {
-    const clip = THREE.AnimationClip.findByName(actor.clips, motion)
-      ?? THREE.AnimationClip.findByName(actor.clips, 'Idle');
-    if (!clip || actor.currentAction?.getClip() === clip) return;
+  private playMotion(actor: Actor, motion: ActorMotion, speed: number, dt: number): void {
+    const clip = actor.clips.get(motion) ?? actor.clips.get('Idle');
+    if (!clip) return;
 
+    const previous = actor.currentAction;
     const next = actor.mixer.clipAction(clip);
-    next.reset().setEffectiveTimeScale(clip.name === 'Walk' ? walkPlayback : 1);
-    if (clip.name === 'Talk') {
-      next.setLoop(THREE.LoopOnce, 1);
-      next.clampWhenFinished = true;
+    if (previous !== next) {
+      const alreadyPlaying = actor.playing.has(next);
+      if (!alreadyPlaying || clip.name === 'Talk') {
+        const weight = alreadyPlaying ? next.getEffectiveWeight() : Number(previous === undefined);
+        next.reset();
+        const previousClip = previous?.getClip();
+        if (previous && previousClip && gaitClipSpeed.has(previousClip.name) && gaitClipSpeed.has(clip.name)) {
+          // Both baked gait loops start on the left foot and strike right halfway through.
+          next.time = (previous.time / previousClip.duration) * clip.duration;
+        }
+        if (clip.name === 'Talk') {
+          next.setLoop(THREE.LoopOnce, 1);
+          next.clampWhenFinished = true;
+        }
+        next.setEffectiveWeight(weight).play();
+        actor.playing.add(next);
+      }
     }
-    next.fadeIn(0.2).play();
-    actor.currentAction?.fadeOut(0.2);
     actor.currentAction = next;
+
+    const blend = 1 - Math.exp(-(motion === 'Idle' ? 16 : 21) * dt);
+    for (const action of actor.playing) {
+      const weight = THREE.MathUtils.lerp(action.getEffectiveWeight(), Number(action === next), blend);
+      if (action !== next && weight < 0.002) {
+        action.stop();
+        actor.playing.delete(action);
+        continue;
+      }
+      const clipSpeed = gaitClipSpeed.get(action.getClip().name);
+      if (clipSpeed) action.setEffectiveTimeScale(THREE.MathUtils.clamp(speed / clipSpeed, 0.55, 1.75));
+      action.setEffectiveWeight(weight);
+    }
   }
 
   private groundHeightAt(x: number, z: number): number {
@@ -213,13 +250,16 @@ export class DesertScene {
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
     this.camera.aspect = width / height;
+    const portrait = THREE.MathUtils.clamp((1 - this.camera.aspect) / 0.55, 0, 1);
+    this.camera.fov = THREE.MathUtils.lerp(51, 60, portrait);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
   };
 
   private handleKeyDown = (event: KeyboardEvent): void => {
-    if (this.phase !== 'exploring' || !movementKeys.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
-    event.preventDefault();
+    if (this.phase !== 'exploring' || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (movementKeys.has(event.code)) event.preventDefault();
+    else if (!walkKeys.has(event.code)) return;
     this.keys.add(event.code);
   };
 
@@ -227,32 +267,34 @@ export class DesertScene {
     this.keys.delete(event.code);
   };
 
-  private clearKeys = (): void => {
+  private clearMovement = (): void => {
     this.keys.clear();
+    this.setTouchMovement(0, 0);
+    this.velocity.x = 0;
+    this.velocity.z = 0;
   };
+
+  public setTouchMovement(x: number, z: number): void {
+    this.touchMovement.x = x;
+    this.touchMovement.z = z;
+  }
 
   public updatePhase(phase: ScenePhase, speaker: string | null): void {
     this.phase = phase;
     this.speaker = speaker;
-    if (phase !== 'exploring') this.clearKeys();
+    if (phase !== 'exploring') this.clearMovement();
   }
 
-  private updateMovement(cassim: Actor, mahdi: Actor, dt: number): boolean {
-    const right = this.keys.has('KeyD') || this.keys.has('ArrowRight');
-    const left = this.keys.has('KeyA') || this.keys.has('KeyQ') || this.keys.has('ArrowLeft');
-    const backward = this.keys.has('KeyS') || this.keys.has('ArrowDown');
-    const forward = this.keys.has('KeyW') || this.keys.has('KeyZ') || this.keys.has('ArrowUp');
-    const dx = Number(right) - Number(left);
-    const dz = Number(backward) - Number(forward);
-    const length = Math.hypot(dx, dz);
-
-    if (length === 0) return false;
+  private updateMovement(cassim: Actor, mahdi: Actor, dt: number): number {
+    if (dt === 0) return 0;
+    const target = movementTarget(this.keys, this.touchMovement);
+    updateVelocity(this.velocity, target, dt);
+    if (this.velocity.x === 0 && this.velocity.z === 0) return 0;
 
     const player = cassim.root.position;
     const companion = mahdi.root.position;
-    const step = (walkSpeed * dt) / length;
-    let x = THREE.MathUtils.clamp(player.x + dx * step, -7.8, 7.8);
-    let z = THREE.MathUtils.clamp(player.z + dz * step, -24, 4.5);
+    let x = THREE.MathUtils.clamp(player.x + this.velocity.x * dt, -7.8, 7.8);
+    let z = THREE.MathUtils.clamp(player.z + this.velocity.z * dt, -24, 4.5);
     const distance = Math.hypot(x - companion.x, z - companion.z);
     const personalSpace = 0.75;
     if (distance < personalSpace && distance > 0) {
@@ -260,10 +302,14 @@ export class DesertScene {
       z = companion.z + (z - companion.z) * personalSpace / distance;
     }
 
-    const moved = Math.hypot(x - player.x, z - player.z) > 0.001;
-    player.set(x, this.groundHeightAt(x, z), z);
-    this.turnActor(cassim, Math.atan2(dx, dz), dt);
-    return moved;
+    const dx = x - player.x;
+    const dz = z - player.z;
+    const speed = Math.hypot(dx, dz) / dt;
+    this.velocity.x = dx / dt;
+    this.velocity.z = dz / dt;
+    if (speed > 0) player.set(x, this.groundHeightAt(x, z), z);
+    if (speed >= 0.08) this.turnActor(cassim, Math.atan2(dx, dz), dt);
+    return speed;
   }
 
   private turnActor(actor: Actor, heading: number, dt: number): void {
@@ -286,12 +332,13 @@ export class DesertScene {
       this.turnActor(cassim, Math.atan2(dx, dz), dt);
       this.turnActor(mahdi, Math.atan2(-dx, -dz), dt);
 
+      const portrait = THREE.MathUtils.clamp((1 - this.camera.aspect) / 0.55, 0, 1);
       this.cameraTarget.copy(player).lerp(companion, 0.5);
-      this.cameraTarget.y += 0.95;
+      this.cameraTarget.y += THREE.MathUtils.lerp(0.95, 0.42, portrait);
       this.cameraPosition.copy(this.cameraTarget);
-      const framing = 4.2 / Math.min(1, this.camera.aspect + 0.25);
+      const framing = 4.2 / Math.min(1, this.camera.aspect + 0.25) + portrait * 0.35;
       this.cameraPosition.x -= dz * side * framing / distance;
-      this.cameraPosition.y += 0.9;
+      this.cameraPosition.y += THREE.MathUtils.lerp(0.9, 1.45, portrait);
       this.cameraPosition.z += dx * side * framing / distance + 0.6;
     }
     const blend = 1 - Math.exp(-8 * dt);
@@ -329,9 +376,11 @@ export class DesertScene {
     this.animationFrameId = requestAnimationFrame(this.animate);
     const dt = Math.min(this.clock.getDelta(), 0.05);
     if (this.cassim && this.mahdi) {
-      const moving = this.phase === 'exploring' && this.updateMovement(this.cassim, this.mahdi, dt);
-      this.playMotion(this.cassim, moving ? 'Walk' : 'Idle');
-      this.playMotion(this.mahdi, this.phase === 'dialogue' && this.speaker === 'Mahdi' ? 'Talk' : 'Idle');
+      const speed = this.phase === 'exploring' ? this.updateMovement(this.cassim, this.mahdi, dt) : 0;
+      this.gait = gaitAtSpeed(speed, this.gait);
+      const dialogue = this.phase === 'dialogue';
+      this.playMotion(this.cassim, dialogue && this.speaker === 'Cassim' ? 'Talk' : this.gait, speed, dt);
+      this.playMotion(this.mahdi, dialogue && this.speaker === 'Mahdi' ? 'Talk' : 'Idle', 0, dt);
       this.cassim.mixer.update(dt);
       this.mahdi.mixer.update(dt);
       this.updateCamera(this.cassim, this.mahdi, dt);
@@ -343,10 +392,10 @@ export class DesertScene {
   public dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.animationFrameId);
-    window.removeEventListener('resize', this.handleResize);
+    this.resizeObserver.disconnect();
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
-    window.removeEventListener('blur', this.clearKeys);
+    window.removeEventListener('blur', this.clearMovement);
     this.cassim?.mixer.stopAllAction();
     this.mahdi?.mixer.stopAllAction();
     disposeModel(this.scene);
