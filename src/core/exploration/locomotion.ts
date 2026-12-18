@@ -41,3 +41,10 @@ export function gaitAtSpeed(speed: number, previous: Gait): Gait {
   const runThreshold = previous === 'Run' ? 1.48 : 1.75;
   return speed >= runThreshold ? 'Run' : 'Walk';
 }
+
+export function crossedFootfall(from: number, to: number, contacts: readonly number[]): boolean {
+  if (from === to) return false;
+  return contacts.some((contact) => from < to
+    ? from < contact && contact <= to
+    : from < contact || contact <= to);
+}

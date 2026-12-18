@@ -7,8 +7,10 @@ interface GameHUDProps {
   canTalk: boolean;
   line: { speaker: string; text: string } | null;
   isLastLine: boolean;
+  muted: boolean;
   onTouchMovement: (x: number, z: number) => void;
   onInteract: () => void;
+  onToggleSound: () => void;
   onReplay: () => void;
   onExitToTitle: () => void;
 }
@@ -19,13 +21,27 @@ export function GameHUD({
   canTalk,
   line,
   isLastLine,
+  muted,
   onTouchMovement,
   onInteract,
+  onToggleSound,
   onReplay,
   onExitToTitle,
 }: GameHUDProps) {
   const loadFailed = sceneStatus === 'error';
   const complete = sceneStatus === 'ready' && phase === 'complete';
+  const soundToggle = (
+    <button
+      type="button"
+      className="btn-hud opening-sound"
+      aria-label="Couper le son"
+      aria-pressed={muted}
+      onClick={onToggleSound}
+    >
+      <span className="opening-sound-icon" aria-hidden="true" />
+      Son
+    </button>
+  );
 
   function interactOnSecondaryTouch(event: PointerEvent<HTMLButtonElement>) {
     // A second finger can release the button while the joystick owns the primary touch.
@@ -51,6 +67,7 @@ export function GameHUD({
             <button type="button" className="btn-hud" onClick={onExitToTitle}>
               Menu principal
             </button>
+            {soundToggle}
           </div>
         </section>
       </div>
@@ -63,6 +80,7 @@ export function GameHUD({
         <button type="button" className="btn-hud" onClick={onExitToTitle}>
           Menu principal
         </button>
+        {soundToggle}
       </div>
 
       {sceneStatus === 'loading' && (
@@ -114,18 +132,16 @@ export function GameHUD({
             <h1 id="opening-speaker" className="opening-speaker">{line.speaker}</h1>
             <p id="opening-line" className="opening-line">{line.text}</p>
           </div>
-          <div className="opening-actions">
-            <button
-              type="button"
-              className="btn-hud btn-hud-accent"
-              aria-keyshortcuts="E"
-              onClick={onInteract}
-              autoFocus
-            >
-              <kbd className="hud-key" aria-hidden="true">E</kbd>
-              {isLastLine ? 'Terminer' : 'Continuer'}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn-hud opening-dialogue-advance"
+            aria-keyshortcuts="E"
+            onClick={onInteract}
+            autoFocus
+          >
+            <kbd className="hud-key" aria-hidden="true">E</kbd>
+            {isLastLine ? 'Terminer' : 'Continuer'}
+          </button>
         </section>
       )}
     </>

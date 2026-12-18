@@ -21,9 +21,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onNewGame }) => {
           </button>
         </div>
 
-        <div className="title-version">
-          Prototype Technique v0.1 — Cel-Shading Web 3D
-        </div>
+        <a className="title-version" href={`${import.meta.env.BASE_URL}audio/credits.txt`}>
+          Crédits audio
+        </a>
       </div>
     </div>
   );

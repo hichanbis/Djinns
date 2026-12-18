@@ -1,32 +1,58 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { advanceOpening, initialOpeningState, openingDialogue } from './core/exploration/opening';
 import { DesertScene, type SceneStatus } from './engine/DesertScene';
+import { GameAudio } from './platform/audio';
 import { GameHUD } from './ui/GameHUD';
 import { TitleScreen } from './ui/TitleScreen';
 
 export function App() {
   const [screen, setScreen] = useState<'title' | 'game'>('title');
   const [run, setRun] = useState(0);
+  const [audio] = useState(() => new GameAudio());
+  const [muted, setMuted] = useState(audio.muted);
+
+  useEffect(() => () => audio.stop(), [audio]);
+
+  function startGame() {
+    audio.start();
+    setScreen('game');
+  }
+
+  function exitToTitle() {
+    audio.stop();
+    setScreen('title');
+  }
+
+  function toggleSound() {
+    audio.setMuted(!muted);
+    setMuted(!muted);
+  }
 
   if (screen === 'title') {
-    return <TitleScreen onNewGame={() => setScreen('game')} />;
+    return <TitleScreen onNewGame={startGame} />;
   }
 
   return (
     <OpeningGame
       key={run}
+      audio={audio}
+      muted={muted}
+      onToggleSound={toggleSound}
       onReplay={() => setRun((number) => number + 1)}
-      onExitToTitle={() => setScreen('title')}
+      onExitToTitle={exitToTitle}
     />
   );
 }
 
 interface OpeningGameProps {
+  audio: GameAudio;
+  muted: boolean;
+  onToggleSound: () => void;
   onReplay: () => void;
   onExitToTitle: () => void;
 }
 
-function OpeningGame({ onReplay, onExitToTitle }: OpeningGameProps) {
+function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: OpeningGameProps) {
   const [opening, advance] = useReducer(advanceOpening, initialOpeningState);
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading');
   const [canTalk, setCanTalk] = useState(false);
@@ -42,6 +68,7 @@ function OpeningGame({ onReplay, onExitToTitle }: OpeningGameProps) {
       sceneRef.current = new DesertScene(canvasHostRef.current, {
         onStatus: setSceneStatus,
         onProximity: setCanTalk,
+        onFootstep: (intensity) => audio.playFootstep(intensity),
       });
     } catch (error) {
       console.error('Impossible d’initialiser la route de Bala', error);
@@ -52,7 +79,7 @@ function OpeningGame({ onReplay, onExitToTitle }: OpeningGameProps) {
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };
-  }, []);
+  }, [audio]);
 
   useEffect(() => {
     sceneRef.current?.updatePhase(opening.phase, speaker);
@@ -61,8 +88,10 @@ function OpeningGame({ onReplay, onExitToTitle }: OpeningGameProps) {
   const canInteract = sceneStatus === 'ready'
     && (opening.phase === 'dialogue' || (opening.phase === 'exploring' && canTalk));
   const interact = useCallback(() => {
-    if (canInteract) advance();
-  }, [canInteract]);
+    if (!canInteract) return;
+    audio.playDialogue();
+    advance();
+  }, [audio, canInteract]);
 
   const moveWithTouch = useCallback((x: number, z: number) => {
     sceneRef.current?.setTouchMovement(x, z);
@@ -90,6 +119,8 @@ function OpeningGame({ onReplay, onExitToTitle }: OpeningGameProps) {
         canTalk={canTalk}
         line={line}
         isLastLine={opening.phase === 'dialogue' && opening.lineIndex === openingDialogue.length - 1}
+        muted={muted}
+        onToggleSound={onToggleSound}
         onTouchMovement={moveWithTouch}
         onInteract={interact}
         onReplay={onReplay}

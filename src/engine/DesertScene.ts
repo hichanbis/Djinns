@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { gaitAtSpeed, movementTarget, runSpeed, updateVelocity, type Gait } from '../core/exploration/locomotion';
+import { crossedFootfall, gaitAtSpeed, movementTarget, runSpeed, updateVelocity, type Gait } from '../core/exploration/locomotion';
 import { disposeModel, loadCelModel, loadEnvironment, type LoadedModel } from './modelLoader';
 
 export type SceneStatus = 'loading' | 'ready' | 'error';
@@ -9,6 +9,7 @@ type ActorMotion = Gait | 'Talk';
 interface SceneEvents {
   onStatus: (status: SceneStatus) => void;
   onProximity: (canTalk: boolean) => void;
+  onFootstep: (intensity: number) => void;
 }
 
 interface Actor {
@@ -24,7 +25,10 @@ const movementKeys = new Set([
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
 ]);
 const walkKeys = new Set(['ShiftLeft', 'ShiftRight']);
-const gaitClipSpeed = new Map<string, number>([['Walk', 0.85], ['Run', runSpeed]]);
+const gaitTiming = new Map([
+  ['Walk', { speed: 0.85, contacts: [0, 0.5] }],
+  ['Run', { speed: runSpeed, contacts: [0, 0.5] }],
+]);
 
 const mahdiPosition = { x: -1.6, z: -8.5 };
 const talkDistance = 2;
@@ -147,7 +151,7 @@ export class DesertScene {
   private async loadAssets(): Promise<void> {
     const [environment, cassim, mahdi] = await Promise.allSettled([
       loadEnvironment('./models/bala-road.glb'),
-      loadCelModel('./models/cassim-opening.glb?v=2'),
+      loadCelModel('./models/cassim-opening.glb?v=3'),
       loadCelModel('./models/mahdi-opening.glb?v=2'),
     ]);
 
@@ -196,6 +200,7 @@ export class DesertScene {
       playing: new Set(),
     };
     this.playMotion(actor, 'Idle', 0, 0);
+    actor.mixer.update(0);
     return actor;
   }
 
@@ -211,8 +216,7 @@ export class DesertScene {
         const weight = alreadyPlaying ? next.getEffectiveWeight() : Number(previous === undefined);
         next.reset();
         const previousClip = previous?.getClip();
-        if (previous && previousClip && gaitClipSpeed.has(previousClip.name) && gaitClipSpeed.has(clip.name)) {
-          // Both baked gait loops start on the left foot and strike right halfway through.
+        if (previous && previousClip && gaitTiming.has(previousClip.name) && gaitTiming.has(clip.name)) {
           next.time = (previous.time / previousClip.duration) * clip.duration;
         }
         if (clip.name === 'Talk') {
@@ -233,9 +237,24 @@ export class DesertScene {
         actor.playing.delete(action);
         continue;
       }
-      const clipSpeed = gaitClipSpeed.get(action.getClip().name);
-      if (clipSpeed) action.setEffectiveTimeScale(THREE.MathUtils.clamp(speed / clipSpeed, 0.55, 1.75));
+      const timing = gaitTiming.get(action.getClip().name);
+      if (timing) action.setEffectiveTimeScale(THREE.MathUtils.clamp(speed / timing.speed, 0.55, 1.75));
       action.setEffectiveWeight(weight);
+    }
+  }
+
+  private updateCassimAnimation(cassim: Actor, speed: number, dt: number): void {
+    const motion = this.phase === 'dialogue' && this.speaker === 'Cassim' ? 'Talk' : this.gait;
+    this.playMotion(cassim, motion, speed, dt);
+    const action = cassim.currentAction;
+    const clip = action?.getClip();
+    const before = action?.time ?? 0;
+    cassim.mixer.update(dt);
+
+    if (!action || !clip || speed < 0.35 || action.getEffectiveWeight() < 0.4) return;
+    const timing = gaitTiming.get(clip.name);
+    if (timing && crossedFootfall(before / clip.duration, action.time / clip.duration, timing.contacts)) {
+      this.events.onFootstep(THREE.MathUtils.clamp(speed / runSpeed, 0.35, 1));
     }
   }
 
@@ -379,9 +398,8 @@ export class DesertScene {
       const speed = this.phase === 'exploring' ? this.updateMovement(this.cassim, this.mahdi, dt) : 0;
       this.gait = gaitAtSpeed(speed, this.gait);
       const dialogue = this.phase === 'dialogue';
-      this.playMotion(this.cassim, dialogue && this.speaker === 'Cassim' ? 'Talk' : this.gait, speed, dt);
+      this.updateCassimAnimation(this.cassim, speed, dt);
       this.playMotion(this.mahdi, dialogue && this.speaker === 'Mahdi' ? 'Talk' : 'Idle', 0, dt);
-      this.cassim.mixer.update(dt);
       this.mahdi.mixer.update(dt);
       this.updateCamera(this.cassim, this.mahdi, dt);
       this.updateWaypoint(this.cassim, this.mahdi);

@@ -1,0 +1,19 @@
+Djinns — Crédits audio de la route de Bala
+
+Musique — Desert City (ISRC USUAN1100564), par Kevin MacLeod (Incompetech)
+Œuvre originale : https://www.incompetech.com/music/royalty-free/index.html?isrc=USUAN1100564
+Licence Creative Commons Attribution 4.0 International : https://creativecommons.org/licenses/by/4.0/
+Adaptation pour Djinns : niveau ajusté, fin raccourcie et courts fondus aux extrémités pour la boucle. Réencodage MP3.
+Fichier distribué : desert-city.mp3
+
+Bruitages de pas — RPG Audio, par Kenney Vleugels (Kenney)
+Pack original : https://kenney.nl/assets/rpg-audio
+Licence Creative Commons CC0 1.0 universel : https://creativecommons.org/publicdomain/zero/1.0/
+Extraits adaptés : footstep04.ogg, footstep05.ogg et footstep06.ogg, raccourcis, filtrés et convertis en WAV mono.
+Fichiers distribués : sand-step-1.wav, sand-step-2.wav et sand-step-3.wav
+
+Bruit de dialogue — Interface Sounds, par Kenney
+Pack original : https://kenney.nl/assets/interface-sounds
+Licence Creative Commons CC0 1.0 universel : https://creativecommons.org/publicdomain/zero/1.0/
+Extrait adapté : pluck_002.ogg, filtré, transposé et converti en WAV mono.
+Fichier distribué : dialogue.wav

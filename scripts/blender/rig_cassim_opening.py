@@ -6,12 +6,13 @@ Use -- --preview-dir <directory> to also render pose checks.
 """
 
 import argparse
+import json
 import math
 import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Euler, Quaternion, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from opening_export import export_cel_gltf
@@ -23,11 +24,9 @@ SIDES = (("L", 1), ("R", -1))
 FPS = 30
 IDLE_FRAMES = 108
 WALK_FRAMES = 35
-RUN_FRAMES = 22
 TALK_FRAMES = 72
 
 WALK_STANCE = .61
-RUN_STANCE = .416
 WALK_SPEED = .85
 RUN_SPEED = 2.95
 
@@ -64,6 +63,7 @@ def build_rig():
         joint.use_deform = deform
         if parent:
             joint.parent = armature.edit_bones[parent]
+            joint.use_connect = (joint.head - joint.parent.tail).length < .0001
         return joint
 
     bone("Root", (0, 0, 0), (0, 0, .22), deform=False)
@@ -202,8 +202,8 @@ def set_angles(bone, pitch=0, roll=0, yaw=0, offset=False):
     bone.rotation_quaternion = bone.rotation_quaternion @ local_rotation if offset else local_rotation
 
 
-def apply_world_rotation(bone, rotation):
-    transform = (rotation @ bone.matrix.to_quaternion()).to_matrix().to_4x4()
+def set_world_rotation(bone, rotation):
+    transform = rotation.to_matrix().to_4x4()
     transform.translation = bone.head
     bone.matrix = transform
     bpy.context.view_layer.update()
@@ -211,7 +211,8 @@ def apply_world_rotation(bone, rotation):
 
 def aim_at(bone, target):
     direction = bone.tail - bone.head
-    apply_world_rotation(bone, direction.rotation_difference(target - bone.head))
+    rotation = direction.rotation_difference(target - bone.head)
+    set_world_rotation(bone, rotation @ bone.matrix.to_quaternion())
 
 
 def position_leg(bones, side, sign, ankle, pitch):
@@ -244,7 +245,7 @@ def pose_arms(bones, swing, elbow_bend, shoulder_release, effort):
         set_angles(
             bones[f"Upper arm.{side}"],
             pitch=arm_swing - effort * 4,
-            roll=sign * (12.8 - effort * 3.5 + forward * .065),
+            roll=sign * (23.0 + forward * .065),
             yaw=sign * effort * -5,
         )
         set_angles(bones[f"Forearm.{side}"], pitch=-elbow_bend - .39 * forward, roll=sign * 2.5 * effort)
@@ -288,22 +289,6 @@ def walk_contact(phase):
     return ankle_from_sole(y, lift, pitch)
 
 
-def run_contact(phase):
-    forward = -.345
-    back = forward + RUN_SPEED * RUN_FRAMES / FPS * RUN_STANCE
-    if phase < RUN_STANCE:
-        t = phase / RUN_STANCE
-        y = forward + (back - forward) * t
-        pitch = -4 * (1 - smooth(0, .22, t)) + 56 * smooth(.47, 1, t)
-        lift = 0
-    else:
-        t = (phase - RUN_STANCE) / (1 - RUN_STANCE)
-        y = swing_position(t, forward, back, RUN_SPEED * RUN_FRAMES / FPS * (1 - RUN_STANCE))
-        pitch = 56 - 64 * smooth(.15, .81, t) + 4 * smooth(.81, 1, t)
-        lift = .327 * math.sin(math.pi * t**.74) ** 1.5
-    return ankle_from_sole(y, lift, pitch)
-
-
 def set_pelvis(bones, translation, pitch=0, roll=0, yaw=0):
     pelvis = bones["Pelvis"]
     pelvis.location = pelvis.bone.matrix_local.to_quaternion().inverted() @ Vector(translation)
@@ -314,15 +299,15 @@ def idle_pose(bones, phase):
     cycle = phase * math.tau
     breath = math.sin(cycle)
     shift = math.cos(cycle - .55)
-    set_pelvis(bones, (.014 + .010 * shift, .012, -.022 + .006 * breath), roll=1.1 + .8 * shift, yaw=-2)
+    set_pelvis(bones, (.014 + .008 * shift, .008, -.017 + .005 * breath), roll=1.1 + .55 * shift, yaw=-2)
     set_angles(bones["Spine"], pitch=1 + .9 * breath, roll=-.7 * shift)
     set_angles(bones["Chest"], pitch=.7 * breath, yaw=2.2 + 1.4 * shift)
     set_angles(bones["Neck"], pitch=-.8 * breath)
     set_angles(bones["Head"], pitch=.35 * shift, yaw=-1.2 + 1.5 * math.sin(cycle - .8))
-    pose_arms(bones, 2.2 + 1.2 * breath, 12, 1.1 * shift, 0)
+    pose_arms(bones, 4.0 + 1.05 * breath, 13, .8 * shift, 0)
     bpy.context.view_layer.update()
     for side, sign in SIDES:
-        ankle = Vector((sign * .15, .038 + sign * .046, .107))
+        ankle = Vector((sign * .108, .032 + sign * .035, .107))
         position_leg(bones, side, sign, ankle, 0)
 
 
@@ -343,7 +328,7 @@ def walk_pose(bones, phase):
         foot_phase = (phase + (.5 if side == "R" else 0)) % 1
         y, z, pitch = walk_contact(foot_phase)
         swing_phase = max(0, (foot_phase - WALK_STANCE) / (1 - WALK_STANCE))
-        x = sign * (.154 - .014 * math.sin(math.pi * swing_phase) ** 2)
+        x = sign * (.112 - .016 * math.sin(math.pi * swing_phase) ** 2)
         position_leg(bones, side, sign, Vector((x, y, z)), pitch)
         coat = bones[f"Coat.{side}"]
         # A leading thigh needs more clearance than the trailing thigh.
@@ -351,33 +336,84 @@ def walk_pose(bones, phase):
         set_rotation(coat, X_AXIS, pitch)
 
 
-def run_pose(bones, phase):
-    cycle = math.tau * phase
-    swing = math.cos(cycle)
-    sway = math.sin(cycle)
-    step = 2 * cycle
-    height = -.058 + .042 * math.cos(step + math.tau * .11 * 2)
-    set_pelvis(bones, (.019 * sway, -.024, height), pitch=4, roll=2.9 * sway, yaw=-6.1 * swing)
-    set_angles(bones["Spine"], pitch=7.0 - 1.8 * math.sin(step), roll=-1.5 * sway, yaw=3.6 * swing)
-    set_angles(bones["Chest"], pitch=5.2 - 1.9 * math.sin(step - .24), roll=-1.8 * sway, yaw=7.8 * swing)
-    set_angles(bones["Neck"], pitch=-5.2 + 1.05 * math.sin(step), roll=-.4 * sway)
-    set_angles(bones["Head"], pitch=-5.3 + .8 * math.sin(step - .45), yaw=-3.9 * swing)
-    pose_arms(bones, 30 * math.cos(cycle + .24), 61, 1.85 * sway, 1)
+def align_torso(bone, across, up, strength):
+    right = across.normalized()
+    back = up.cross(right).normalized()
+    vertical = right.cross(back)
+    orientation = Matrix((right, back, vertical)).transposed().to_quaternion()
+    rest = bone.bone.matrix_local.to_quaternion()
+    set_world_rotation(bone, Quaternion().slerp(orientation, strength) @ rest)
+
+
+def run_ankle(foot, ball, root, stride_scale):
+    direction = ball - foot
+    # Compensate for the difference between the mannequin and Cassim's boot.
+    pitch = -30.7 - math.degrees(math.atan2(direction.z, -direction.y))
+    sine = math.sin(math.radians(pitch))
+    cosine = math.cos(math.radians(pitch))
+    edge = -.151 if pitch >= 0 else .070
+    sole_y = foot.y - root.y - edge * (1 - cosine) + .104 * sine
+    lift = max(0, foot.z + edge * sine - .104 * cosine - .024) * .58
+    y, z, pitch = ankle_from_sole(sole_y * stride_scale, lift, min(64, max(-26, pitch)))
+    return Vector((foot.x * 1.16, y, z)), pitch
+
+
+def retarget_run(bones, joints, stride_scale, phase):
+    pelvis = joints["pelvis"] - joints["root"]
+    set_pelvis(bones, (pelvis.x * .75, .012, (pelvis.z - .868) * .44 - .015))
     bpy.context.view_layer.update()
+    hips = joints["thigh_l"] - joints["thigh_r"]
+    shoulders = joints["upperarm_l"] - joints["upperarm_r"]
+    align_torso(bones["Pelvis"], hips, joints["spine_01"] - joints["pelvis"], .48)
+    align_torso(bones["Spine"], hips.lerp(shoulders, .55), joints["spine_03"] - joints["spine_01"], .67)
+    align_torso(bones["Chest"], shoulders, joints["neck_01"] - joints["spine_03"], .68)
+    align_torso(bones["Head"], shoulders, joints["Head"] - joints["neck_01"], .23)
 
     for side, sign in SIDES:
-        foot_phase = (phase + (.5 if side == "R" else 0)) % 1
-        y, z, pitch = run_contact(foot_phase)
-        swing_phase = max(0, (foot_phase - RUN_STANCE) / (1 - RUN_STANCE))
-        x = sign * (.144 - .019 * math.sin(math.pi * swing_phase) ** 2)
-        position_leg(bones, side, sign, Vector((x, y, z)), pitch)
-        # The coat lifts behind the leg with a delayed recoil on foot strike.
+        suffix = side.lower()
+        upper = bones[f"Upper arm.{side}"]
+        forearm = bones[f"Forearm.{side}"]
+        hand = bones[f"Hand.{side}"]
+        source_elbow = joints[f"lowerarm_{suffix}"]
+        source_wrist = joints[f"hand_{suffix}"]
+        upper_direction = source_elbow - joints[f"upperarm_{suffix}"]
+        forearm_direction = source_wrist - source_elbow
+        # Preserve the swing and elbow flex while bringing the elbows into Cassim's running plane.
+        upper_direction.x *= .44
+        forearm_direction.x *= .60
+        aim_at(upper, upper.head + upper_direction)
+        aim_at(forearm, forearm.head + forearm_direction)
+        hand_direction = joints[f"middle_01_{suffix}"] - source_wrist
+        aim_at(hand, hand.head + hand_direction)
+        set_angles(bones[f"Fingers.{side}"], roll=sign * 26)
+        set_angles(bones[f"Fingertips.{side}"], roll=sign * 23)
+
+        ankle, pitch = run_ankle(joints[f"foot_{suffix}"], joints[f"ball_{suffix}"], joints["root"], stride_scale)
+        position_leg(bones, side, sign, ankle, pitch)
+        foot_phase = phase + (.5 if side == "R" else 0)
         echo = math.sin(math.tau * (foot_phase - .16))
         thigh = bones[f"Thigh.{side}"]
         direction = thigh.tail - thigh.head
         knee_forward = math.degrees(math.atan2(-direction.y, -direction.z))
-        clearance = .71 * max(0, knee_forward)
+        clearance = .9 * max(0, knee_forward)
         set_angles(bones[f"Coat.{side}"], pitch=11 - clearance + 6 * echo, roll=-sign * 3, yaw=sign * 2.5 * echo)
+
+
+def load_run():
+    path = ROOT / "sources/3d/quaternius-jog.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    samples = [dict(zip(data["joints"], map(Vector, values), strict=True)) for values in data["frames"]]
+    frames = len(samples) - 1
+    source_speed = abs(samples[-1]["root"].y - samples[0]["root"].y) * data["fps"] / frames
+    stride_scale = RUN_SPEED / source_speed
+    run_frames = round(frames * FPS / data["fps"])
+
+    def pose(bones, phase):
+        # The library starts one sample before the left foot lands. Sync it with Walk.
+        sample = samples[(round(phase * frames) + 1) % frames]
+        retarget_run(bones, sample, stride_scale, phase)
+
+    return run_frames, pose
 
 
 def talk_pose(bones, phase):
@@ -441,11 +477,11 @@ def check_poses(rig, mesh, destination):
         ("walk-contact", (3, -.35, .91), "Walk", 1),
         ("walk-passing", (3, -.35, .91), "Walk", 10),
         ("run-contact", (3, -.35, .91), "Run", 1),
-        ("run-compressed", (3, -.35, .91), "Run", 4),
-        ("run-passing", (3, -.35, .91), "Run", 7),
+        ("run-compressed", (3, -.35, .91), "Run", 3),
+        ("run-passing", (3, -.35, .91), "Run", 6),
         ("run-flight", (3, -.35, .91), "Run", 11),
-        ("run-front", (1.45, -2.6, 1.12), "Run", 4),
-        ("run-rear", (2.1, 2.4, 1.25), "Run", 18),
+        ("run-front", (1.45, -2.6, 1.12), "Run", 17),
+        ("run-rear", (2.1, 2.4, 1.25), "Run", 22),
         ("talk", (1.45, -2.6, 1.12), "Talk", 49),
     )
     for label, viewpoint, clip, frame in scenes:
@@ -476,10 +512,11 @@ def main():
     scene.render.fps = FPS
     scene.frame_start = 1
     scene.frame_end = IDLE_FRAMES + 1
+    run_frames, run_pose = load_run()
     clips = (
         key_clip(rig, "Idle", IDLE_FRAMES, idle_pose),
         key_clip(rig, "Walk", WALK_FRAMES, walk_pose),
-        key_clip(rig, "Run", RUN_FRAMES, run_pose),
+        key_clip(rig, "Run", run_frames, run_pose),
         key_clip(rig, "Talk", TALK_FRAMES, talk_pose, loop=False),
     )
     for action, slot in clips:

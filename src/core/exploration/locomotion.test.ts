@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gaitAtSpeed, movementTarget, runSpeed, updateVelocity, walkSpeed } from './locomotion';
+import { crossedFootfall, gaitAtSpeed, movementTarget, runSpeed, updateVelocity, walkSpeed } from './locomotion';
 
 const noTouch = { x: 0, z: 0 };
 
@@ -38,5 +38,13 @@ describe('Cassim’s locomotion', () => {
     expect(gaitAtSpeed(1.6, 'Run')).toBe('Run');
     expect(gaitAtSpeed(runSpeed, 'Idle')).toBe('Run');
     expect(gaitAtSpeed(0, 'Run')).toBe('Idle');
+  });
+
+  it('triggers once on contact, including when the animation loops', () => {
+    const contacts = [0, 0.5];
+    expect(crossedFootfall(0.47, 0.5, contacts)).toBe(true);
+    expect(crossedFootfall(0.5, 0.52, contacts)).toBe(false);
+    expect(crossedFootfall(0.98, 0.03, contacts)).toBe(true);
+    expect(crossedFootfall(0.5, 0.5, contacts)).toBe(false);
   });
 });
