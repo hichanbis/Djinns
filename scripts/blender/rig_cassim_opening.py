@@ -20,6 +20,7 @@ from opening_export import export_cel_gltf
 
 ROOT = Path(__file__).resolve().parents[2]
 X_AXIS = Vector((1, 0, 0))
+Z_AXIS = Vector((0, 0, 1))
 SIDES = (("L", 1), ("R", -1))
 FPS = 30
 IDLE_FRAMES = 108
@@ -218,7 +219,7 @@ def aim_at(bone, target):
     set_world_rotation(bone, rotation @ bone.matrix.to_quaternion())
 
 
-def position_leg(bones, side, sign, ankle, pitch):
+def position_leg(bones, side, sign, ankle, pitch, *, running=False):
     thigh = bones[f"Thigh.{side}"]
     shin = bones[f"Shin.{side}"]
     foot = bones[f"Foot.{side}"]
@@ -227,13 +228,19 @@ def position_leg(bones, side, sign, ankle, pitch):
     distance = min((ankle - hip).length, thigh.length + shin.length - .0001)
     length_along_axis = (thigh.length**2 - shin.length**2 + distance**2) / (2 * distance)
     perpendicular_length = math.sqrt(max(0, thigh.length**2 - length_along_axis**2))
-    pole = Vector((sign * .14, -1, 0))
+    # During a run the knee folds forward over the boot, without an outward pole.
+    pole = Vector((0 if running else sign * .14, -1, 0))
     bend = (pole - direction * pole.dot(direction)).normalized()
     knee = hip + direction * length_along_axis + bend * perpendicular_length
     aim_at(thigh, knee)
     aim_at(shin, hip + direction * distance)
 
-    orientation = Quaternion(X_AXIS, math.radians(pitch)) @ foot.bone.matrix_local.to_quaternion()
+    rest_orientation = foot.bone.matrix_local.to_quaternion()
+    if running:
+        rest_direction = foot.bone.tail_local - foot.bone.head_local
+        rest_yaw = math.atan2(rest_direction.x, -rest_direction.y)
+        rest_orientation = Quaternion(Z_AXIS, -rest_yaw) @ rest_orientation
+    orientation = Quaternion(X_AXIS, math.radians(pitch)) @ rest_orientation
     transform = orientation.to_matrix().to_4x4()
     transform.translation = foot.head
     foot.matrix = transform
@@ -358,7 +365,7 @@ def run_plant(phase):
 
 
 def run_foot(motion, side, sign, phase):
-    width = sign * .104
+    width = sign * .070
     if phase <= RUN_STANCE:
         y, z, pitch = run_plant(phase)
         return Vector((width, y, z)), pitch
@@ -384,7 +391,7 @@ def run_foot(motion, side, sign, phase):
     recovery = foot - original_takeoff.lerp(original_landing, t)
     envelope = math.sin(math.pi * t) ** 2
     y += .33 * envelope * recovery.y
-    width += .65 * envelope * (foot.x - width)
+    width += sign * .007 * envelope
 
     pitch = min(72, max(-18, source_pitch))
     pitch = (1 - smooth(0, .22, t)) * takeoff_pitch + smooth(0, .22, t) * pitch
@@ -449,7 +456,7 @@ def retarget_run(bones, motion, phase):
         set_angles(bones[f"Fingertips.{side}"], roll=sign * 23)
 
         ankle, pitch = feet[side]
-        position_leg(bones, side, sign, ankle, pitch)
+        position_leg(bones, side, sign, ankle, pitch, running=True)
         foot_phase = phase + (.5 if side == "R" else 0)
         echo = math.sin(math.tau * (foot_phase - .16))
         thigh = bones[f"Thigh.{side}"]
@@ -542,8 +549,8 @@ def check_poses(rig, mesh, destination):
         ("run-compressed", (3, -.35, .91), "Run", 3),
         ("run-passing", (3, -.35, .91), "Run", 6),
         ("run-flight", (3, -.35, .91), "Run", 11),
-        ("run-front", (1.45, -2.6, 1.12), "Run", 17),
-        ("run-rear", (2.1, 2.4, 1.25), "Run", 22),
+        ("run-front", (0, -3, .86), "Run", 5),
+        ("run-rear", (0, 3, .86), "Run", 8),
         ("talk", (1.45, -2.6, 1.12), "Talk", 49),
     )
     for label, viewpoint, clip, frame in scenes:

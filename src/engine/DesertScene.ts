@@ -157,7 +157,7 @@ export class DesertScene {
   private async loadAssets(): Promise<void> {
     const [environment, cassim, mahdi] = await Promise.allSettled([
       loadEnvironment('./models/bala-road.glb'),
-      loadCelModel('./models/cassim-opening.glb?v=4'),
+      loadCelModel('./models/cassim-opening.glb?v=5'),
       loadCelModel('./models/mahdi-opening.glb?v=2'),
     ]);
 
