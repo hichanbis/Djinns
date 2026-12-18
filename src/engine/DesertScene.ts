@@ -3,11 +3,12 @@ import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { AmbushBattleState } from '../core/battle/ambush';
 import { crossedFootfall, gaitAtSpeed, movementTarget, runSpeed, updateVelocity, type Gait } from '../core/exploration/locomotion';
 import type { OpeningState } from '../core/exploration/opening';
-import { BalaBattleScene } from './BalaBattleScene';
+import { BalaBattleScene, type BattleHudAnchors } from './BalaBattleScene';
 import { SandDust } from './SandDust';
 import { disposeModel, loadCelModel, loadEnvironment, type LoadedModel } from './modelLoader';
 
 export type SceneStatus = 'loading' | 'ready' | 'error';
+export type { BattleHudAnchors } from './BalaBattleScene';
 type ScenePhase = OpeningState['phase'];
 type ActorMotion = Gait | 'Talk' | 'Guard' | 'Wound' | 'Poisoned' | 'Cover' | 'Support' | 'Ride' | 'Trot';
 
@@ -19,6 +20,7 @@ interface SceneEvents {
   onEscapeFinished: () => void;
   onBattleImpact: (sequence: number) => void;
   onBattleBeatComplete: (sequence: number) => void;
+  onBattleHudAnchors?: (anchors: BattleHudAnchors | null) => void;
 }
 
 export interface Actor {
@@ -118,7 +120,12 @@ export class DesertScene {
       this.camera,
       this.scene,
       (actor, x, z) => this.placeActorOnGround(actor, x, z),
-      { onImpact: events.onBattleImpact, onComplete: events.onBattleBeatComplete, onFootstep: events.onFootstep },
+      {
+        onImpact: events.onBattleImpact,
+        onComplete: events.onBattleBeatComplete,
+        onFootstep: events.onFootstep,
+        onHudAnchors: events.onBattleHudAnchors,
+      },
     );
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });

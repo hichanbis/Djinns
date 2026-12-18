@@ -22,13 +22,11 @@ export function computeBaseInterval(agility: number): number {
  * Initializes the timeline order at the start of combat based on agility.
  */
 export function initializeTimeline<T extends Combatant>(combatants: readonly T[]): T[] {
-  return combatants
-    .map((c) => ({
-      ...c,
-      timelineTick: computeBaseInterval(c.agility),
-      isFocused: false,
-    }))
-    .sort((a, b) => a.timelineTick - b.timelineTick || b.agility - a.agility);
+  return sortTimeline(combatants.map((c) => ({
+    ...c,
+    timelineTick: computeBaseInterval(c.agility),
+    isFocused: false,
+  })));
 }
 
 /**

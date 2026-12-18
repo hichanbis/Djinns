@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AmbushBattleState } from '../core/battle/ambush';
+import { getBattleTargets, type AmbushBattleState } from '../core/battle/ambush';
 import { BalaBattleCamera, type BattleCameraBeat } from './BalaBattleCamera';
 import type { Actor } from './DesertScene';
 import { SandDust } from './SandDust';
@@ -7,12 +7,13 @@ import { SandDust } from './SandDust';
 const combatantIds = ['cassim', 'mahdi', 'al-ras-leader', 'al-ras-left'];
 const formation = [
   [-1.45, 1.05, 0.96], [-2.4, -0.25, 1.15],
-  [1.25, -0.6, -0.88], [2.45, -1.5, -0.98],
+  [1.25, -0.6, -0.88], [2.55, 0.32, -1.62],
 ];
 
 interface Fighter {
   actor: Actor;
   home: THREE.Vector3;
+  head?: THREE.Object3D;
   heading: number;
   motion?: THREE.AnimationAction;
 }
@@ -52,6 +53,17 @@ interface BattlePresentationEvents {
   onImpact: (sequence: number) => void;
   onComplete: (sequence: number) => void;
   onFootstep: (intensity: number) => void;
+  onHudAnchors?: (anchors: BattleHudAnchors | null) => void;
+}
+
+interface HudPoint {
+  x: number;
+  y: number;
+}
+
+export interface BattleHudAnchors {
+  actor: HudPoint;
+  target: HudPoint;
 }
 
 const sparkCount = 10;
@@ -65,10 +77,12 @@ export class BalaBattleScene {
   private fighters = new Map<string, Fighter>();
   private battle: AmbushBattleState | null = null;
   private highlightedTarget: string | null = null;
+  private cameraTarget: string | null = null;
   private beat: AnimationBeat | null = null;
   private sequence = 0;
   private readonly center = new THREE.Vector3();
   private readonly groundUp = new THREE.Vector3();
+  private readonly hudPoint = new THREE.Vector3();
   private readonly sparkOrigin = new THREE.Vector3();
   private readonly sparkPositions = new Float32Array(sparkCount * 2 * 3);
   private sparkGeometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(this.sparkPositions, 3));
@@ -82,7 +96,7 @@ export class BalaBattleScene {
   private readonly dust: SandDust;
 
   constructor(
-    camera: THREE.PerspectiveCamera,
+    private readonly camera: THREE.PerspectiveCamera,
     scene: THREE.Scene,
     private place: (actor: Actor, x: number, z: number) => void,
     private readonly events: BattlePresentationEvents,
@@ -110,7 +124,12 @@ export class BalaBattleScene {
     this.center.z -= 0.8;
     [cassim, mahdi, ...enemies].forEach((actor, index) => {
       const [x, z, heading] = formation[index];
-      const fighter = { actor, home: new THREE.Vector3(this.center.x + x, 0, this.center.z + z), heading };
+      const fighter = {
+        actor,
+        home: new THREE.Vector3(this.center.x + x, 0, this.center.z + z),
+        head: actor.root.getObjectByName('Head'),
+        heading,
+      };
       this.fighters.set(combatantIds[index], fighter);
       actor.root.visible = true;
       this.setGear(actor, true);
@@ -123,7 +142,10 @@ export class BalaBattleScene {
 
   public sync(battle: AmbushBattleState, highlightedTarget: string | null): void {
     this.battle = battle;
-    this.highlightedTarget = highlightedTarget;
+    const defaultTarget = getBattleTargets(battle, 'attack')[0]?.id ?? null;
+    const selectedTarget = battle.combatants.find(({ id, hp }) => id === highlightedTarget && hp > 0);
+    this.highlightedTarget = battle.phase === 'command' ? selectedTarget?.id ?? defaultTarget : null;
+    this.cameraTarget = this.highlightedTarget === battle.activeId ? defaultTarget : this.highlightedTarget;
     const action = battle.lastAction;
     if (!action) {
       if (this.sequence > 0) this.resetFighters();
@@ -211,6 +233,10 @@ export class BalaBattleScene {
   private position(fighter: Fighter, x: number, z: number, heading: number): void {
     const { actor } = fighter;
     this.place(actor, x, z);
+    this.orient(fighter, heading);
+  }
+
+  private orient({ actor }: Fighter, heading: number): void {
     actor.root.rotation.y = heading;
     this.groundUp.copy(actor.terrainNormal).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -heading);
     actor.terrainPivot.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, this.groundUp);
@@ -251,9 +277,12 @@ export class BalaBattleScene {
     this.beat = null;
     this.sparks.visible = false;
     this.dust.clear();
-    for (const fighter of this.fighters.values()) {
+    for (const [index, id] of combatantIds.entries()) {
+      const fighter = this.fighters.get(id);
+      if (!fighter) continue;
       fighter.actor.root.visible = true;
       fighter.motion = undefined;
+      fighter.heading = formation[index][2];
       this.position(fighter, fighter.home.x, fighter.home.z, fighter.heading);
       this.play(fighter, 'BattleIdle', 0);
     }
@@ -267,6 +296,26 @@ export class BalaBattleScene {
     ring.position.copy(fighter.actor.root.position).addScaledVector(fighter.actor.terrainNormal, 0.027);
     ring.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, fighter.actor.terrainNormal);
     ring.rotateX(-Math.PI / 2);
+  }
+
+  private faceTarget(active: Fighter, target: Fighter, dt: number): void {
+    const heading = Math.atan2(target.home.x - active.home.x, target.home.z - active.home.z);
+    const difference = heading - active.heading;
+    const turn = Math.atan2(Math.sin(difference), Math.cos(difference));
+    const blend = this.reduceMotion ? 1 : 1 - Math.exp(-13 * dt);
+    active.heading += turn * blend;
+    this.orient(active, active.heading);
+  }
+
+  private projectHudPoint(fighter: Fighter, headOffset: number): HudPoint {
+    if (fighter.head) fighter.head.getWorldPosition(this.hudPoint);
+    else {
+      this.hudPoint.copy(fighter.actor.root.position);
+      this.hudPoint.y += 1.53;
+    }
+    this.hudPoint.y += headOffset;
+    this.hudPoint.project(this.camera);
+    return { x: 50 + 50 * this.hudPoint.x, y: 50 - 50 * this.hudPoint.y };
   }
 
   private updateTraversal(beat: AnimationBeat, approach: Approach, elapsed: number): void {
@@ -392,7 +441,11 @@ export class BalaBattleScene {
     if (this.fighters.size === 0) return;
     const beat = this.beat ? this.updateBeat(this.beat, performance.now()) : null;
     const active = this.battle?.activeId ? this.fighters.get(this.battle.activeId) : undefined;
-    this.shot.update(dt, active?.actor.root.position ?? null, beat);
+    const cameraTarget = this.cameraTarget ? this.fighters.get(this.cameraTarget) : undefined;
+    const target = this.highlightedTarget ? this.fighters.get(this.highlightedTarget) : undefined;
+    const command = !beat && active && cameraTarget;
+    if (command) this.faceTarget(active, cameraTarget, dt);
+    this.shot.update(dt, command ? { actor: active.actor.root.position, target: cameraTarget.actor.root.position } : null, beat);
     this.dust.update(dt, viewportHeight);
     this.updateRing(this.activeRing, this.battle?.activeId);
     this.updateRing(this.targetRing, this.highlightedTarget);
@@ -404,6 +457,14 @@ export class BalaBattleScene {
         this.play(fighter, combatant.isGuarding ? 'Guard' : 'BattleIdle');
       }
       fighter.actor.mixer.update(dt);
+    }
+
+    if (this.events.onHudAnchors && command && target) {
+      this.camera.updateMatrixWorld();
+      this.events.onHudAnchors({
+        actor: this.projectHudPoint(active, -0.39),
+        target: this.projectHudPoint(target, 0.3),
+      });
     }
   }
 
@@ -417,10 +478,12 @@ export class BalaBattleScene {
     }
     this.fighters.clear();
     this.battle = null;
+    this.cameraTarget = this.highlightedTarget = null;
     this.beat = null;
     this.sequence = 0;
     this.dust.clear();
     this.sparks.visible = this.activeRing.visible = this.targetRing.visible = false;
+    this.events.onHudAnchors?.(null);
   }
 
   public dispose(): void {

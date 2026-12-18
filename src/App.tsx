@@ -8,6 +8,8 @@ import { BattleSmoke } from './ui/BattleSmoke';
 import { GameHUD } from './ui/GameHUD';
 import { TitleScreen } from './ui/TitleScreen';
 
+const BATTLE_STEP_MS = 105;
+
 export function App() {
   const [screen, setScreen] = useState<'title' | 'game'>('title');
   const [run, setRun] = useState(0);
@@ -64,6 +66,7 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
   const [impactedSequence, setImpactedSequence] = useState(0);
   const [presentedSequence, setPresentedSequence] = useState(0);
   const [highlightedTarget, setHighlightedTarget] = useState<string | null>(null);
+  const viewportRef = useRef<HTMLElement | null>(null);
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<DesertScene | null>(null);
   const line = getOpeningLine(opening);
@@ -97,6 +100,14 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
         onEscapeFinished: () => advance('enemies-escaped'),
         onBattleImpact: setImpactedSequence,
         onBattleBeatComplete: setPresentedSequence,
+        onBattleHudAnchors: (anchors) => {
+          const style = viewportRef.current?.style;
+          if (!style || !anchors) return;
+          style.setProperty('--battle-actor-x', `${anchors.actor.x.toFixed(2)}%`);
+          style.setProperty('--battle-actor-y', `${anchors.actor.y.toFixed(2)}%`);
+          style.setProperty('--battle-target-x', `${anchors.target.x.toFixed(2)}%`);
+          style.setProperty('--battle-target-y', `${anchors.target.y.toFixed(2)}%`);
+        },
         onFootstep: (intensity) => audio.playFootstep(intensity),
       });
     } catch (error) {
@@ -121,7 +132,7 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
 
   useEffect(() => {
     if (!battleActive || transition || playingAction || battle.phase !== 'resolving') return;
-    const timer = window.setTimeout(() => setBattle(advanceBattle), 105);
+    const timer = window.setTimeout(() => setBattle(advanceBattle), BATTLE_STEP_MS);
     return () => window.clearTimeout(timer);
   }, [battleActive, battle, playingAction, transition]);
 
@@ -167,7 +178,7 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
   }, [canInteract, interact]);
 
   return (
-    <main className="game-viewport" aria-label="Route de Bala">
+    <main className="game-viewport" ref={viewportRef} aria-label="Route de Bala">
       <div ref={canvasHostRef} className="canvas-host" />
       {!battleActive && opening.phase !== 'escape' && !transition && (
         <GameHUD

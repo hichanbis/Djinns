@@ -10,6 +10,11 @@ export interface BattleCameraBeat {
   player: boolean;
 }
 
+export interface BattleCommandView {
+  actor: THREE.Vector3;
+  target: THREE.Vector3;
+}
+
 const { lerp, smoothstep } = THREE.MathUtils;
 
 export class BalaBattleCamera {
@@ -18,19 +23,19 @@ export class BalaBattleCamera {
   private readonly positionGoal = new THREE.Vector3();
   private readonly aimGoal = new THREE.Vector3();
   private readonly contact = new THREE.Vector3();
-  private activeDepth = 0;
+  private readonly commandAxis = new THREE.Vector3();
+  private readonly shoulderAxis = new THREE.Vector3();
   private aspect = 0;
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly reducedMotion: boolean) {}
 
   public reset(center: THREE.Vector3): void {
     this.center.copy(center);
-    this.activeDepth = 0;
     this.aspect = 0;
     this.update(0, null, null);
   }
 
-  public update(dt: number, activePosition: THREE.Vector3 | null, beat: BattleCameraBeat | null): void {
+  public update(dt: number, command: BattleCommandView | null, beat: BattleCameraBeat | null): void {
     const aspect = this.camera.aspect;
     const portrait = 1 - smoothstep(aspect, 0.52, 1.42);
     const wide = 1 - portrait;
@@ -39,16 +44,44 @@ export class BalaBattleCamera {
       this.camera.fov = framingFov;
       this.camera.updateProjectionMatrix();
     }
-    if (activePosition && !this.reducedMotion) {
-      this.activeDepth = 1 - smoothstep(activePosition.z - this.center.z, -0.35, 0.95);
-    }
+    const horizontalFrustum = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * aspect;
+    const separated = command && (command.actor.x !== command.target.x || command.actor.z !== command.target.z);
+    if (separated && !beat) this.frameCommand(command, portrait, horizontalFrustum);
+    else this.frameAction(beat, portrait, wide, horizontalFrustum);
 
-    // The rear brother receives the closer perspective of the two command views.
-    let angle = -0.12 - 0.12 * this.activeDepth * wide;
-    let distance = (4.92 + 4.83 * portrait) * Math.max(1, (0.54 / aspect) ** 0.82);
+    const resized = aspect !== this.aspect;
+    const response = beat ? 13 : 10;
+    const blend = resized || this.reducedMotion ? 1 : 1 - Math.exp(-response * Math.min(dt, 0.1));
+    this.aspect = aspect;
+    this.camera.position.lerp(this.positionGoal, blend);
+    this.aim.lerp(this.aimGoal, blend);
+    this.camera.lookAt(this.aim);
+  }
+
+  private frameCommand(command: BattleCommandView, portrait: number, horizontalFrustum: number): void {
+    const { actor, target } = command;
+    this.commandAxis.subVectors(target, actor).setY(0);
+    const span = this.commandAxis.length();
+    this.commandAxis.divideScalar(span);
+    this.shoulderAxis.crossVectors(this.commandAxis, THREE.Object3D.DEFAULT_UP);
+    const distance = lerp(2.58, 3.48, portrait);
+    const lead = lerp(0.13, 0.08, portrait);
+    // Scale the shoulder offset with the horizontal field of view to keep both silhouettes visible.
+    const shoulder = Math.min(distance * 0.76, (0.32 + lead) * horizontalFrustum * distance * (1 + distance / span));
+    this.positionGoal.copy(actor)
+      .addScaledVector(this.commandAxis, -distance)
+      .addScaledVector(this.shoulderAxis, shoulder);
+    this.positionGoal.y += lerp(1.83, 2.03, portrait);
+    this.aimGoal.copy(target).addScaledVector(this.shoulderAxis, -lead * horizontalFrustum * (distance + span));
+    this.aimGoal.y += lerp(1.02, 0.83, portrait);
+  }
+
+  private frameAction(beat: BattleCameraBeat | null, portrait: number, wide: number, horizontalFrustum: number): void {
+    let angle = -0.12;
+    let distance = (4.92 + 4.83 * portrait) * Math.max(1, (0.54 / this.camera.aspect) ** 0.82);
     let height = 1.62 + 1.04 * portrait;
     this.aimGoal.copy(this.center);
-    this.aimGoal.x += 0.08 - this.activeDepth * 0.12 * wide;
+    this.aimGoal.x += 0.08;
     this.aimGoal.y += lerp(0.82, 0.64, portrait);
     this.aimGoal.z -= 0.32;
 
@@ -84,8 +117,7 @@ export class BalaBattleCamera {
 
     const side = Math.sin(angle);
     const forward = Math.cos(angle);
-    if (beat && !this.reducedMotion && aspect < 1.45) {
-      const horizontalFrustum = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * aspect;
+    if (beat && !this.reducedMotion && this.camera.aspect < 1.45) {
       distance = Math.max(distance,
         this.distanceFor(beat.actor, side, forward, horizontalFrustum),
         this.distanceFor(beat.target, side, forward, horizontalFrustum),
@@ -96,14 +128,6 @@ export class BalaBattleCamera {
       this.center.y + height,
       this.aimGoal.z + forward * distance,
     );
-
-    const resized = aspect !== this.aspect;
-    const response = beat ? 13 : 7.5;
-    const blend = resized ? 1 : 1 - Math.exp(-response * Math.min(dt, 0.1));
-    this.aspect = aspect;
-    this.camera.position.lerp(this.positionGoal, blend);
-    this.aim.lerp(this.aimGoal, blend);
-    this.camera.lookAt(this.aim);
   }
 
   private distanceFor(point: THREE.Vector3, side: number, forward: number, horizontalFrustum: number): number {

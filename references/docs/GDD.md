@@ -22,17 +22,17 @@ Le **Focus Time Battle** est un système de combat au tour par tour dynamique ce
 
 ### 2.1 Timeline et État « Focus »
 
-1. **Ordre initial :** Au début du combat, les unités (alliés et ennemis) sont placées sur la timeline selon leur **Agilité** (et en supposant une attaque simple de coût `0` pour les héros au départ).  
-2. **Coût des commandes (délai) :** Chaque action possède un coût en unités de timeline qui détermine quand l'unité agira à nouveau :  
+1. **Ordre initial.** Les alliés et ennemis entrent dans la frise selon leur **Agilité**. La frise affiche les prochains tours et répète le portrait d’un combattant s’il doit jouer plusieurs fois dans cet intervalle.
+2. **Délai d’une commande.** Un délai `+N` fait attendre `N` tours résolus par d’autres combattants. Un tour compte si l’action est esquivée ou consiste à se mettre en garde. En duel, `+2` laisse donc l’adversaire agir deux fois avant le déclenchement de l’aptitude.
    - **Garde :** `0`  
    - **Attaque simple / Objet :** `0`  
    - **Divination :** `0`  
    - **Aptitude Niveau 1 (faible) :** `+2`  
    - **Aptitude Niveau 2 (moyenne) :** `+3`  
    - **Aptitude Niveau 3 (forte) :** `+4`  
-3. **Passage en mode Focus :** Dès qu'un combattant choisit sa commande, son coût est appliqué, sa nouvelle position sur la timeline est recalculée, et, s’il valide (si le combattant est contrôlé par le joueur), passe en état **Focus (ou Garde)** jusqu'à l'arrivée de son tour.  
-4. **Retour à l'état Prêt :** Une fois le tour passé, le joueur reprend un état **Prêt**.  
-5. **Sortie de l'état Prêt :** Un combattant sort de l’état **Prêt** si c’est son tour de jouer, ou s’il est en état de **Rupture**, ou **KO** (`0 HP`).
+3. **Préparation et Focus.** Avant validation, la frise marque le créneau d’exécution prévu. Confirmer une aptitude retardée fixe sa cible et place le lanceur en **Focus**. La frise actualise la prévision à mesure que le combat évolue.
+4. **Exécution et AP.** Après le dernier tour d’attente, l’aptitude se déclenche automatiquement sur la cible choisie. Les AP disponibles sont vérifiés au choix et dépensés à l’exécution. Si le lanceur est mis K.O. pendant le Focus, l’aptitude est annulée et ses AP restent disponibles.
+5. **Retour à l’état Prêt.** Après l’exécution, le prochain tour normal est calculé à partir du moment de l’action selon l’**Agilité**. Le menu s’ouvre à ce tour normal. Un combattant quitte aussi l’état **Prêt** quand il entre en **Garde**, en **Rupture** ou tombe **K.O.** (`0 HP`).
 
 ### 2.2 Break (Rupture)
 
@@ -48,7 +48,7 @@ Le **Focus Time Battle** est un système de combat au tour par tour dynamique ce
 
 - Avant de choisir sa commande, un héros peut sacrifier **`N%` de ses HP max** (le pourcentage et les bonus dépendent du **Djinn équipé** via le Lien d'âme).  
 - **Effets de Bravoure :**  
-  - Réduit le **coût des aptitudes de `1`**.  
+  - Réduit le **délai des aptitudes d’un tour**.
   - Booste la puissance de la commande (**\+10 %** pour un djinn faible jusqu'à **\+30 %** pour un djinn fort, hors objets).  
   - Restaure **50 % des HP sacrifiés** si une faiblesse ennemie est touchée.  
 - **Durée :** Reste actif jusqu'au prochain tour du personnage ou jusqu'à ce qu'il soit **Broken**.
@@ -83,7 +83,7 @@ Chaque personnage a les statistiques suivantes :
 
 Vaincre un djinn uniquement par les dégâts ne fait que le repousser temporairement. Pour le bannir définitivement :
 
-1. **Divination :** Commande de combat permettant de percer les apparences du djinn pour révéler son **élément**, son **rang** et son **Nom véritable** (ainsi que ses faiblesses).  
+1. **Divination.** Commande de combat permettant de percer les apparences du djinn pour révéler son **élément**, son **rang** et son **Nom véritable**, ainsi que ses faiblesses. Heider l’enseigne dans les catacombes au chapitre 3, à la [scène 3.3 du scénario](scenario.md). La commande est disponible à partir de cet apprentissage.
 2. **Domination :** Affaiblir le djinn / briser sa garde en combat.  
 3. **Rituel du Calame (Bannissement) :** Bouton dédié en combat — débloqué dès que la **Divination est effectuée** et que le djinn est **affaibli** (`HP ≤ 25 %` ou en état `Break`) — déclenchant une **mini-cutscene non jouable** : le bannisseur calligraphie le Nom du djinn dans les airs en traits de lumière avec son calame et prononce *« Ilā mārij min nār »*, dissolvant le djinn en **essence primordiale**.
 
@@ -128,6 +128,12 @@ Vaincre un djinn uniquement par les dégâts ne fait que le repousser temporaire
   * **Rond / Cercle / Échap :** ferme le tiroir de sélection si ouvert, sinon ramène au menu principal.
 
 &nbsp;
+
+### 5.3 Commandes et ciblage en combat
+
+- Pendant le choix d’une commande, la caméra se place derrière le combattant actif et cadre la cible sélectionnée. Les commandes se répartissent autour du combattant selon la [maquette Combat-Commandes](../concept-art/Combat-Commandes.jpeg).
+- Gauche et droite changent de cible depuis le menu de commandes. **Attaque** frappe directement la cible affichée. Les objets et aptitudes qui demandent une cible ouvrent leur sélection dédiée.
+- Chaque commande dispose d’un raccourci direct. L’interface affiche les touches clavier en l’absence de manette standard et les boutons de la manette lorsqu’elle est détectée.
 
 ---
 

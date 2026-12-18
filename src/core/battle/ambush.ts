@@ -17,6 +17,8 @@ export interface BattleCommand {
 interface PendingAction {
   commandId: BattleCommandId;
   targetId: string;
+  remainingTurns: number;
+  apCost: number;
 }
 
 export interface AmbushCombatant extends Combatant {
@@ -51,6 +53,7 @@ export interface AmbushBattleState {
 const TUTORIAL_SEED = 132124;
 const REMEDY_HEALING = 30;
 const APTITUDE_AP_COST = 6;
+const FORECAST_TURN_COUNT = 6;
 
 const timelineCommand: Record<BattleCommandId, CommandKind> = {
   attack: 'attack',
@@ -108,6 +111,26 @@ export function getBattleTimeline(state: AmbushBattleState): AmbushCombatant[] {
   return sortTimeline(state.combatants.filter(({ hp }) => hp > 0));
 }
 
+function getNextTurn(timeline: readonly AmbushCombatant[]): AmbushCombatant | undefined {
+  return timeline.find((unit) => unit.pendingAction?.remainingTurns === 0)
+    ?? timeline.find((unit) => !unit.pendingAction);
+}
+
+export function forecastBattleTimeline(state: AmbushBattleState): AmbushCombatant[] {
+  if (state.phase === 'victory' || state.phase === 'defeat') return [];
+
+  const forecast: AmbushCombatant[] = [];
+  let timeline = getBattleTimeline(state);
+  // Future choices are projected as immediate turns until the player commits to a command.
+  for (let index = 0; index < FORECAST_TURN_COUNT; index++) {
+    const actor = getNextTurn(timeline);
+    if (!actor) break;
+    forecast.push(actor);
+    timeline = sortTimeline(completeTurn(timeline, actor));
+  }
+  return forecast;
+}
+
 function getActiveCombatant(state: AmbushBattleState): AmbushCombatant | undefined {
   if (state.phase !== 'command') return undefined;
   return state.combatants.find(({ id }) => id === state.activeId);
@@ -159,13 +182,8 @@ export function getBattleCommands(state: AmbushBattleState): BattleCommand[] {
 }
 
 export function previewBattleCommand(state: AmbushBattleState, commandId: BattleCommandId): AmbushCombatant[] {
-  const actor = getActiveCombatant(state);
-  const command = getBattleCommands(state).find(({ id, enabled }) => id === commandId && enabled);
-  const timeline = getBattleTimeline(state);
-  if (!actor || !command) return timeline;
-  return sortTimeline(timeline.map((unit) =>
-    unit.id === actor.id ? { ...unit, timelineTick: unit.timelineTick + command.delay } : unit,
-  ));
+  const targetId = getBattleTargets(state, commandId)[0]?.id;
+  return forecastBattleTimeline(chooseBattleCommand(state, commandId, targetId));
 }
 
 export function chooseBattleCommand(
@@ -189,11 +207,9 @@ export function chooseBattleCommand(
     items: state.items - (command.id === 'item' ? 1 : 0),
     combatants: state.combatants.map((unit) => unit.id === actor.id ? {
       ...unit,
-      timelineTick: unit.timelineTick + command.delay,
-      mp: unit.mp - command.apCost,
       isGuarding: command.id === 'defend',
       isFocused: command.id !== 'defend',
-      pendingAction: { commandId, targetId: target.id },
+      pendingAction: { commandId, targetId: target.id, remainingTurns: command.delay, apCost: command.apCost },
     } : unit),
   };
 }
@@ -207,8 +223,8 @@ function enterNextPhase(state: AmbushBattleState): AmbushBattleState {
     return { ...state, phase: 'victory', activeId: null };
   }
 
-  const next = timeline[0];
-  if (next.team === 'player' && !next.pendingAction) {
+  const next = getNextTurn(timeline);
+  if (next?.team === 'player' && !next.pendingAction) {
     return {
       ...state,
       phase: 'command',
@@ -223,7 +239,7 @@ export function advanceBattle(state: AmbushBattleState): AmbushBattleState {
   if (state.phase !== 'resolving') return state;
 
   const timeline = getBattleTimeline(state);
-  const actor = timeline[0];
+  const actor = getNextTurn(timeline);
   if (!actor) return enterNextPhase(state);
 
   if (actor.team === 'enemy') {
@@ -244,6 +260,28 @@ export function advanceBattle(state: AmbushBattleState): AmbushBattleState {
 
 function getRemedyPower(actor: AmbushCombatant): number {
   return actor.id === 'mahdi' ? REMEDY_HEALING * 1.2 : REMEDY_HEALING;
+}
+
+function completeTurn(combatants: readonly AmbushCombatant[], actor: AmbushCombatant): AmbushCombatant[] {
+  return combatants.map((unit) => {
+    if (unit.id === actor.id) {
+      return {
+        ...unit,
+        timelineTick: actor.timelineTick + computeBaseInterval(actor.agility),
+        isFocused: false,
+        pendingAction: null,
+      };
+    }
+
+    const action = unit.pendingAction;
+    if (!action || action.remainingTurns === 0) return unit;
+    const remainingTurns = action.remainingTurns - 1;
+    return {
+      ...unit,
+      timelineTick: remainingTurns === 0 ? actor.timelineTick : unit.timelineTick,
+      pendingAction: { ...action, remainingTurns },
+    };
+  });
 }
 
 function resolveAction(
@@ -293,20 +331,15 @@ function resolveAction(
         ? { ...unit, hp: targetHp }
         : { ...unit, hp: 0, isGuarding: false, isFocused: false, pendingAction: null };
     }
-    if (unit.id === actor.id) {
-      updated = {
-        ...updated,
-        timelineTick: actor.timelineTick + computeBaseInterval(actor.agility),
-        isFocused: false,
-        pendingAction: null,
-      };
+    if (unit.id === actor.id && actor.pendingAction?.apCost) {
+      updated = { ...updated, mp: unit.mp - actor.pendingAction.apCost };
     }
     return updated;
   });
 
   return enterNextPhase({
     ...state,
-    combatants,
+    combatants: completeTurn(combatants, actor),
     randomState,
     lastAction: {
       sequence: (state.lastAction?.sequence ?? 0) + 1,
