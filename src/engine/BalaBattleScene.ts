@@ -4,6 +4,8 @@ import { BalaBattleCamera, type BattleCameraBeat } from './BalaBattleCamera';
 import type { Actor } from './DesertScene';
 import { SandDust } from './SandDust';
 
+export const cassimAttackContactPhase = 11 / 29;
+
 const combatantIds = ['cassim', 'mahdi', 'al-ras-leader', 'al-ras-left'];
 const formation = [
   [-1.45, 1.05, 0.96], [-2.4, -0.25, 1.15],
@@ -177,7 +179,8 @@ export class BalaBattleScene {
     const gap = Math.hypot(x, z);
     const forward = new THREE.Vector2(x / gap, z / gap);
     const clip = action.commandId === 'ability' ? 'Ability' : 'Attack';
-    const marker = attacker.actor.root.getObjectByName(`${clip}Contact`);
+    const contact = clip === 'Ability' ? attacker.actor.abilityContact : undefined;
+    const marker = contact?.marker ?? attacker.actor.root.getObjectByName(`${clip}Contact`);
     let reach = action.actorId === 'cassim' && clip === 'Attack' ? 0.89 : 1.16;
     let yawOffset = 0;
     if (marker) {
@@ -212,8 +215,8 @@ export class BalaBattleScene {
     const arrivesAt = THREE.MathUtils.clamp(pathLength * 0.18, 0.35, 0.72);
     const contactHold = this.reduceMotion ? 0 : clip === 'Ability' ? 0.052 : 0.033;
     const returnsAt = arrivesAt + (clip === 'Ability' ? 0.83 : 0.66) + contactHold;
-    const contactFrame = action.actorId === 'cassim' ? (clip === 'Ability' ? 19 / 31 : 11 / 29)
-      : action.actorId === 'mahdi' ? 14 / 29 : 13 / 29;
+    const contactFrame = contact?.phase ?? (action.actorId === 'cassim'
+      ? (clip === 'Ability' ? 19 / 31 : cassimAttackContactPhase) : action.actorId === 'mahdi' ? 14 / 29 : 13 / 29);
     return {
       forward, distance, pathLength, pathSamples, sidestep, arrivesAt, returnsAt, clip, marker,
       contactFrame, contactHold, yawOffset,

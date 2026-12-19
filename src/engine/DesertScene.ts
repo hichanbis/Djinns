@@ -3,7 +3,7 @@ import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { AmbushBattleState } from '../core/battle/ambush';
 import { crossedFootfall, gaitAtSpeed, movementTarget, runSpeed, updateVelocity, type Gait } from '../core/exploration/locomotion';
 import type { OpeningState } from '../core/exploration/opening';
-import { BalaBattleScene, type BattleHudAnchors } from './BalaBattleScene';
+import { BalaBattleScene, cassimAttackContactPhase, type BattleHudAnchors } from './BalaBattleScene';
 import { SandDust } from './SandDust';
 import { disposeModel, loadCelModel, loadEnvironment, type LoadedModel } from './modelLoader';
 
@@ -29,8 +29,34 @@ export interface Actor {
   terrainNormal: THREE.Vector3;
   mixer: THREE.AnimationMixer;
   clips: Map<string, THREE.AnimationClip>;
+  abilityContact?: { marker: THREE.Object3D; phase: number };
   playing: Set<THREE.AnimationAction>;
   currentAction?: THREE.AnimationAction;
+}
+
+export function bindCassimAnimations(actor: Pick<Actor, 'root' | 'clips' | 'abilityContact'>): void {
+  const rokoko = actor.clips.get('RokokoCalame');
+  const rokokoContact = actor.root.getObjectByName('RokokoCalameContact');
+  const ability = rokoko && rokokoContact
+    ? { source: rokoko, marker: rokokoContact, phase: 19 / 31 }
+    : { source: actor.clips.get('Attack'), marker: actor.root.getObjectByName('AttackContact'), phase: cassimAttackContactPhase };
+  const replacements = [
+    ['Walk', actor.clips.get('PilotWalk')],
+    ['Run', actor.clips.get('PilotRun')],
+    ['Ability', ability.marker ? ability.source : undefined],
+  ] as const;
+
+  for (const [motion, replacement] of replacements) {
+    const original = actor.clips.get(motion);
+    if (!original || !replacement) continue;
+
+    // The motion name drives gait timing and phase synchronization.
+    const alias = replacement.clone();
+    alias.name = motion;
+    actor.clips.set(`Original${motion}`, original);
+    actor.clips.set(motion, alias);
+    if (motion === 'Ability' && ability.marker) actor.abilityContact = { marker: ability.marker, phase: ability.phase };
+  }
 }
 
 const ambushFormation = [
@@ -213,7 +239,7 @@ export class DesertScene {
   private async loadAssets(): Promise<void> {
     const [environment, cassim, mahdi] = await Promise.allSettled([
       loadEnvironment('./models/bala-road.glb'),
-      loadCelModel('./models/cassim-opening.glb?v=8'),
+      loadCelModel('./models/cassim-retargeted.glb?v=2'),
       loadCelModel('./models/mahdi-opening.glb?v=5'),
     ]);
 
@@ -246,6 +272,7 @@ export class DesertScene {
     this.terrainNormalMatrix.getNormalMatrix(ground.matrixWorld);
 
     this.cassim = this.addActor(cassim.value, 0, 1.5, Math.PI);
+    bindCassimAnimations(this.cassim);
     this.mahdi = this.addActor(mahdi.value, mahdiPosition.x, mahdiPosition.z, 0.36);
     this.showHeroWeapons(false);
     this.showWound(false);
@@ -254,8 +281,8 @@ export class DesertScene {
 
   private async loadAmbushActors(): Promise<void> {
     const [captain, henchman, camel] = await Promise.allSettled([
-      loadCelModel('./models/al-ras-leader-bala.glb?v=4'),
-      loadCelModel('./models/al-ras-axe-bala.glb?v=4'),
+      loadCelModel('./models/al-ras-leader-bala.glb?v=5'),
+      loadCelModel('./models/al-ras-axe-bala.glb?v=5'),
       loadCelModel('./models/bala-camel.glb?v=3'),
     ]);
 

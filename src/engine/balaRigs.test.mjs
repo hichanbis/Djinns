@@ -33,7 +33,7 @@ async function loadAnimatedRig(name) {
 }
 
 it.each([
-  ['cassim-opening', [['BattleSword', 'Hand.R'], ['BattleCalame', 'Hand.L']]],
+  ['cassim-retargeted', [['BattleSword', 'Hand.R'], ['BattleCalame', 'Hand.L']]],
   ['mahdi-opening', [['BattleSword', 'Hand.R']]],
   ['al-ras-leader-bala', [['AlRasWeapon', 'Hand.R']]],
   ['al-ras-axe-bala', [['AlRasWeapon', 'Hand.R']]],
@@ -71,6 +71,35 @@ it('keeps Mahdi’s eye geometry behind the wire rims', async () => {
   const eyeFront = Math.max(...depths(eyes).map(({ max }) => max[2]));
   const backOfRims = Math.min(...depths(rims).map(({ min }) => min[2]));
   expect(backOfRims - eyeFront).toBeGreaterThan(0.003);
+});
+
+it.each(['al-ras-leader-bala', 'al-ras-axe-bala'])('%s keeps its boots above the terrain in combat', async (name) => {
+  const { scene, animations } = await loadAnimatedRig(name);
+  const mixer = new AnimationMixer(scene);
+  let body;
+  scene.traverse((object) => {
+    if (object.isSkinnedMesh) body = object;
+  });
+  if (!body) throw new Error(`${name} is missing the skinned body`);
+
+  const vertex = new Vector3();
+  const vertexCount = body.geometry.getAttribute('position').count;
+  for (const clipName of ['Guard', 'BattleIdle', 'Attack', 'Dodge']) {
+    const clip = animations.find((animation) => animation.name === clipName);
+    if (!clip) throw new Error(`${name} is missing ${clipName}`);
+    mixer.clipAction(clip).setLoop(LoopOnce, 1).play();
+    for (const phase of [0, 0.25, 0.5, 0.75]) {
+      mixer.setTime(phase * clip.duration);
+      scene.updateMatrixWorld(true);
+      let lowest = Infinity;
+      for (let index = 0; index < vertexCount; index++) {
+        body.getVertexPosition(index, vertex).applyMatrix4(body.matrixWorld);
+        lowest = Math.min(lowest, vertex.y);
+      }
+      expect(lowest, `${clipName} phase ${phase}`).toBeGreaterThan(-0.005);
+    }
+    mixer.stopAllAction();
+  }
 });
 
 it.each(['al-ras-leader-bala', 'al-ras-axe-bala'])('%s settles its Defeat clip on one knee and one boot', async (name) => {

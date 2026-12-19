@@ -25,6 +25,8 @@ describe('L’embuscade sur la route de Bala', () => {
 
   it('keeps Cassim in Focus while Mahdi and the leader take the two turns before his +2 aptitude', () => {
     const battle = createAmbushBattle();
+    expect(getBattleCommands(battle).find(({ id }) => id === 'ability'))
+      .toMatchObject({ label: 'Frappe du calame', delay: 2, apCost: 6 });
     const preview = previewBattleCommand(battle, 'ability');
 
     expect(preview.slice(0, 4).map(({ id }) => id)).toEqual(['mahdi', 'al-ras-leader', 'cassim', 'al-ras-left']);

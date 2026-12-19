@@ -1,5 +1,6 @@
 """Adapt the two approved Al Ras meshes and their weapons for the Bala ambush."""
 
+import argparse
 from dataclasses import dataclass
 from math import atan2, cos, pi, radians, sin
 from pathlib import Path
@@ -9,6 +10,7 @@ import bpy
 from mathutils import Euler, Matrix, Quaternion, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
 from al_ras_hands import (GRIP_CENTERS, digit_name, finger_turns, grip_axis, hand_paths,
                          hand_weights, make_hand_weights)
 from opening_export import export_cel_gltf
@@ -16,6 +18,9 @@ from opening_export import export_cel_gltf
 PROJECT = Path(__file__).resolve().parents[2]
 MODELS = PROJECT / "public" / "models"
 SOURCES = PROJECT / "sources" / "3d"
+GROUND_CONTACT_CLIPS = ("BattleIdle", "Walk", "Guard", "Brace", "Talk", "Attack", "Hit", "Dodge")
+FLOOR_CLEARANCE = .002
+ATTACK_CONTACT_FRAME = 14
 
 
 @dataclass(frozen=True)
@@ -227,7 +232,7 @@ def walk_pose(sign, passing=False):
     }
 
 
-def animate(rig, fighter, name, poses, neutral, weapon, *, boot_contacts=None):
+def animate(rig, fighter, name, poses, neutral, *, boot_contacts=None):
     action = bpy.data.actions.new(name)
     action.use_fake_user = True
     rig.animation_data_create().action = action
@@ -255,17 +260,15 @@ def animate(rig, fighter, name, poses, neutral, weapon, *, boot_contacts=None):
             for side, sign in (("L", 1), ("R", -1)):
                 hold_rein(rig, fighter, side, sign)
                 settle_boot(rig, fighter, side, sign)
-        if name == "Brace" or (name == "Attack" and frame in (14, 19)):
+        if name == "Brace" or (name == "Attack" and frame in (ATTACK_CONTACT_FRAME, 19)):
             bpy.context.view_layer.update()
             if name == "Brace":
                 aimed = Vector((-.52, -.11, -.84))
-            elif frame == 14:
+            elif frame == ATTACK_CONTACT_FRAME:
                 aimed = Vector((-.12, -.90, -.39)) if fighter == RETAINER else Vector((.24, -.94, -.20))
             else:
                 aimed = Vector((.20, -.48, -.85)) if fighter == RETAINER else Vector((.68, -.67, -.32))
             aim_held_weapon(rig, fighter, aimed.normalized())
-            if name == "Attack" and frame == 14:
-                mark_attack_contact(rig, fighter, weapon)
         for bone in rig.pose.bones:
             rotation = bone.rotation_quaternion.copy()
             if bone.name in previous_rotations:
@@ -316,8 +319,10 @@ def aim_held_weapon(rig, fighter, target, weight=1):
 def mark_attack_contact(rig, fighter, weapon):
     # Use a striking edge rather than the weapon origin or the tip of its hilt.
     edge = Vector((-.164, 0, .574) if fighter == RETAINER else (.048, 0, -.076))
-    marker = bpy.data.objects.new("AttackContact", None)
-    bpy.context.collection.objects.link(marker)
+    marker = bpy.data.objects.get("AttackContact")
+    if marker is None:
+        marker = bpy.data.objects.new("AttackContact", None)
+        bpy.context.collection.objects.link(marker)
     marker.parent = rig
     marker.location = rig.matrix_world.inverted() @ (weapon.matrix_world @ edge)
     marker.empty_display_type = "SPHERE"
@@ -480,7 +485,7 @@ def animate_combat_stride(rig, fighter, name, neutral, reverse=False):
     return action
 
 
-def add_motion(rig, fighter, weapon, mesh):
+def add_motion(rig, fighter, mesh):
     hold = (0, 0, 0)
     axe = fighter == RETAINER
     neutral = NEUTRAL | ({"Forearm.R": (-12, 0, 0)} if axe else {})
@@ -548,9 +553,9 @@ def add_motion(rig, fighter, weapon, mesh):
                   (9, seated | {"Spine": (5, 1, 0), "Head": (-2, 0, 2)}, (0, 0.06, saddle_level)),
                   (13, seated, (0, 0.06, saddle_level))]),
     ]
-    clips = [animate(rig, fighter, name, poses, neutral, weapon) for name, poses in actions]
+    clips = [animate(rig, fighter, name, poses, neutral) for name, poses in actions]
     contacts = defeat_boot_contacts(mesh, rig, fighter.height)
-    clips.append(animate(rig, fighter, "Defeat", defeat_poses(guard, hit, defeated, fighter.defeat_hip_drop), neutral, weapon,
+    clips.append(animate(rig, fighter, "Defeat", defeat_poses(guard, hit, defeated, fighter.defeat_hip_drop), neutral,
                          boot_contacts=contacts))
     clips.extend((animate_combat_stride(rig, fighter, "BattleAdvance", neutral),
                   animate_combat_stride(rig, fighter, "BattleRetreat", neutral, reverse=True)))
@@ -562,6 +567,79 @@ def add_motion(rig, fighter, weapon, mesh):
         track.mute = action.name != "Guard"
 
 
+def ground_support_poses(mesh, rig, weapon, fighter):
+    """Bake the floor correction into each clip's vertical root curve."""
+    scene = bpy.context.scene
+    animation = rig.animation_data
+    root = rig.pose.bones["Root"]
+    up = (rig.matrix_world @ root.bone.matrix_local).to_3x3().inverted() @ Vector((0, 0, 1))
+    vertical = max(range(3), key=lambda index: abs(up[index]))
+    if any(abs(up[index]) > 1e-6 for index in range(3) if index != vertical):
+        raise ValueError(f"{fighter.output} Root has no world-aligned vertical translation channel")
+
+    foot_groups = {mesh.vertex_groups[f"Foot.{side}"].index for side in ("L", "R")}
+    sole_indices = [vertex.index for vertex in mesh.data.vertices if vertex.co.z < fighter.height * .065 and
+                    any(group.group in foot_groups and group.weight >= .15 for group in vertex.groups)]
+    if not sole_indices:
+        raise ValueError(f"{fighter.output} has no weighted sole vertices")
+
+    animation.use_nla = False
+    for label in GROUND_CONTACT_CLIPS:
+        strip, = animation.nla_tracks[label].strips
+        animation.action = strip.action
+        animation.action_slot = strip.action_slot
+        start, end = map(round, strip.action.frame_range)
+        heights = []
+        for frame in range(start, end + 1):
+            scene.frame_set(frame)
+            posed = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
+            lowest = min((posed.matrix_world @ posed.data.vertices[index].co).z for index in sole_indices)
+            heights.append((root.location[vertical], max(0, FLOOR_CLEARANCE - lowest)))
+
+        channel = strip.action.layers[0].strips[0].channelbag(strip.action_slot)
+        curve = channel.fcurves.find(root.path_from_id("location"), index=vertical)
+        curve.keyframe_points.clear()
+        curve.keyframe_points.add(len(heights))
+        for index, (key, (height, lift)) in enumerate(zip(curve.keyframe_points, heights, strict=True)):
+            previous = heights[max(0, index - 1)][1]
+            following = heights[min(index + 1, len(heights) - 1)][1]
+            # Ease the correction when contact switches between feet. Use
+            # its upper bound so smoothing cannot reintroduce a sunk sole.
+            lift = max(lift, (previous + 2 * lift + following) / 4)
+            key.co = start + index, height + up[vertical] * lift
+            key.interpolation = "LINEAR"
+        curve.update()
+
+    attack, = animation.nla_tracks["Attack"].strips
+    animation.action = attack.action
+    animation.action_slot = attack.action_slot
+    scene.frame_set(ATTACK_CONTACT_FRAME)
+    bpy.context.view_layer.update()
+    mark_attack_contact(rig, fighter, weapon)
+    animation.action = None
+    animation.use_nla = True
+    scene.frame_set(1)
+
+
+def save_fighter(mesh, rig, weapon, folder_blend, folder_glb, fighter):
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.context.preferences.filepaths.use_file_compression = True
+    bpy.ops.file.pack_all()
+    bpy.ops.wm.save_as_mainfile(filepath=str(folder_blend / f"{fighter.output}.blend"), compress=True)
+
+    for track in rig.animation_data.nla_tracks:
+        track.mute = False
+    export_cel_gltf(
+        mesh,
+        props=(weapon,),
+        filepath=str(folder_glb / f"{fighter.output}.glb"),
+        export_format="GLB",
+        export_animation_mode="NLA_TRACKS",
+        export_anim_slide_to_zero=True,
+        export_optimize_animation_size=True,
+    )
+
+
 def build(fighter):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mesh = import_mesh(fighter.source, fighter.output)
@@ -570,32 +648,39 @@ def build(fighter):
     rig = build_rig(fighter)
     skin(mesh, rig, fighter)
     weapon = attach_weapon(rig, fighter)
-    add_motion(rig, fighter, weapon, mesh)
+    add_motion(rig, fighter, mesh)
 
     scene = bpy.context.scene
     scene.render.fps = 30
     scene.frame_start = 1
     scene.frame_end = 85
     scene.frame_set(1)
+    ground_support_poses(mesh, rig, weapon, fighter)
     SOURCES.mkdir(parents=True, exist_ok=True)
-    bpy.context.preferences.filepaths.save_version = 0
-    bpy.context.preferences.filepaths.use_file_compression = True
-    bpy.ops.file.pack_all()
-    bpy.ops.wm.save_as_mainfile(filepath=str(SOURCES / f"{fighter.output}.blend"), compress=True)
+    save_fighter(mesh, rig, weapon, SOURCES, MODELS, fighter)
 
-    for track in rig.animation_data.nla_tracks:
-        track.mute = False
-    export_cel_gltf(
-        mesh,
-        props=(weapon,),
-        filepath=str(MODELS / f"{fighter.output}.glb"),
-        export_format="GLB",
-        export_animation_mode="NLA_TRACKS",
-        export_anim_slide_to_zero=True,
-        export_optimize_animation_size=True,
-    )
+
+def ground_saved_fighter(fighter, output):
+    bpy.ops.wm.open_mainfile(filepath=str(SOURCES / f"{fighter.output}.blend"), load_ui=False)
+    mesh = bpy.data.objects[fighter.output]
+    rig = mesh.parent
+    weapon = bpy.data.objects["AlRasWeapon"]
+    ground_support_poses(mesh, rig, weapon, fighter)
+    save_fighter(mesh, rig, weapon, output, output, fighter)
 
 
 if __name__ == "__main__":
-    for fighter in (LEADER, RETAINER):
-        build(fighter)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ground-saved-scenes", type=Path, metavar="OUTPUT_DIRECTORY",
+                        help="Ground the existing rigs and export copies into a separate directory")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if args.ground_saved_scenes:
+        output = args.ground_saved_scenes.resolve()
+        if output in (SOURCES.resolve(), MODELS.resolve()):
+            parser.error("The grounding pass requires a separate directory for its output copies")
+        output.mkdir(parents=True, exist_ok=True)
+        for fighter in (LEADER, RETAINER):
+            ground_saved_fighter(fighter, output)
+    else:
+        for fighter in (LEADER, RETAINER):
+            build(fighter)

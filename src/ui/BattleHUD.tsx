@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent } from 'react';
 import {
+  CASSIM_ABILITY_LABEL,
   forecastBattleTimeline,
   getBattleCommands,
   getBattleTargets,
@@ -75,7 +76,7 @@ function actionSummary(battle: AmbushBattleState, preparing: AmbushBattleState['
 
   const actor = battle.combatants.find(({ id }) => id === action.actorId)?.name;
   const target = battle.combatants.find(({ id }) => id === action.targetId)?.name;
-  const command = action.commandId === 'ability' ? 'Frappe puissante'
+  const command = action.commandId === 'ability' ? CASSIM_ABILITY_LABEL
     : action.commandId === 'item' ? 'Remède' : commandLabels[action.commandId];
 
   const title = { sequence: action.sequence, command };

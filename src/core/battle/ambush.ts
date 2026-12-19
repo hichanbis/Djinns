@@ -4,6 +4,7 @@ import type { Combatant, CommandKind } from './types';
 type BattlePhase = 'command' | 'resolving' | 'victory' | 'defeat';
 
 export type BattleCommandId = 'attack' | 'defend' | 'ability' | 'item';
+export const CASSIM_ABILITY_LABEL = 'Frappe du calame';
 
 export interface BattleCommand {
   id: BattleCommandId;
@@ -169,7 +170,7 @@ export function getBattleCommands(state: AmbushBattleState): BattleCommand[] {
   if (actor.id === 'cassim') {
     commands.splice(1, 0, {
       id: 'ability',
-      label: 'Frappe puissante',
+      label: CASSIM_ABILITY_LABEL,
       description: 'Un coup physique puissant qui retarde l’action de Cassim.',
       apCost: APTITUDE_AP_COST,
       enabled: actor.mp >= APTITUDE_AP_COST,
