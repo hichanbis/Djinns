@@ -26,7 +26,7 @@
 
 - **Scène 1.1 — La pause sur la route de Bala**
 
-[À quelques kilomètres des remparts de Bala, derrière un massif rocheux. Les deux chameaux soufflent à l'ombre.]
+[À quelques kilomètres des remparts de Bala, derrière un massif rocheux. Les deux chameaux soufflent à l'ombre. Mahdi de profil urine derrière un arbre puis rejoint son frère qui attendait l'air pensif.]
 
 - **Mahdi (revenant derrière un rocher en rajustant sa ceinture) :** « Ah, ça va mieux ! Avoue que tu stressais pour rien, Cassim. Même les hommes d'Al Ras ne traverseraient pas ce désert pour quelques pièces d'or. »
 - **Cassim (scrutant l'horizon, tendu) :** « Al Ras se fiche de la distance, Mahdi. C'est une question de principe pour lui. Et tant qu'on n'aura pas remboursé la dette, il ne lâchera pas l'affaire. Remonte en selle, on ne traîne pas. »
