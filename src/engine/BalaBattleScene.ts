@@ -43,7 +43,7 @@ interface Approach {
   arrivesAt: number;
   returnsAt: number;
   clip: 'Attack' | 'Ability';
-  contactFrame: number;
+  contactPhase: number;
   contactHold: number;
   yawOffset: number;
   marker?: THREE.Object3D;
@@ -163,7 +163,7 @@ export class BalaBattleScene {
     const approach = action.kind === 'damage' || action.kind === 'miss'
       ? this.planApproach(attacker, target, action) : null;
     const timing = approach ? {
-      impact: THREE.MathUtils.lerp(approach.arrivesAt, approach.returnsAt - approach.contactHold, approach.contactFrame),
+      impact: THREE.MathUtils.lerp(approach.arrivesAt, approach.returnsAt - approach.contactHold, approach.contactPhase),
       duration: approach.returnsAt + THREE.MathUtils.clamp(approach.pathLength * 0.16, 0.38, 0.68),
     } : action.kind === 'heal' ? { impact: 0.33, duration: 0.69 } : { impact: 0.23, duration: 0.45 };
     this.beat = {
@@ -178,13 +178,15 @@ export class BalaBattleScene {
     const z = target.home.z - attacker.home.z;
     const gap = Math.hypot(x, z);
     const forward = new THREE.Vector2(x / gap, z / gap);
-    const clip = action.commandId === 'ability' ? 'Ability' : 'Attack';
-    const contact = clip === 'Ability' ? attacker.actor.abilityContact : undefined;
-    const marker = contact?.marker ?? attacker.actor.root.getObjectByName(`${clip}Contact`);
+    const { clips, root, abilityContact } = attacker.actor;
+    const ability = action.commandId === 'ability';
+    const clip = ability && clips.has('Ability') ? 'Ability' : 'Attack';
+    const contact = clip === 'Ability' ? abilityContact : undefined;
+    const marker = contact?.marker ?? root.getObjectByName(`${clip}Contact`);
     let reach = action.actorId === 'cassim' && clip === 'Attack' ? 0.89 : 1.16;
     let yawOffset = 0;
     if (marker) {
-      const local = attacker.actor.root.worldToLocal(marker.getWorldPosition(new THREE.Vector3()));
+      const local = root.worldToLocal(marker.getWorldPosition(new THREE.Vector3()));
       reach = THREE.MathUtils.clamp(Math.hypot(local.x, local.z) + 0.18, 0.83, 1.28);
       yawOffset = THREE.MathUtils.clamp(-Math.atan2(local.x, local.z), -0.62, 0.62);
     }
@@ -213,13 +215,14 @@ export class BalaBattleScene {
       lastLateral = lateral;
     }
     const arrivesAt = THREE.MathUtils.clamp(pathLength * 0.18, 0.35, 0.72);
-    const contactHold = this.reduceMotion ? 0 : clip === 'Ability' ? 0.052 : 0.033;
-    const returnsAt = arrivesAt + (clip === 'Ability' ? 0.83 : 0.66) + contactHold;
-    const contactFrame = contact?.phase ?? (action.actorId === 'cassim'
+    const contactHold = this.reduceMotion ? 0 : ability ? 0.052 : 0.033;
+    const strikeDuration = clips.get(clip)?.duration || (ability ? 0.83 : 0.66);
+    const returnsAt = arrivesAt + strikeDuration + contactHold;
+    const contactPhase = contact?.phase ?? (action.actorId === 'cassim'
       ? (clip === 'Ability' ? 19 / 31 : cassimAttackContactPhase) : action.actorId === 'mahdi' ? 14 / 29 : 13 / 29);
     return {
       forward, distance, pathLength, pathSamples, sidestep, arrivesAt, returnsAt, clip, marker,
-      contactFrame, contactHold, yawOffset,
+      contactPhase, contactHold, yawOffset,
       phase: null, step: 0,
     };
   }
@@ -324,7 +327,7 @@ export class BalaBattleScene {
   private updateTraversal(beat: AnimationBeat, approach: Approach, elapsed: number): void {
     const { attacker, timing } = beat;
     const { home, heading } = attacker;
-    const { distance, forward, sidestep, arrivesAt, returnsAt, contactFrame, contactHold, yawOffset } = approach;
+    const { distance, forward, sidestep, arrivesAt, returnsAt, contactPhase, contactHold, yawOffset } = approach;
     const advancing = elapsed < arrivesAt;
     const striking = !advancing && elapsed < returnsAt;
     const phase = advancing ? 'advance' : striking ? 'strike' : 'return';
@@ -333,7 +336,7 @@ export class BalaBattleScene {
     const holdElapsed = striking ? THREE.MathUtils.clamp(elapsed - timing.impact, 0, contactHold) : 0;
     const fraction = Math.min(1, (elapsed - phaseStart - holdElapsed) / (phaseEnd - phaseStart - (striking ? contactHold : 0)));
     const eased = ease(fraction, 0, 1);
-    const lunge = approach.marker ? 0 : (ease(fraction, 0.18, contactFrame) - ease(fraction, contactFrame, 0.90)) * 0.09;
+    const lunge = approach.marker ? 0 : (ease(fraction, 0.18, contactPhase) - ease(fraction, contactPhase, 0.90)) * 0.09;
     const groundFraction = advancing ? eased : 1 - eased;
     const pathFraction = striking ? 1 : this.fractionAlongPath(approach, groundFraction);
     const traveled = distance * pathFraction + (striking ? lunge : 0);
@@ -349,6 +352,10 @@ export class BalaBattleScene {
       home.z + forward.y * traveled + forward.x * arc, facing);
 
     if (approach.phase !== phase) {
+      if (approach.phase === 'strike' && attacker.motion) {
+        // The paused action supplies the outgoing pose during the retreat blend.
+        attacker.motion.time = attacker.motion.getClip().duration;
+      }
       approach.phase = phase;
       approach.step = 0;
       const motion = striking ? approach.clip : advancing ? 'BattleAdvance' : 'BattleRetreat';
@@ -415,7 +422,7 @@ export class BalaBattleScene {
       this.beat = null;
       this.events.onComplete(action.sequence);
     }
-    const kind = approach ? (approach.clip === 'Ability' ? 'ability' : 'attack') : action.kind === 'heal' ? 'heal' : 'guard';
+    const kind = approach ? (action.commandId === 'ability' ? 'ability' : 'attack') : action.kind === 'heal' ? 'heal' : 'guard';
     return {
       origin: attacker.home, actor: attacker.actor.root.position, target: target.actor.root.position,
       progress: elapsed / timing.duration, impact: timing.impact / timing.duration,

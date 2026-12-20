@@ -18,6 +18,7 @@ Relever le diff, les usages des fichiers touchés et leurs dépendances. Vérifi
 
 1. Depuis la racine, utiliser les dépendances du verrou selon [le README](../../../README.md). Pour une livraison de code, attendre la réussite de [la suite complète](../djinns-qa-playtesting/SKILL.md#tests-automatisés), puis exécuter `npm run build`, ou `npm.cmd run build` sous Windows. [Build.ps1](../../../scripts/project/Build.ps1) exécute la suite puis le build et peut ouvrir la prévisualisation.
 2. Vite recrée `dist/` à chaque build. Vérifier que les fichiers attendus sont recopiés depuis `public/`. Utiliser `npm run dev` pendant le développement et `npm run preview` pour servir le build. Ouvrir le point d’entrée normal et vérifier le comportement qui dépend du build. Pour un asset remplacé, vérifier la requête réellement servie et sa correspondance avec l’export livré. Pour un problème de GLB, suivre [Blender–Three.js](../djinns-blender-threejs/SKILL.md).
+3. Si la livraison modifie un mouvement, vérifier que le bilan rend compte de la [revue du mouvement](../djinns-animation-retargeting/SKILL.md#revue-du-mouvement) sur le build et signale toute validation encore en attente.
 
 ## Vérifier la publication GitHub Pages
 

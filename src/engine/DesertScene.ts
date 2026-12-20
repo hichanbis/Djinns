@@ -3,6 +3,7 @@ import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { AmbushBattleState } from '../core/battle/ambush';
 import { crossedFootfall, gaitAtSpeed, movementTarget, runSpeed, updateVelocity, type Gait } from '../core/exploration/locomotion';
 import type { OpeningState } from '../core/exploration/opening';
+import { ambushFormation, arrivalDuration, sampleAmbushWalk } from './BalaAmbushApproach';
 import { BalaBattleScene, cassimAttackContactPhase, type BattleHudAnchors } from './BalaBattleScene';
 import { SandDust } from './SandDust';
 import { disposeModel, loadCelModel, loadEnvironment, type LoadedModel } from './modelLoader';
@@ -59,11 +60,7 @@ export function bindCassimAnimations(actor: Pick<Actor, 'root' | 'clips' | 'abil
   }
 }
 
-const ambushFormation = [
-  { x: 0.1, z: -3.2, startX: 2.9, startZ: -7.5, delay: 0 },
-  { x: -0.7, z: -4.9, startX: 1.6, startZ: -8.7, delay: 0.24 },
-] as const;
-const arrivalDuration = 2.75;
+const cassimCoverEnd = 2.47;
 const retreatTrack = [
   { x: 1.24, z: -5.3, crossSpeed: 0.09, speed: 5.3 },
   { x: -1.05, z: -3.95, crossSpeed: 0.17, speed: 5.0 },
@@ -553,7 +550,7 @@ export class DesertScene {
     ) + 0.48;
     const turn = destinationAngle - startAngle;
     const angleDelta = Math.atan2(Math.sin(turn), Math.cos(turn));
-    const progress = THREE.MathUtils.smoothstep(this.phaseElapsed, 0.27, arrivalDuration - 0.28);
+    const progress = THREE.MathUtils.smoothstep(this.phaseElapsed, 0.27, cassimCoverEnd);
     const angle = startAngle + progress * angleDelta;
     const radius = THREE.MathUtils.lerp(Math.hypot(startX, startZ), 0.98, progress);
     const x = companion.x + radius * Math.sin(angle);
@@ -571,21 +568,19 @@ export class DesertScene {
     if (!captain) return 0;
 
     for (const [index, actor] of this.enemies.entries()) {
-      const position = ambushFormation[index];
       if (this.phase === 'ambush') {
-        const duration = arrivalDuration - 0.28;
-        const time = THREE.MathUtils.clamp((this.phaseElapsed - position.delay) / duration, 0, 1);
-        const progress = THREE.MathUtils.smoothstep(time, 0, 1);
-        const x = THREE.MathUtils.lerp(position.startX, position.x, progress);
-        const z = THREE.MathUtils.lerp(position.startZ, position.z, progress);
-        this.placeActorOnGround(actor, this.ambushOrigin.x + x, this.ambushOrigin.z + z);
+        const walk = sampleAmbushWalk(ambushFormation[index], this.phaseElapsed);
+        this.placeActorOnGround(actor, this.ambushOrigin.x + walk.x, this.ambushOrigin.z + walk.z);
         actor.root.visible = true;
-        const dx = position.x - position.startX;
-        const dz = position.z - position.startZ;
-        if (progress === 0) actor.root.rotation.y = Math.atan2(dx, dz);
-        if (progress > 0.82) this.faceActor(actor, this.ambushOrigin, dt);
-        const speed = 6 * time * (1 - time) * Math.hypot(dx, dz) / duration;
-        this.playMotion(actor, speed > 0.12 ? 'Walk' : 'Guard', speed, dt);
+        if (walk.time === 0) actor.root.rotation.y = walk.heading;
+        if (walk.time === 1) this.faceActor(actor, this.ambushOrigin, dt);
+        this.playMotion(actor, walk.speed > 0.12 ? 'Walk' : 'Guard', walk.speed, dt);
+        const clip = actor.clips.get('Walk');
+        const action = clip && actor.mixer.existingAction(clip);
+        if (action) {
+          action.time = walk.walkPhase * action.getClip().duration;
+          action.setEffectiveTimeScale(0);
+        }
       } else {
         this.faceActor(actor, cassim.root.position, dt);
         const speaking = index === 0 && this.speaker === 'Homme d’Al Ras';
