@@ -19,7 +19,7 @@ Lire les références concernées avant de modifier le projet. L’utilisateur v
 
 ### 2.1 Synchronisation Google Drive
 
-Synchroniser chaque modification du GDD, du lore ou du scénario entre le dépôt et Google Drive, dans les deux sens. Préserver les modifications indépendantes, vérifier la concordance finale et signaler tout échec. Éviter les doublons et obtenir l’autorisation avant de réorganiser les dossiers Drive. [Procédure de synchronisation](.agents/skills/djinns-game-design/SKILL.md#synchroniser-les-documents-de-référence)
+Google Drive pour ordinateur synchronise automatiquement les documents de référence dans le dossier miroir. Cette synchronisation automatique remplace les procédures manuelles de synchronisation des skills.
 
 ### 2.2 Fidélité aux concept arts
 
@@ -49,4 +49,4 @@ Prendre le fichier approuvé comme référence directe et conserver les silhouet
 - Lorsqu’un commit est demandé, écrire un message bref et descriptif, par exemple `feat:` ou `fix:`, en écartant les fichiers temporaires et les rendus intermédiaires volumineux inutiles.
 - Pour toute modification du code, ajouter ou mettre à jour les tests pertinents. La suite de tests et le build de production doivent réussir avant livraison. Inspecter les modifications visuelles dans le navigateur et les assets modifiés dans le jeu réel.
 - Si la livraison concerne un déploiement, vérifier la réussite du workflow et la page publique. Les fichiers servis doivent correspondre au commit livré, y compris les assets remplacés qui doivent correspondre à leurs exports.
-- Rendre compte de ce qui a été implémenté, testé et inspecté, des limites, des validations utilisateur requises et de l’état de synchronisation Drive lorsqu’elle est concernée. Joindre des captures ou prévisualisations en jeu pour les travaux visuels importants quand possible. Rapporter uniquement les vérifications réellement observées.
+- Rendre compte de ce qui a été implémenté, testé et inspecté, des limites et des validations utilisateur requises. Joindre des captures ou prévisualisations en jeu pour les travaux visuels importants quand possible. Rapporter uniquement les vérifications réellement observées.
