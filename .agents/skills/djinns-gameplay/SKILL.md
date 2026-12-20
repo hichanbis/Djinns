@@ -1,0 +1,12 @@
+---
+name: djinns-gameplay
+description: Analyser ou implémenter les règles jouables de Djinns, dont locomotion, exploration, contrôles du personnage, déclencheurs, cinématiques en jeu et Focus Time Battle.
+---
+
+# Développer le gameplay de Djinns
+
+1. Relever le comportement demandé, la règle validée dans le [GDD](../../../references/docs/GDD.md) et l’état initial du parcours. Suivre le point d’entrée réel dans [App.tsx](../../../src/App.tsx), puis les règles pures et leurs consommateurs. Si la demande porte sur une présentation, un focus ou des commandes de menu, charger [Menus et interface](../djinns-menu-ui/SKILL.md).
+2. **Locomotion.** Suivre [l’entrée tactile](../../../src/platform/touchMovement.ts), [la vitesse cible et le freinage](../../../src/core/exploration/locomotion.ts) et le déplacement réellement appliqué par [DesertScene](../../../src/engine/DesertScene.ts). Vérifier que la vitesse effective, l’orientation, l’allure, les appuis et les sons de pas restent cohérents. Couvrir les entrées faibles, diagonales, changement de direction, arrêt et contrainte de terrain ou proximité de Mahdi selon le changement.
+3. **Combat.** Partir de [la timeline pure](../../../src/core/battle/timeline.ts) et de [l’embuscade](../../../src/core/battle/ambush.ts). Faire dériver l’aperçu de la même règle que la résolution. Vérifier sur le même parcours en jeu l’aperçu avant validation, l’état Focus pendant l’attente et le débit des AP au déclenchement. En duel à `+2`, vérifier deux tours résolus du même adversaire. Contrôler aussi les conséquences d’un K.O. pendant le Focus si ce chemin est touché.
+4. **Cinématique ou déclencheur.** Lire la scène dans le [scénario](../../../references/docs/scenario.md) et suivre [la machine d’états de l’ouverture](../../../src/core/exploration/opening.ts). Scripter la mise en scène dans le moteur avec les assets du jeu. Coordonner les caméras, déplacements, clips, dialogues, sous-titres et sons. Si la scène exige un geste inédit, préparer le clip via [Animation et retargeting](../djinns-animation-retargeting/SKILL.md), puis le déclencher depuis la scène. Vérifier en jeu le déclenchement, l’ordre des événements et la reprise des contrôles.
+5. Ajouter ou adapter un test ciblé lors d’une modification de règle. Suivre le [contrôle en jeu](../djinns-qa-playtesting/SKILL.md) sur le parcours normal. En analyse, rendre les fichiers et symboles, une proposition dimensionnée et le cas qui la départage.
