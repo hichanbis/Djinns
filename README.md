@@ -68,7 +68,7 @@ Les packs sont exportés en **FBX Binary**, **No Character**, **30 i/s**, sans r
 
 Les packs déjà récupérés et les prises unitaires sont archivés dans la [bibliothèque Mixamo du dépôt](sources/3d/mixamo/README.md). Les bakes peuvent lire les prises après extraction dans un dossier temporaire.
 
-Pour un nouveau personnage ou cycle de locomotion, vérifie l’orientation des chaussures en T-pose, puis les appuis du GLB retargeté avant de l’intégrer. [Contrôle de la locomotion Mixamo](sources/3d/controle-locomotion-mixamo.md)
+Pour un nouveau personnage, vérifie les pieds sur le maillage statique, puis lance l’auto-rig Mixamo une seule fois. Utilise ce rig pour les nouvelles animations et vérifie les boucles retargetées dans le jeu. [Contrôle de la locomotion Mixamo](sources/3d/controle-locomotion-mixamo.md)
 
 Les nouveaux téléchargements réutilisent la session Playwright tant qu’elle reste disponible. Après une fermeture de cette session, relance `--connect`. Pour une reconnexion automatique, réserve un **profil Chrome dédié à Djinns**, configure une autorisation persistante dans l’extension Playwright et fournis son jeton via `PLAYWRIGHT_MCP_EXTENSION_TOKEN` au processus local. Indique le dossier de ce profil dédié dans le champ `autoConnect` du fichier local `%LOCALAPPDATA%/Djinns/Mixamo/connection.json`. La connexion Adobe doit être valide avant le lancement. [Connexion via l’extension Playwright](https://github.com/microsoft/playwright/blob/main/packages/extension/README.md)
 

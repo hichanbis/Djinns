@@ -10,9 +10,15 @@ Exemple de consigne pour la référence d’un personnage humanoïde jouable.
 
 > Personnage en pied en pose neutre symétrique, bras horizontaux dégagés, bassin et genoux orientés de face, pieds près de la largeur des hanches, pointes des bottes vers l’avant, talons alignés et semelles à plat sur le même plan. Bottes et chevilles entièrement visibles. Costume et proportions du concept approuvé.
 
-## Avant et après l’auto-rig
+## Essayer la foulée après l’auto-rig
 
-Inspecte le personnage en T-pose de face et de dos. Vérifie la forme des chaussures, l’orientation des pointes et l’appui des semelles au sol. Lance `--neutral` sur l’OBJ avant l’envoi à Mixamo, puis sur le FBX en T-pose après l’auto-rig. Ce mode mesure l’ouverture des chaussures au repos par rapport à `forward`, l’axe de déplacement du personnage, et applique `neutral_max_abs_yaw_deg`. Si l’écart est déjà présent sur l’OBJ, reviens au maillage et à sa pose. S’il apparaît au retour du FBX, vérifie les axes et le placement de l’armature.
+Après l’inspection visuelle du maillage statique, envoie-le sans armature à Mixamo. Le FBX avec peau obtenu lors de cet auto-rig sert de source au retargeting.
+
+Vérifie le GLB chargé dans le jeu sur une boucle complète de chaque allure utilisée, de face, de dos et de profil à la cadence de jeu. Observe l’entrée et la sortie du cycle, les contacts, le pivot de la chaussure et le déplacement réel. Regarde aussi l’écartement des chevilles et des genoux pendant le retour du pied. Une ouverture latérale en vol peut changer la silhouette même quand l’appui est correct. [Procédure de revue du mouvement](../../.agents/skills/djinns-animation-retargeting/SKILL.md#revue-du-mouvement)
+
+## Diagnostiquer un défaut observé
+
+Pour localiser un défaut, compare le maillage envoyé, le FBX dans sa pose de repos et le cycle retargeté. Utilise `--neutral` sur l’OBJ et le FBX si tu dois mesurer l’ouverture des chaussures au repos par rapport à `forward`, l’axe de déplacement. Ce mode applique `neutral_max_abs_yaw_deg`. Si l’écart est déjà présent sur l’OBJ, reviens au maillage et à sa pose. S’il apparaît sur le FBX au repos, vérifie les axes et le placement de l’armature. Si l’écart apparaît dans le cycle animé, examine le transfert et les appuis du clip concerné.
 
 Depuis la racine du dépôt, indique le chemin de ton OBJ ou FBX dans `$djinnsNeutralPose` et utilise le profil du personnage.
 
@@ -25,7 +31,7 @@ blender --background --factory-startup --disable-autoexec --python-exit-code 1 `
 
 Le profil indique l’échelle d’import FBX dans `fbx_import_scale` lorsque le fichier l’exige. Le réglage de Cassim convertit son FBX d’auto-rig à la même taille que l’OBJ. Les hauteurs du rapport supposent une scène en mètres. Utilise `--mesh` si l’asset contient plusieurs maillages candidats. Si la forme de la chaussure empêche la détection automatique, renseigne `feet.left` et `feet.right` avec les indices `sole_indices`, `heel_indices` et `toe_indices` propres au maillage contrôlé. Vérifie ces indices après un export qui réordonne les sommets.
 
-## Après le retargeting
+### Régler les mesures d’appui
 
 Définis `forward` et `sole_band_m` dans le profil du personnage pour repérer l’axe de marche et la bande de semelle à mesurer. Dans `clips.<name>.stance`, délimite pour `left` et `right` la phase stable de chaque appui entre 0 et 1. Choisis ces bornes en observant la semelle au sol dans le cycle, entre la prise d’appui et la poussée qui relève le talon. Pour chaque clip, règle `max_abs_yaw_deg` pour l’ouverture du pied, `max_ground_gap_m` pour son décollement et `max_sink_m` pour l’enfoncement.
 
@@ -37,9 +43,12 @@ Le bake crée un `RunFit` pour chaque prise déclarée dans `run_fit` et l’app
 
 Chaque prise avec `run_fit` déclare aussi un bloc `cycle`. `max_ankle_to_hip_ratio` et `max_knee_to_hip_ratio` bornent les écartements latéraux dans le repère du personnage. `max_sagittal_deviation_deg` borne l’écart de l’axe réel talon–pointe par rapport au plan vertical du déplacement, même quand la botte remonte. Le rapport donne les phases et le côté de l’écart maximal. Règle ces valeurs sur l’allure et la morphologie approuvées pour ce personnage. Les seuils de Cassim servent à son profil. [Profil de course de Cassim](cassim-locomotion-qa.json)
 
-Contrôle le GLB destiné au jeu. Un fichier `.blend` permet de vérifier le bake en amont. Sans `--clip`, l’outil contrôle les cycles déclarés dans le profil. L’exemple isole la course de Cassim et conserve le diagnostic JSON dans le dossier temporaire du processus.
+### Mesurer un cycle retargeté
+
+Utilise le GLB destiné au jeu. Un fichier `.blend` permet de vérifier le bake en amont. Sans `--clip`, l’outil contrôle les cycles déclarés dans le profil. L’exemple isole la course de Cassim et conserve le diagnostic JSON dans le dossier temporaire du processus.
 
 ```powershell
+$djinnsProfile = 'sources/3d/cassim-locomotion-qa.json'
 $djinnsReport = Join-Path ([System.IO.Path]::GetTempPath()) 'cassim-locomotion.json'
 blender --background --factory-startup --disable-autoexec --python-exit-code 1 `
   --python scripts/blender/verify_locomotion.py -- public/models/cassim-mixamo.glb `
@@ -47,5 +56,3 @@ blender --background --factory-startup --disable-autoexec --python-exit-code 1 `
 ```
 
 Un dépassement apparaît dans `issues` et entraîne un code d’erreur. Le bake de Cassim utilise déjà le même contrôle avant d’écrire ses sorties. Avec `--measure-only`, l’outil écrit le diagnostic sans bloquer sur les dépassements. Une entrée ou une évaluation invalide reste une erreur. Si un clip ouvre ou fait glisser un pied pendant son appui, corrige les poses d’appui et stabilise au besoin la semelle par IK en conservant la levée au retour du pied. Réexporte et relance le contrôle. [Bake Cassim](../../scripts/blender/retarget_cassim_mixamo.py)
-
-Vérifie enfin le GLB chargé dans le jeu sur une boucle complète de face, de dos et de profil à la cadence de jeu. Observe l’entrée et la sortie du cycle, les contacts, le pivot de la chaussure et le déplacement réel. Compare aussi la largeur entre chevilles et genoux à la largeur du bassin pendant le retour du pied. Une ouverture latérale en vol peut changer la silhouette même quand l’appui passe le contrôle. [Procédure de revue du mouvement](../../.agents/skills/djinns-animation-retargeting/SKILL.md#revue-du-mouvement)
