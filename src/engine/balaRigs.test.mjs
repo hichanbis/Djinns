@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { AnimationMixer, LoopOnce, Vector3 } from 'three';
+import { AnimationMixer, Group, Line3, LoopOnce, Object3D, Quaternion, Triangle, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
+import { setCaptainSwordVisibility } from './DesertScene';
 
 function readAsset(name) {
   return readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
@@ -30,6 +31,92 @@ async function loadAnimatedRig(name) {
   glb.writeUInt32LE(glb.length, 8);
   glb.writeUInt32LE(json.length + padding.length, 12);
   return new GLTFLoader().parseAsync(new Uint8Array(glb).buffer, '');
+}
+
+function distanceToPropSurface(prop, point) {
+  let distance = Infinity;
+  const triangle = new Triangle();
+  const nearest = new Vector3();
+  prop.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    const positions = mesh.geometry.getAttribute('position');
+    const index = mesh.geometry.getIndex();
+    const count = index?.count ?? positions.count;
+    const local = mesh.worldToLocal(point.clone());
+    for (let vertex = 0; vertex < count; vertex += 3) {
+      const [a, b, c] = [vertex, vertex + 1, vertex + 2].map((i) => index ? index.getX(i) : i);
+      triangle.a.fromBufferAttribute(positions, a);
+      triangle.b.fromBufferAttribute(positions, b);
+      triangle.c.fromBufferAttribute(positions, c);
+      triangle.closestPointToPoint(local, nearest);
+      distance = Math.min(distance, mesh.localToWorld(nearest).distanceTo(point));
+    }
+  });
+  return distance;
+}
+
+function quarterFrameSamples(clip) {
+  // Arm and prop tracks can separate between baked keys, even when every keyframe is correct.
+  const { times: keys } = clip.tracks.reduce((dense, track) => track.times.length > dense.times.length ? track : dense);
+  return Array.from(keys).flatMap((time, index) => {
+    if (index === keys.length - 1) return [time];
+    const interval = keys[index + 1] - time;
+    return [time, time + interval / 4, time + interval / 2, time + 3 * interval / 4];
+  });
+}
+
+const captainWristBendLimit = 95 * Math.PI / 180;
+
+function wristBend(scene, side) {
+  const joint = (part) => scene.getObjectByName(`mixamorig${side}${part}`).getWorldPosition(new Vector3());
+  const wrist = joint('Hand');
+  return wrist.clone().sub(joint('ForeArm')).angleTo(joint('HandMiddle1').sub(wrist));
+}
+
+function expectPalmRestOnPommel(scene, pommelTop, label) {
+  const joint = (part) => scene.getObjectByName(`mixamorigRight${part}`).getWorldPosition(new Vector3());
+  const fingers = ['Index', 'Middle', 'Ring', 'Pinky'];
+  const knuckles = fingers.map((digit) => joint(`Hand${digit}1`));
+  const wrist = joint('Hand');
+  const center = knuckles.reduce((point, knuckle) => point.add(knuckle), new Vector3()).multiplyScalar(0.25);
+  const palmForward = center.clone().sub(wrist).normalize();
+  const palmNormal = knuckles[0].clone().sub(knuckles[3]).cross(palmForward).normalize();
+  const palm = wrist.clone().lerp(center, 0.58);
+  const contact = pommelTop.getWorldPosition(new Vector3());
+  const palmContact = scene.getObjectByName('RightPalmContact').getWorldPosition(new Vector3());
+
+  expect(wrist.clone().sub(joint('ForeArm')).angleTo(palmForward), `${label} wrist bend`).toBeLessThan(25 * Math.PI / 180);
+  expect(palmNormal.y, `${label} palm facing down`).toBeLessThan(-0.85);
+  expect(Math.hypot(palm.x - contact.x, palm.z - contact.z), `${label} palm over cap`).toBeLessThan(0.04);
+  expect(palm.y - contact.y, `${label} palm above cap`).toBeGreaterThan(-0.008);
+  expect(palm.y - contact.y, `${label} palm near cap`).toBeLessThan(0.05);
+  expect(palmContact.distanceTo(contact), `${label} palm surface touching cap`).toBeLessThan(0.008);
+  expect(palmContact.y - contact.y, `${label} palm surface stays on top of cap`).toBeGreaterThan(-0.004);
+
+  for (const [index, digit] of fingers.entries()) {
+    const middle = joint(`Hand${digit}2`);
+    const tip = joint(`Hand${digit}3`);
+    const proximal = middle.clone().sub(knuckles[index]);
+    const distal = tip.sub(middle);
+    expect(proximal.angleTo(palmForward), `${label} ${digit} open at knuckle`).toBeLessThan(0.75);
+    expect(proximal.angleTo(distal), `${label} ${digit} open between joints`).toBeLessThan(0.70);
+  }
+}
+
+function expectMixamoFingers(skeleton) {
+  for (const side of ['Left', 'Right']) {
+    const hand = skeleton.getBoneByName(`mixamorig${side}Hand`);
+    expect(hand, side).toBeDefined();
+    for (const digit of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) {
+      let parent = hand;
+      for (let segment = 1; segment <= 3; segment++) {
+        const joint = `mixamorig${side}Hand${digit}${segment}`;
+        const bone = skeleton.getBoneByName(joint);
+        expect(bone?.parent, joint).toBe(parent);
+        parent = bone;
+      }
+    }
+  }
 }
 
 it.each([
@@ -61,8 +148,8 @@ it.each([
   expect(nodes.find(({ name }) => name === 'AttackContact')?.translation[2]).toBeGreaterThan(0.35);
 });
 
-it('keeps Mahdi’s eye geometry behind the wire rims', async () => {
-  const { nodes, meshes, accessors } = await loadAsset('mahdi-opening');
+it.each(['mahdi-opening', 'mahdi-mixamo'])('%s keeps Mahdi’s eye geometry behind the wire rims', async (name) => {
+  const { nodes, meshes, accessors } = await loadAsset(name);
   const eyes = nodes.find(({ name }) => name === 'MahdiEyes');
   const rims = nodes.find(({ name }) => name === 'MahdiGlassRims');
   const depths = (node) => meshes[node.mesh].primitives.map((primitive) => accessors[primitive.attributes.POSITION]);
@@ -73,7 +160,500 @@ it('keeps Mahdi’s eye geometry behind the wire rims', async () => {
   expect(backOfRims - eyeFront).toBeGreaterThan(0.003);
 });
 
-it.each(['al-ras-leader-bala', 'al-ras-axe-bala'])('%s keeps its boots above the terrain in combat', async (name) => {
+const mixamoMigrations = [
+  ['mahdi-mixamo', 'mahdi-opening', 'BattleSword', 14 / 29],
+  ['al-ras-leader-mixamo', 'al-ras-leader-bala', 'AlRasWeapon', 13 / 29],
+];
+
+it.each(mixamoMigrations)('%s keeps the Bala clips and equipment on the new rig', async (name, previous, weaponName) => {
+  const [legacy, { scene, animations }] = await Promise.all([loadAsset(previous), loadAnimatedRig(name)]);
+  const clips = new Map(animations.map((clip) => [clip.name, clip]));
+  for (const { name: clipName } of legacy.animations) {
+    expect(clips.get(clipName)?.validate(), clipName).toBe(true);
+    expect(clips.get(clipName)?.duration, clipName).toBeGreaterThan(0);
+  }
+
+  const skins = new Set();
+  scene.traverse((node) => {
+    if (node.isSkinnedMesh) skins.add(node.skeleton);
+  });
+  const skeleton = [...skins].find((skin) => skin.getBoneByName('mixamorigHips'));
+  expect(skeleton).toBeDefined();
+  expect(skeleton.bones).toHaveLength(65);
+  expect(skeleton.getBoneByName('mixamorigHead')).toBeDefined();
+  expectMixamoFingers(skeleton);
+  expect(scene.getObjectByName(weaponName)?.parent).toBe(skeleton.getBoneByName('mixamorigRightHand'));
+  if (name === 'mahdi-mixamo') expect(scene.getObjectByName('BattleWound')).toBeDefined();
+});
+
+it.each(mixamoMigrations)('%s lands the blade on the battle contact at the impact phase',
+  async (name, _previous, weaponName, phase) => {
+    const { scene, animations } = await loadAnimatedRig(name);
+    const weapon = scene.getObjectByName(weaponName);
+    const marker = scene.getObjectByName('AttackContact');
+    const attack = animations.find((clip) => clip.name === 'Attack');
+    expect(weapon).toBeDefined();
+    expect(marker).toBeDefined();
+    expect(attack?.duration).toBeCloseTo(29 / 30, 5);
+
+    const mixer = new AnimationMixer(scene);
+    mixer.clipAction(attack).setLoop(LoopOnce, 1).play();
+    mixer.setTime(0);
+    const contact = marker.getWorldPosition(new Vector3());
+    mixer.setTime(attack.duration * phase);
+    scene.updateMatrixWorld(true);
+    expect(marker.getWorldPosition(new Vector3()).distanceTo(contact)).toBeLessThan(0.001);
+
+    expect(distanceToPropSurface(weapon, contact)).toBeLessThan(0.015);
+    expect(weapon.parent.getWorldPosition(new Vector3()).distanceTo(contact)).toBeGreaterThan(0.15);
+  },
+);
+
+it('leads the captain’s impact with the modeled cutting edge', async () => {
+  const { scene, animations } = await loadAnimatedRig('al-ras-leader-mixamo');
+  const sword = scene.getObjectByName('AlRasWeapon');
+  const edge = sword.getObjectByName('SwordEdgeContact');
+  const spine = sword.getObjectByName('SwordSpineContact');
+  expect(edge).toBeDefined();
+  expect(spine).toBeDefined();
+  // The convex edge lies on the positive-X side of this cross-section of the sword mesh.
+  expect(edge.position.x - spine.position.x).toBeGreaterThan(0.045);
+  expect(Math.abs(edge.position.y - spine.position.y)).toBeLessThan(0.015);
+
+  const mixer = new AnimationMixer(scene);
+  const attack = animations.find((clip) => clip.name === 'Attack');
+  mixer.clipAction(attack).setLoop(LoopOnce, 1).play();
+  const impactTime = attack.duration * 13 / 29;
+  const approachTime = 1 / 60;
+  const midpoint = (time) => {
+    mixer.setTime(time);
+    scene.updateMatrixWorld(true);
+    return edge.getWorldPosition(new Vector3()).lerp(spine.getWorldPosition(new Vector3()), 0.5);
+  };
+  const previous = midpoint(impactTime - approachTime);
+  const impact = midpoint(impactTime);
+  const edgePosition = edge.getWorldPosition(new Vector3());
+  const spinePosition = spine.getWorldPosition(new Vector3());
+  expect(distanceToPropSurface(sword, edgePosition)).toBeLessThan(0.012);
+  expect(distanceToPropSurface(sword, spinePosition)).toBeLessThan(0.012);
+
+  const movement = impact.sub(previous);
+  expect(movement.length() / approachTime).toBeGreaterThan(1);
+  const cuttingDirection = edgePosition.sub(spinePosition).normalize();
+  // The blade mesh is thin along local Z in the exported model.
+  const flatNormal = new Vector3(0, 0, 1).transformDirection(sword.matrixWorld);
+  movement.normalize();
+  expect(cuttingDirection.dot(movement)).toBeGreaterThan(0.45);
+  expect(Math.abs(flatNormal.dot(movement))).toBeLessThan(0.55);
+});
+
+it('keeps the captain’s sword sheathed at the waist and his right hand on the pommel before the draw', async () => {
+  const { scene, animations } = await loadAnimatedRig('al-ras-leader-mixamo');
+  const scabbard = scene.getObjectByName('AlRasScabbard');
+  const mouth = scene.getObjectByName('ScabbardMouth');
+  const sword = scene.getObjectByName('AlRasSheathedWeapon');
+  const pommel = scene.getObjectByName('SheathedSwordPommel');
+  const pommelTop = scene.getObjectByName('PommelTop');
+  const target = scene.getObjectByName('PommelHandGrip');
+  const hand = scene.getObjectByName('mixamorigRightHand');
+  const hips = scene.getObjectByName('mixamorigHips');
+  expect(scabbard?.parent).toBe(hips);
+  expect(scabbard.isMesh || scabbard.children.some((node) => node.isMesh && node !== sword)).toBe(true);
+  expect(sword?.parent).toBe(scabbard);
+  expect(mouth).toBeDefined();
+  expect(pommel).toBeDefined();
+  expect(target).toBeDefined();
+  expect(pommelTop?.parent).toBe(sword);
+  expect(scene.getObjectByName('RightPalmContact')?.parent).toBe(hand);
+  expect(distanceToPropSurface(sword, pommelTop.getWorldPosition(new Vector3()))).toBeLessThan(0.012);
+
+  const mixer = new AnimationMixer(scene);
+  const position = (node) => node.getWorldPosition(new Vector3());
+  for (const name of ['ApproachSheathed', 'GuardSheathed', 'TalkSheathed']) {
+    const clip = animations.find((animation) => animation.name === name);
+    expect(clip?.validate(), name).toBe(true);
+    const action = mixer.clipAction(clip).setLoop(LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.play();
+    for (const [sample, time] of quarterFrameSamples(clip).entries()) {
+      mixer.setTime(time);
+      scene.updateMatrixWorld(true);
+      const pelvis = position(hips);
+      const opening = position(mouth);
+      expect(Math.abs(opening.y - pelvis.y), name).toBeLessThan(0.22);
+      expect(opening.distanceTo(pelvis), name).toBeLessThan(0.45);
+      expect(opening.z - pelvis.z, `forward scabbard placement during ${name}`).toBeGreaterThan(0.08);
+      expect(position(pommel).distanceTo(position(target)), name).toBeLessThan(0.18);
+      expect(position(hand).distanceTo(position(target)), `${name} sample ${sample}`).toBeLessThan(0.04);
+      expectPalmRestOnPommel(scene, pommelTop, `${name} sample ${sample}`);
+    }
+    mixer.stopAllAction();
+  }
+});
+
+it('gives the sheathed captain an upright walk with a free arm swing', async () => {
+  const { scene, animations } = await loadAnimatedRig('al-ras-leader-mixamo');
+  const approach = animations.find((clip) => clip.name === 'ApproachSheathed');
+  const mixer = new AnimationMixer(scene);
+  mixer.clipAction(approach).setLoop(LoopOnce, 1).play();
+  const world = (part) => scene.getObjectByName(`mixamorig${part}`).getWorldPosition(new Vector3());
+  let forward = -Infinity;
+  let back = Infinity;
+  for (let sample = 0; sample < 30; sample++) {
+    mixer.setTime(approach.duration * sample / 30);
+    scene.updateMatrixWorld(true);
+    const hips = world('Hips');
+    const head = world('Head');
+    const leftShoulder = world('LeftArm');
+    const shoulderLine = leftShoulder.clone().sub(world('RightArm'));
+    const freeHand = world('LeftHand');
+    const shoulderYaw = Math.atan2(shoulderLine.z, shoulderLine.x);
+    const lean = Math.atan2(head.z - hips.z, head.y - hips.y);
+    expect(Math.abs(shoulderYaw), `shoulder yaw at sample ${sample}`).toBeLessThan(0.30);
+    expect(Math.abs(lean), `forward lean at sample ${sample}`).toBeLessThan(0.30);
+    expect(freeHand.x - hips.x, `free wrist lateral space at sample ${sample}`).toBeGreaterThan(0.16);
+    const swing = freeHand.z - leftShoulder.z;
+    forward = Math.max(forward, swing);
+    back = Math.min(back, swing);
+  }
+  expect(back).toBeLessThan(0.05);
+  expect(forward - back).toBeGreaterThan(0.12);
+});
+
+it('shows only the captain’s currently held or sheathed sword', () => {
+  const root = new Group();
+  const swordNames = {
+    sheathed: 'AlRasSheathedWeapon',
+    drawing: 'AlRasDrawWeapon',
+    drawn: 'AlRasWeapon',
+  };
+  for (const name of [...Object.values(swordNames), 'AlRasScabbard']) {
+    const node = new Object3D();
+    node.name = name;
+    root.add(node);
+  }
+  for (const [state, expected] of Object.entries(swordNames)) {
+    setCaptainSwordVisibility(root, state);
+    expect(Object.values(swordNames).filter((name) => root.getObjectByName(name).visible)).toEqual([expected]);
+    expect(root.getObjectByName('AlRasScabbard').visible).toBe(true);
+  }
+});
+
+it('draws the captain’s sword with the left hand and hands it off without a visible jump', async () => {
+  const { scene, animations } = await loadAnimatedRig('al-ras-leader-mixamo');
+  const combatSword = scene.getObjectByName('AlRasWeapon');
+  const drawn = scene.getObjectByName('AlRasDrawWeapon');
+  const seated = scene.getObjectByName('AlRasSheathedWeapon');
+  const combatPommel = scene.getObjectByName('DrawSwordPommel');
+  const drawnPommel = scene.getObjectByName('LeftDrawSwordPommel');
+  const seatedPommel = scene.getObjectByName('SheathedSwordPommel');
+  const mouth = scene.getObjectByName('ScabbardMouth');
+  const tip = scene.getObjectByName('LeftDrawSwordTip');
+  const pommelHandGrip = scene.getObjectByName('PommelHandGrip');
+  const pommelTop = scene.getObjectByName('PommelTop');
+  const scabbardHandGrip = scene.getObjectByName('ScabbardHandGrip');
+  const rightHand = scene.getObjectByName('mixamorigRightHand');
+  const leftHand = scene.getObjectByName('mixamorigLeftHand');
+  const drawnGrip = scene.getObjectByName('LeftDrawGrip');
+  const leftKnuckle = scene.getObjectByName('mixamorigLeftHandMiddle1');
+  const supportGrip = scene.getObjectByName('LeftHandGrip');
+  const draw = animations.find((clip) => clip.name === 'DrawGreatSword');
+  expect(draw?.validate()).toBe(true);
+  expect(draw.duration).toBeCloseTo(48 / 30, 5);
+  expect(drawn?.parent).toBe(leftHand);
+  expect(drawnGrip?.parent).toBe(drawn);
+  expect(combatSword?.parent).toBe(rightHand);
+  expect(drawnPommel?.parent).toBe(drawn);
+  expect(seatedPommel?.parent).toBe(seated);
+  expect(combatPommel?.parent).toBe(combatSword);
+  expect(tip?.parent).toBe(drawn);
+
+  const world = (node) => node.getWorldPosition(new Vector3());
+  const checkHandoff = (from, fromPommel, to, toPommel) => {
+    expect(world(fromPommel).distanceTo(world(toPommel))).toBeLessThan(0.025);
+    expect(from.getWorldQuaternion(new Quaternion()).angleTo(to.getWorldQuaternion(new Quaternion())))
+      .toBeLessThan(0.13);
+    expect(from.getWorldScale(new Vector3()).distanceTo(to.getWorldScale(new Vector3()))).toBeLessThan(0.02);
+  };
+  const checkLeftHand = () => {
+    expect(world(leftHand).distanceTo(world(drawnGrip))).toBeLessThan(0.04);
+    const handle = new Line3(drawn.localToWorld(new Vector3(0, 0.32, 0)), drawn.localToWorld(new Vector3(0, 0.45, 0)));
+    const knuckle = world(leftKnuckle);
+    expect(handle.closestPointToPoint(knuckle, true, new Vector3()).distanceTo(knuckle)).toBeLessThan(0.08);
+    expect(wristBend(scene, 'Left')).toBeLessThan(captainWristBendLimit);
+  };
+
+  const mixer = new AnimationMixer(scene);
+  const action = mixer.clipAction(draw).setLoop(LoopOnce, 1);
+  action.clampWhenFinished = true;
+  action.play();
+  mixer.setTime(0);
+  scene.updateMatrixWorld(true);
+  expect(world(rightHand).distanceTo(world(pommelHandGrip))).toBeLessThan(0.04);
+  expectPalmRestOnPommel(scene, pommelTop, 'DrawGreatSword first pose');
+
+  const swapPhase = 10 / 48;
+  const clearPhase = 30 / 48;
+  mixer.setTime(draw.duration * swapPhase);
+  scene.updateMatrixWorld(true);
+  checkHandoff(seated, seatedPommel, drawn, drawnPommel);
+  checkLeftHand();
+
+  // The blade runs along local Y in glTF; the curved pommel is offset from that axis.
+  const extractionAxis = () => new Vector3(0, 1, 0).transformDirection(seated.matrixWorld);
+  const tipAlongSheath = () => {
+    return world(tip).sub(world(mouth)).dot(extractionAxis());
+  };
+  expect(tipAlongSheath()).toBeLessThan(-0.45);
+
+  let extracted = 0;
+  for (let sample = 1; sample <= 40; sample++) {
+    const phase = swapPhase + (clearPhase - swapPhase) * sample / 40;
+    mixer.setTime(draw.duration * phase);
+    scene.updateMatrixWorld(true);
+    const axis = extractionAxis();
+    const displacement = world(drawnPommel).sub(world(seatedPommel));
+    const depth = displacement.dot(axis);
+    const sideways = displacement.addScaledVector(axis, -depth).length();
+    expect(depth - extracted, `draw progress at sample ${sample}`).toBeGreaterThan(-0.005);
+    expect(depth - extracted, `draw step at sample ${sample}`).toBeLessThan(0.055);
+    expect(sideways, `draw alignment at sample ${sample}`).toBeLessThan(0.04);
+    expect(drawn.getWorldQuaternion(new Quaternion()).angleTo(seated.getWorldQuaternion(new Quaternion())))
+      .toBeLessThan(0.15);
+    expect(world(rightHand).distanceTo(world(scabbardHandGrip)), `right brace at sample ${sample}`).toBeLessThan(0.045);
+    expect(wristBend(scene, 'Right'), `right brace at sample ${sample}`).toBeLessThan(captainWristBendLimit);
+    checkLeftHand();
+    extracted = depth;
+  }
+  expect(tipAlongSheath()).toBeGreaterThan(0.003);
+
+  for (const time of quarterFrameSamples(draw)) {
+    if (time <= draw.duration * clearPhase) continue;
+    mixer.setTime(time);
+    scene.updateMatrixWorld(true);
+    checkLeftHand();
+  }
+  expect(world(tip).y - world(mouth).y).toBeGreaterThan(0.25);
+  checkHandoff(drawn, drawnPommel, combatSword, combatPommel);
+  expect(world(leftHand).distanceTo(world(supportGrip))).toBeLessThan(0.04);
+});
+
+it('raises the captain’s cleared sword directly into guard with room for his head and hands', async () => {
+  const { scene, animations } = await loadAnimatedRig('al-ras-leader-mixamo');
+  const blade = scene.getObjectByName('AlRasDrawWeapon');
+  const tip = scene.getObjectByName('LeftDrawSwordTip');
+  const combatSword = scene.getObjectByName('AlRasWeapon');
+  const head = scene.getObjectByName('mixamorigHead');
+  const arms = ['Left', 'Right'].map((side) => ({
+    elbow: scene.getObjectByName(`mixamorig${side}ForeArm`),
+    wrist: scene.getObjectByName(`mixamorig${side}Hand`),
+  }));
+  const draw = animations.find((clip) => clip.name === 'DrawGreatSword');
+  const mixer = new AnimationMixer(scene);
+  const action = mixer.clipAction(draw).setLoop(LoopOnce, 1);
+  action.clampWhenFinished = true;
+  action.play();
+
+  const bladeSpan = new Line3();
+  const distanceFromBlade = (point) => bladeSpan.closestPointToPoint(point, true, new Vector3()).distanceTo(point);
+  const bladeClear = draw.duration * 30 / 48;
+  const samples = quarterFrameSamples(draw).filter((time) => time >= bladeClear - 1e-6).map((time, index) => {
+    mixer.setTime(time);
+    scene.updateMatrixWorld(true);
+    const rotation = blade.getWorldQuaternion(new Quaternion());
+    // The local −Y axis runs towards the tip. Start at the guard to exclude the hilt.
+    bladeSpan.set(blade.localToWorld(new Vector3(0, 0.248, 0)), tip.getWorldPosition(new Vector3()));
+    expect(distanceFromBlade(head.getWorldPosition(new Vector3())), `head clearance at sample ${index}`).toBeGreaterThan(0.15);
+    for (const { elbow, wrist } of arms) {
+      const hand = wrist.getWorldPosition(new Vector3());
+      const forearm = elbow.getWorldPosition(new Vector3());
+      expect(distanceFromBlade(hand), `${wrist.name} clearance at sample ${index}`).toBeGreaterThan(0.08);
+      // The tip can miss both joints and still cross the sleeve between them.
+      for (let segment = 0; segment < 8; segment++) {
+        const point = new Vector3().lerpVectors(forearm, hand, segment / 8);
+        expect(distanceFromBlade(point), `${elbow.name} clearance at sample ${index}`).toBeGreaterThan(0.07);
+      }
+    }
+    return {
+      time,
+      rotation,
+      shaft: new Vector3(0, -1, 0).applyQuaternion(rotation),
+      edge: new Vector3(1, 0, 0).applyQuaternion(rotation),
+    };
+  });
+  const first = samples[0];
+  const final = samples.at(-1);
+  const radians = (degrees) => degrees * Math.PI / 180;
+  const rollBetween = (begin, end) => {
+    // Carry the edge along the shortest shaft turn before measuring any roll about the new shaft.
+    const shaftTurn = new Quaternion().setFromUnitVectors(begin.shaft, end.shaft);
+    const carried = begin.edge.clone().applyQuaternion(shaftTurn);
+    return Math.atan2(end.shaft.dot(carried.clone().cross(end.edge)), carried.dot(end.edge));
+  };
+  let angularTravel = 0;
+  let shaftTravel = 0;
+  let retreatFromGuard = 0;
+  let shaftRetreat = 0;
+  let roll = 0;
+  let absoluteRoll = 0;
+  for (let index = 1; index < samples.length; index++) {
+    const prior = samples[index - 1];
+    const current = samples[index];
+    const turn = prior.rotation.angleTo(current.rotation);
+    expect(turn / (current.time - prior.time), `angular speed at sample ${index}`).toBeLessThan(20);
+    angularTravel += turn;
+    shaftTravel += prior.shaft.angleTo(current.shaft);
+    retreatFromGuard += Math.max(0, current.rotation.angleTo(final.rotation) - prior.rotation.angleTo(final.rotation));
+    shaftRetreat += Math.max(0, current.shaft.angleTo(final.shaft) - prior.shaft.angleTo(final.shaft));
+    const twist = rollBetween(prior, current);
+    roll += twist;
+    absoluteRoll += Math.abs(twist);
+  }
+  expect(angularTravel - first.rotation.angleTo(final.rotation)).toBeLessThan(radians(35));
+  expect(shaftTravel - first.shaft.angleTo(final.shaft)).toBeLessThan(radians(25));
+  expect(retreatFromGuard).toBeLessThan(radians(10));
+  expect(shaftRetreat).toBeLessThan(radians(10));
+  expect(absoluteRoll - Math.abs(roll)).toBeLessThan(radians(20));
+  expect(absoluteRoll - Math.abs(rollBetween(first, final))).toBeLessThan(radians(30));
+
+  mixer.stopAllAction();
+  const guard = animations.find((clip) => clip.name === 'BattleIdle');
+  mixer.clipAction(guard).play();
+  mixer.setTime(0);
+  scene.updateMatrixWorld(true);
+  expect(final.rotation.angleTo(combatSword.getWorldQuaternion(new Quaternion()))).toBeLessThan(radians(7));
+});
+
+it('keeps the captain’s support wrist on the two-handed grip during his attack and guard', async () => {
+  const { scene, animations } = await loadAnimatedRig('al-ras-leader-mixamo');
+  const grip = scene.getObjectByName('LeftHandGrip');
+  const hand = scene.getObjectByName('mixamorigLeftHand');
+  const tip = scene.getObjectByName('SwordTip');
+  const pommel = scene.getObjectByName('DrawSwordPommel');
+  expect(grip?.parent.name).toBe('AlRasWeapon');
+  expect(hand).toBeDefined();
+
+  const mixer = new AnimationMixer(scene);
+  const target = new Vector3();
+  const wrist = new Vector3();
+  for (const name of ['Guard', 'BattleIdle', 'Attack']) {
+    const clip = animations.find((animation) => animation.name === name);
+    const action = mixer.clipAction(clip).setLoop(LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.play();
+    for (const [sample, time] of quarterFrameSamples(clip).entries()) {
+      mixer.setTime(time);
+      scene.updateMatrixWorld(true);
+      expect(hand.getWorldPosition(wrist).distanceTo(grip.getWorldPosition(target)), `${name} sample ${sample}`)
+        .toBeLessThan(0.035);
+      if (name !== 'Attack') {
+        const height = tip.getWorldPosition(wrist).y - pommel.getWorldPosition(target).y;
+        expect(height, `${name} sample ${sample}`).toBeGreaterThan(0.25);
+      }
+    }
+    mixer.stopAllAction();
+  }
+});
+
+it.each([
+  ['mahdi-mixamo', ['BattleIdle', 'Guard', 'BattleAdvance', 'Attack', 'BattleRetreat']],
+  ['al-ras-leader-mixamo', ['Walk', 'ApproachSheathed', 'DrawGreatSword', 'BattleIdle', 'Guard', 'BattleAdvance', 'Attack', 'BattleRetreat']],
+])('%s keeps the deformed body at ground level during combat and travel', async (name, clipNames) => {
+  const { scene, animations } = await loadAnimatedRig(name);
+  const bodies = [];
+  scene.traverse((node) => {
+    if (node.isSkinnedMesh) bodies.push(node);
+  });
+  expect(bodies.length).toBeGreaterThan(0);
+
+  const mixer = new AnimationMixer(scene);
+  const vertex = new Vector3();
+  for (const clipName of clipNames) {
+    const clip = animations.find((animation) => animation.name === clipName);
+    const action = mixer.clipAction(clip).setLoop(LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.play();
+    let closestFloor = Infinity;
+    for (const phase of [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]) {
+      mixer.setTime(phase * clip.duration);
+      scene.updateMatrixWorld(true);
+      let lowest = Infinity;
+      for (const body of bodies) {
+        const vertexCount = body.geometry.getAttribute('position').count;
+        for (let index = 0; index < vertexCount; index++) {
+          body.getVertexPosition(index, vertex).applyMatrix4(body.matrixWorld);
+          lowest = Math.min(lowest, vertex.y);
+        }
+      }
+      expect(lowest, `${clipName} phase ${phase}`).toBeGreaterThan(-0.02);
+      closestFloor = Math.min(closestFloor, lowest);
+    }
+    expect(closestFloor, clipName).toBeLessThan(0.03);
+    mixer.stopAllAction();
+  }
+});
+
+it('keeps the axe retainer’s Bala clips and weapon attachment on the Mixamo skin', async () => {
+  const [legacy, { scene, animations }] = await Promise.all([
+    loadAnimatedRig('al-ras-axe-bala'),
+    loadAnimatedRig('al-ras-axe-mixamo'),
+  ]);
+  const clips = new Map(animations.map((clip) => [clip.name, clip]));
+  expect([...clips.keys()].sort()).toEqual(legacy.animations.map(({ name }) => name).sort());
+  for (const previous of legacy.animations) {
+    const clip = clips.get(previous.name);
+    expect(clip.validate(), clip.name).toBe(true);
+    expect(clip.duration, clip.name).toBeCloseTo(previous.duration, 5);
+  }
+
+  let body;
+  scene.traverse((node) => {
+    if (node.isSkinnedMesh) body = node;
+  });
+  expect(body).toBeDefined();
+  const { skeleton } = body;
+  expect(skeleton.getBoneByName('mixamorigHips')).toBeDefined();
+  expect(skeleton.getBoneByName('mixamorigHead')).toBeDefined();
+  expectMixamoFingers(skeleton);
+  expect(scene.getObjectByName('AlRasWeapon')?.parent).toBe(skeleton.getBoneByName('mixamorigRightHand'));
+});
+
+it('brings the Mixamo axe blade down to its battle impact marker on frame 14', async () => {
+  const { scene, animations } = await loadAnimatedRig('al-ras-axe-mixamo');
+  const weapon = scene.getObjectByName('AlRasWeapon');
+  const marker = scene.getObjectByName('AttackContact');
+  const attack = animations.find((clip) => clip.name === 'Attack');
+  expect(weapon).toBeDefined();
+  expect(marker).toBeDefined();
+  expect(attack?.duration).toBeCloseTo(29 / 30, 5);
+
+  const mixer = new AnimationMixer(scene);
+  const action = mixer.clipAction(attack).setLoop(LoopOnce, 1);
+  action.clampWhenFinished = true;
+  action.play();
+  const edge = new Vector3();
+  const sampleEdge = (interval) => {
+    mixer.setTime((interval / 29) * attack.duration);
+    scene.updateMatrixWorld(true);
+    // The modeled striking edge in the weapon’s glTF-local coordinates.
+    return weapon.localToWorld(edge.set(-0.164, 0.574, 0));
+  };
+
+  const guard = sampleEdge(0).clone();
+  const contact = marker.getWorldPosition(new Vector3());
+  const windupHeight = Math.max(...[4, 6, 8, 10, 12].map((interval) => sampleEdge(interval).y));
+  const before = sampleEdge(12).clone();
+  const impact = sampleEdge(13).clone();
+  const after = sampleEdge(14);
+  expect(marker.getWorldPosition(new Vector3()).distanceTo(contact)).toBeLessThan(0.001);
+  expect(contact.z).toBeGreaterThan(0.35);
+  expect(impact.distanceTo(contact)).toBeLessThan(0.012);
+  expect(windupHeight - impact.y).toBeGreaterThan(0.4);
+  expect(before.y - after.y).toBeGreaterThan(Math.hypot(before.x - after.x, before.z - after.z));
+  expect(sampleEdge(29).distanceTo(guard)).toBeLessThan(0.01);
+});
+
+it.each(['al-ras-leader-bala', 'al-ras-axe-bala', 'al-ras-axe-mixamo'])('%s keeps its boots above the terrain in combat', async (name) => {
   const { scene, animations } = await loadAnimatedRig(name);
   const mixer = new AnimationMixer(scene);
   let body;
@@ -84,7 +664,9 @@ it.each(['al-ras-leader-bala', 'al-ras-axe-bala'])('%s keeps its boots above the
 
   const vertex = new Vector3();
   const vertexCount = body.geometry.getAttribute('position').count;
-  for (const clipName of ['Guard', 'BattleIdle', 'Attack', 'Dodge']) {
+  const groundedClips = ['Guard', 'BattleIdle', 'Attack', 'Dodge'];
+  if (name === 'al-ras-axe-mixamo') groundedClips.push('Walk', 'BattleAdvance', 'BattleRetreat');
+  for (const clipName of groundedClips) {
     const clip = animations.find((animation) => animation.name === clipName);
     if (!clip) throw new Error(`${name} is missing ${clipName}`);
     mixer.clipAction(clip).setLoop(LoopOnce, 1).play();
@@ -102,7 +684,12 @@ it.each(['al-ras-leader-bala', 'al-ras-axe-bala'])('%s keeps its boots above the
   }
 });
 
-it.each(['al-ras-leader-bala', 'al-ras-axe-bala'])('%s settles its Defeat clip on one knee and one boot', async (name) => {
+it.each([
+  ['al-ras-leader-bala', ['ShinR', 'ShinL', 'FootL']],
+  ['al-ras-axe-bala', ['ShinR', 'ShinL', 'FootL']],
+  ['al-ras-axe-mixamo', ['mixamorigRightLeg', 'mixamorigLeftLeg', 'mixamorigLeftFoot']],
+  ['al-ras-leader-mixamo', ['mixamorigRightLeg', 'mixamorigLeftLeg', 'mixamorigLeftFoot']],
+])('%s settles its Defeat clip on one knee and one boot', async (name, joints) => {
   const { scene, animations } = await loadAnimatedRig(name);
   const defeat = animations.find((clip) => clip.name === 'Defeat');
   if (!defeat) throw new Error(`${name} is missing the Defeat clip`);
@@ -115,7 +702,7 @@ it.each(['al-ras-leader-bala', 'al-ras-axe-bala'])('%s settles its Defeat clip o
   mixer.update(defeat.duration);
   scene.updateMatrixWorld(true);
 
-  const [downKnee, raisedKnee, plantedBoot] = ['ShinR', 'ShinL', 'FootL'].map((jointName) => {
+  const [downKnee, raisedKnee, plantedBoot] = joints.map((jointName) => {
     const joint = scene.getObjectByName(jointName);
     if (!joint) throw new Error(`${name} is missing the ${jointName} joint`);
     return joint.getWorldPosition(new Vector3());

@@ -1,0 +1,8 @@
+{
+  "character": "Cassim-Mixamo-T-pose",
+  "packs": [
+    { "name": "Action Adventure Pack", "count": 22 },
+    { "name": "Lite Sword and Shield Pack", "count": 17 },
+    { "name": "Magic Spell Pack", "count": 13 }
+  ]
+}

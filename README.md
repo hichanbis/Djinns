@@ -38,6 +38,42 @@ Le script lance les tests, compile le TypeScript et génère le site statique da
 
 Pour héberger ce build sur un autre serveur statique, sers le contenu de `dist/` comme racine du site.
 
+## Télécharger un lot d’animations Mixamo
+
+Depuis le profil Chrome personnel autorisé pour Djinns, connecte-toi à Mixamo et garde son onglet ouvert. Si la session Playwright est déjà attachée, lance directement le lot. Pour la rattacher, utilise une fois le dossier exact de ton profil personnel et partage l’onglet Mixamo dans la fenêtre d’autorisation de l’extension Playwright.
+
+```powershell
+npm.cmd run mixamo:download -- --connect "Profile 2"
+npm.cmd run mixamo:download -- scripts/project/mixamo-cassim.json
+npm.cmd run mixamo:download -- scripts/project/mixamo-cassim-packs.json
+```
+
+Le dossier du profil apparaît dans `chrome://version`. Le lot est un JSON qui contient le nom du donneur actif dans Mixamo et les clips ou packs demandés. La description permet de distinguer des clips homonymes. `inPlace` s’applique aux clips unitaires qui servent de cycles pilotés par le jeu. Pour un pack, `count` permet de vérifier le nombre de FBX annoncé et reçu.
+
+```json
+{
+  "character": "Cassim-Mixamo-T-pose",
+  "clips": [
+    { "name": "Sprint", "description": "Standard Sprint", "inPlace": true }
+  ],
+  "packs": [
+    { "name": "Action Adventure Pack", "count": 22 }
+  ]
+}
+```
+
+Le lanceur vérifie le donneur et le clip ou le pack avant chaque export. Il récupère les FBX binaires sans peau à 30 i/s et enregistre leur empreinte dans `%LOCALAPPDATA%/Djinns/Mixamo`. Relance la même commande pour reprendre un lot interrompu. Les fichiers déjà vérifiés sont réutilisés, même lorsque Chrome est fermé. Le cache sert de bibliothèque de donneurs pour les retargetings Blender vers les différents rigs humanoïdes du projet. Les sorties prêtes pour le jeu passent par le pipeline d’export habituel. [Procédure d’animation](.agents/skills/djinns-animation-retargeting/SKILL.md)
+
+Les packs sont exportés en **FBX Binary**, **No Character**, **30 i/s**, sans réduction de clés. Le lanceur conserve le ZIP, extrait et valide les FBX dans le sous-dossier `packs` du donneur, et enregistre leur provenance. Si un FBX extrait manque ou a changé, la relance le rétablit à partir du ZIP vérifié. Pour un cycle tiré d’un pack, contrôle la trajectoire horizontale dans Blender avant l’export en jeu.
+
+Les packs déjà récupérés et les prises unitaires sont archivés dans la [bibliothèque Mixamo du dépôt](sources/3d/mixamo/README.md). Les bakes peuvent lire les prises après extraction dans un dossier temporaire.
+
+Pour un nouveau personnage ou cycle de locomotion, vérifie l’orientation des chaussures en T-pose, puis les appuis du GLB retargeté avant de l’intégrer. [Contrôle de la locomotion Mixamo](sources/3d/controle-locomotion-mixamo.md)
+
+Les nouveaux téléchargements réutilisent la session Playwright tant qu’elle reste disponible. Après une fermeture de cette session, relance `--connect`. Pour une reconnexion automatique, réserve un **profil Chrome dédié à Djinns**, configure une autorisation persistante dans l’extension Playwright et fournis son jeton via `PLAYWRIGHT_MCP_EXTENSION_TOKEN` au processus local. Indique le dossier de ce profil dédié dans le champ `autoConnect` du fichier local `%LOCALAPPDATA%/Djinns/Mixamo/connection.json`. La connexion Adobe doit être valide avant le lancement. [Connexion via l’extension Playwright](https://github.com/microsoft/playwright/blob/main/packages/extension/README.md)
+
+Si Chrome utilise un autre dossier de réception que `Téléchargements`, renseigne son chemin dans le champ `downloads` du fichier local `connection.json`.
+
 ## Pousser des changements sur GitHub
 
 Dans le clone local, `origin` pointe sur le dépôt personnel `git@github-hichanbis:hichanbis/Djinns.git`. L’alias SSH `github-hichanbis` doit être configuré avec une clé autorisée sur ce compte. Ces commandes permettent de vérifier le dépôt distant et de tester l’accès SSH.

@@ -1,5 +1,5 @@
 export const ambushFormation = [
-  { x: 0.1, z: -3.2, startX: 2.9, startZ: -7.5, delay: 0, cycleDistance: 0.82 },
+  { x: 0.1, z: -3.2, startX: 2.9, startZ: -7.5, delay: 0, cycleDistance: 1.83 },
   { x: -0.7, z: -4.9, startX: 1.6, startZ: -8.7, delay: 0.24, cycleDistance: 1 },
 ] as const;
 

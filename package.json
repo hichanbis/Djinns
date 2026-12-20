@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "mixamo:download": "node scripts/project/Download-Mixamo.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
@@ -19,6 +20,7 @@
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.174.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "playwright-core": "1.66.1",
     "typescript": "^5.7.2",
     "vite": "^6.2.0",
     "vitest": "^3.0.8"

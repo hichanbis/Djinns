@@ -1,0 +1,41 @@
+{
+  "forward": [0, -1],
+  "sole_band_m": 0.04,
+  "fbx_import_scale": 100,
+  "neutral_max_abs_yaw_deg": 10,
+  "clips": {
+    "PilotWalk": {
+      "stance": {
+        "left": [0.52, 0.88],
+        "right": [0.03, 0.42]
+      },
+      "max_abs_yaw_deg": 16,
+      "max_ground_gap_m": 0.025,
+      "max_sink_m": 0.01
+    },
+    "PilotRun": {
+      "stance": {
+        "left": [0.48, 0.71],
+        "right": [0, 0.23]
+      },
+      "max_abs_yaw_deg": 10,
+      "max_ground_gap_m": 0.025,
+      "max_sink_m": 0.01,
+      "run_fit": {
+        "reference_hip_width": 0.22,
+        "ankle_width_ratio": 0.7363636363636363,
+        "swing_width_ratio": 0.05454545454545454,
+        "sole_yaw_degrees": 2,
+        "contacts": {
+          "left": { "phase": 0.47619047619047616 },
+          "right": { "phase": 0 }
+        }
+      },
+      "cycle": {
+        "max_ankle_to_hip_ratio": 0.92,
+        "max_knee_to_hip_ratio": 1.13,
+        "max_sagittal_deviation_deg": 10
+      }
+    }
+  }
+}

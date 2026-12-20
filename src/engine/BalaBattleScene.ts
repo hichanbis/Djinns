@@ -71,8 +71,8 @@ export interface BattleHudAnchors {
 const sparkCount = 10;
 const sparkTime = 0.21;
 const ease = THREE.MathUtils.smoothstep;
-const advanceStride = 2;
-const retreatStride = 1.5;
+const defaultStride = { advance: 2, retreat: 1.5 };
+const leaderStride = { advance: 2.7, retreat: 1.25 };
 const pathSteps = 16;
 
 export class BalaBattleScene {
@@ -129,7 +129,7 @@ export class BalaBattleScene {
       const fighter = {
         actor,
         home: new THREE.Vector3(this.center.x + x, 0, this.center.z + z),
-        head: actor.root.getObjectByName('Head'),
+        head: actor.root.getObjectByName('Head') ?? actor.root.getObjectByName('mixamorigHead'),
         heading,
       };
       this.fighters.set(combatantIds[index], fighter);
@@ -178,11 +178,11 @@ export class BalaBattleScene {
     const z = target.home.z - attacker.home.z;
     const gap = Math.hypot(x, z);
     const forward = new THREE.Vector2(x / gap, z / gap);
-    const { clips, root, abilityContact } = attacker.actor;
+    const { clips, root, attackContact, abilityContact } = attacker.actor;
     const ability = action.commandId === 'ability';
     const clip = ability && clips.has('Ability') ? 'Ability' : 'Attack';
     const contact = clip === 'Ability' ? abilityContact : undefined;
-    const marker = contact?.marker ?? root.getObjectByName(`${clip}Contact`);
+    const marker = (clip === 'Attack' ? attackContact : contact?.marker) ?? root.getObjectByName(`${clip}Contact`);
     let reach = action.actorId === 'cassim' && clip === 'Attack' ? 0.89 : 1.16;
     let yawOffset = 0;
     if (marker) {
@@ -325,7 +325,7 @@ export class BalaBattleScene {
   }
 
   private updateTraversal(beat: AnimationBeat, approach: Approach, elapsed: number): void {
-    const { attacker, timing } = beat;
+    const { action, attacker, timing } = beat;
     const { home, heading } = attacker;
     const { distance, forward, sidestep, arrivesAt, returnsAt, contactPhase, contactHold, yawOffset } = approach;
     const advancing = elapsed < arrivesAt;
@@ -364,9 +364,9 @@ export class BalaBattleScene {
       if (attacker.motion) attacker.motion.paused = true;
     }
     if (attacker.motion) {
-      const stride = advancing ? advanceStride : retreatStride;
+      const stride = action.actorId === 'al-ras-leader' ? leaderStride : defaultStride;
       const phaseDistance = approach.pathLength * (advancing ? groundFraction : 1 - groundFraction);
-      const cycle = phaseDistance / stride;
+      const cycle = phaseDistance / (advancing ? stride.advance : stride.retreat);
       const clipTime = striking ? fraction : (cycle + 0.10) % 1;
       attacker.motion.time = clipTime * attacker.motion.getClip().duration;
       if (!striking && Math.floor(cycle * 2) > approach.step) {

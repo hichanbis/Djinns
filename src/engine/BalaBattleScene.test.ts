@@ -24,11 +24,15 @@ afterEach(() => {
 });
 
 it.each([
-  { commandId: 'attack', hasAbility: true, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.033 },
-  { commandId: 'ability', hasAbility: true, clipName: 'Ability', contactPhase: 19 / 31, contactHold: 0.052 },
-  { commandId: 'ability', hasAbility: false, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.052 },
-] as const)('plays $clipName at its authored cadence for $commandId (ability available: $hasAbility)', ({
-  commandId, hasAbility, clipName, contactPhase, contactHold,
+  { actorId: 'cassim', commandId: 'attack', hasAbility: true, swordMarker: false, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.033 },
+  { actorId: 'cassim', commandId: 'attack', hasAbility: true, swordMarker: true, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.033 },
+  { actorId: 'cassim', commandId: 'ability', hasAbility: true, swordMarker: true, clipName: 'Ability', contactPhase: 19 / 31, contactHold: 0.052 },
+  { actorId: 'cassim', commandId: 'ability', hasAbility: false, swordMarker: false, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.052 },
+  { actorId: 'mahdi', commandId: 'attack', hasAbility: false, swordMarker: false, clipName: 'Attack', contactPhase: 14 / 29, contactHold: 0.033 },
+  { actorId: 'al-ras-leader', commandId: 'attack', hasAbility: false, swordMarker: false, clipName: 'Attack', contactPhase: 13 / 29, contactHold: 0.033 },
+  { actorId: 'al-ras-left', commandId: 'attack', hasAbility: false, swordMarker: false, clipName: 'Attack', contactPhase: 13 / 29, contactHold: 0.033 },
+] as const)('plays $actorId $clipName at its authored cadence for $commandId (ability: $hasAbility, sword marker: $swordMarker)', ({
+  actorId, commandId, hasAbility, swordMarker, clipName, contactPhase, contactHold,
 }) => {
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
@@ -41,17 +45,29 @@ it.each([
   const ability = new AnimationClip('Ability', 31 / 30);
   const advance = new AnimationClip('BattleAdvance', 0.6);
   const retreat = new AnimationClip('BattleRetreat', 2 / 3);
-  const cassim = fighter([attack, advance, retreat, ...(hasAbility ? [ability] : [])]);
+  const attacker = fighter([attack, advance, retreat, ...(hasAbility ? [ability] : [])]);
   const marker = new Object3D();
   marker.name = 'AttackContact';
   marker.position.set(0, 1, 0.82);
-  cassim.terrainPivot.add(marker);
-  if (hasAbility) cassim.abilityContact = { marker, phase: 19 / 31 };
+  attacker.terrainPivot.add(marker);
+  if (hasAbility) attacker.abilityContact = { marker, phase: 19 / 31 };
+  if (swordMarker) {
+    const swordContact = new Object3D();
+    swordContact.name = 'PilotSwordAttackContact';
+    swordContact.position.set(0, 1, 1.06);
+    attacker.terrainPivot.add(swordContact);
+    attacker.attackContact = swordContact;
+  }
 
-  const captain = fighter();
-  scene.enter(cassim, fighter(), [captain, fighter()]);
-  const home = cassim.root.position.clone();
-  const pathLength = home.distanceTo(captain.root.position) - 1;
+  const playerAttack = actorId === 'cassim' || actorId === 'mahdi';
+  const cassim = actorId === 'cassim' ? attacker : fighter();
+  const mahdi = actorId === 'mahdi' ? attacker : fighter();
+  const captain = actorId === 'al-ras-leader' ? attacker : fighter();
+  const target = playerAttack ? captain : mahdi;
+  scene.enter(cassim, mahdi, [captain, actorId === 'al-ras-left' ? attacker : fighter()]);
+  const home = attacker.root.position.clone();
+  const reach = clipName === 'Attack' && swordMarker ? 1.24 : 1;
+  const pathLength = home.distanceTo(target.root.position) - reach;
   const arrival = MathUtils.clamp(pathLength * 0.18, 0.35, 0.72);
   const strike = clipName === 'Ability' ? ability : attack;
   const impact = arrival + strike.duration * contactPhase;
@@ -66,14 +82,19 @@ it.each([
     phase: 'resolving',
     activeId: null,
     lastAction: {
-      sequence: 1, actorId: 'cassim', commandId, targetId: 'al-ras-leader',
+      sequence: 1, actorId, commandId, targetId: playerAttack ? 'al-ras-leader' : 'mahdi',
       kind: 'damage', amount: 10, defeated: false, blocked: false,
     },
   }, null);
 
   updateAt(0);
+  updateAt(arrival * 0.4);
+  const stride = actorId === 'al-ras-leader' ? 2.7 : 2;
+  const approachCycle = pathLength * MathUtils.smoothstep(0.4, 0, 1) / stride;
+  expect(attacker.mixer.existingAction(advance)?.time).toBeCloseTo(((approachCycle + 0.10) % 1) * advance.duration, 6);
+
   updateAt(impact - 0.001);
-  const strikeAction = cassim.mixer.existingAction(strike);
+  const strikeAction = attacker.mixer.existingAction(strike);
   expect(strikeAction?.time).toBeCloseTo(strike.duration * contactPhase - 0.001, 6);
   expect(onImpact).not.toHaveBeenCalled();
 
@@ -83,15 +104,15 @@ it.each([
 
   updateAt(recovery - 0.01);
   expect(strikeAction?.time).toBeCloseTo(strike.duration - 0.01, 6);
-  expect(cassim.mixer.existingAction(retreat)).toBeNull();
+  expect(attacker.mixer.existingAction(retreat)).toBeNull();
 
   updateAt(recovery + 0.001);
   expect(strikeAction?.time).toBeCloseTo(strike.duration, 6);
-  expect(cassim.mixer.existingAction(retreat)?.isScheduled()).toBe(true);
+  expect(attacker.mixer.existingAction(retreat)?.isScheduled()).toBe(true);
   expect(onComplete).not.toHaveBeenCalled();
 
   updateAt(completion + 0.001);
-  expect(cassim.root.position).toEqual(home);
+  expect(attacker.root.position).toEqual(home);
   expect(onImpact).toHaveBeenCalledExactlyOnceWith(1);
   expect(onComplete).toHaveBeenCalledExactlyOnceWith(1);
   scene.dispose();

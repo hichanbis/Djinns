@@ -97,6 +97,7 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
         onStatus: setSceneStatus,
         onProximity: setCanTalk,
         onAmbushArrived: () => advance('ambush-arrived'),
+        onSwordDrawn: () => advance('sword-drawn'),
         onEscapeFinished: () => advance('enemies-escaped'),
         onBattleImpact: setImpactedSequence,
         onBattleBeatComplete: setPresentedSequence,

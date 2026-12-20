@@ -1,0 +1,7 @@
+{
+  "character": "Cassim-Mixamo-T-pose",
+  "clips": [
+    { "name": "Sprint", "description": "Standard Sprint", "inPlace": true },
+    { "name": "Idle To Sprint", "description": "Start Sprint From Action Idle", "inPlace": false }
+  ]
+}

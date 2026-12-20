@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { advanceOpening, getOpeningLine, initialOpeningState, isLastOpeningLine, openingDialogue } from './opening';
 
 describe('Route de Bala opening', () => {
-  it('gives the arriving enemies their own dialogue before combat', () => {
+  it('draws the captain’s sword after his threat and before Cassim responds', () => {
     expect(initialOpeningState).toEqual({ phase: 'exploring' });
 
     const firstLine = advanceOpening(initialOpeningState);
@@ -10,7 +10,8 @@ describe('Route de Bala opening', () => {
     const thirdLine = advanceOpening(secondLine);
     const arrival = advanceOpening(thirdLine);
     const threat = advanceOpening(arrival, 'ambush-arrived');
-    const response = advanceOpening(threat);
+    const draw = advanceOpening(threat);
+    const response = advanceOpening(draw, 'sword-drawn');
     const battle = advanceOpening(response);
 
     expect(firstLine).toEqual({ phase: 'dialogue', lineIndex: 0 });
@@ -21,7 +22,12 @@ describe('Route de Bala opening', () => {
     expect(getOpeningLine(arrival)).toBeNull();
     expect(advanceOpening(arrival)).toBe(arrival);
     expect(getOpeningLine(threat)?.speaker).toBe('Homme d’Al Ras');
+    expect(advanceOpening(threat, 'sword-drawn')).toBe(threat);
+    expect(draw).toEqual({ phase: 'draw-sword', nextLineIndex: 1 });
+    expect(getOpeningLine(draw)).toBeNull();
+    expect(advanceOpening(draw)).toBe(draw);
     expect(getOpeningLine(response)?.text).toBe('Reste derrière moi, Mahdi.');
+    expect(advanceOpening(response, 'sword-drawn')).toBe(response);
     expect(advanceOpening(threat, 'ambush-arrived')).toBe(threat);
     expect(isLastOpeningLine(response)).toBe(true);
     expect(battle).toEqual({ phase: 'battle' });

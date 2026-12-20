@@ -3,12 +3,13 @@ export type OpeningState =
   | { phase: 'dialogue'; lineIndex: number }
   | { phase: 'ambush' }
   | { phase: 'confrontation'; lineIndex: number }
+  | { phase: 'draw-sword'; nextLineIndex: number }
   | { phase: 'battle' }
   | { phase: 'escape' }
   | { phase: 'aftermath'; lineIndex: number }
   | { phase: 'complete' };
 
-export type OpeningAction = 'advance' | 'ambush-arrived' | 'battle-won' | 'enemies-escaped';
+export type OpeningAction = 'advance' | 'ambush-arrived' | 'sword-drawn' | 'battle-won' | 'enemies-escaped';
 
 export const initialOpeningState: OpeningState = { phase: 'exploring' };
 
@@ -73,6 +74,9 @@ export function advanceOpening(state: OpeningState, action: OpeningAction = 'adv
   if (action === 'ambush-arrived') {
     return state.phase === 'ambush' ? { phase: 'confrontation', lineIndex: 0 } : state;
   }
+  if (action === 'sword-drawn') {
+    return state.phase === 'draw-sword' ? { phase: 'confrontation', lineIndex: state.nextLineIndex } : state;
+  }
   if (action === 'battle-won') {
     return state.phase === 'battle' ? { phase: 'escape' } : state;
   }
@@ -86,10 +90,12 @@ export function advanceOpening(state: OpeningState, action: OpeningAction = 'adv
     case 'dialogue':
       return isLastOpeningLine(state) ? { phase: 'ambush' } : { ...state, lineIndex: state.lineIndex + 1 };
     case 'confrontation':
+      if (state.lineIndex === 0) return { phase: 'draw-sword', nextLineIndex: 1 };
       return isLastOpeningLine(state) ? { phase: 'battle' } : { ...state, lineIndex: state.lineIndex + 1 };
     case 'aftermath':
       return isLastOpeningLine(state) ? { phase: 'complete' } : { ...state, lineIndex: state.lineIndex + 1 };
     case 'ambush':
+    case 'draw-sword':
     case 'battle':
     case 'escape':
     case 'complete':

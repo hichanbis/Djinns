@@ -21,4 +21,4 @@ blender --background --factory-startup --python-exit-code 1 --python scripts/ble
 blender --background --python-exit-code 1 --python scripts/blender/verify_retarget_pilot.py
 ```
 
-Le contrôle réimporte le GLB, compare le rig et les actions au modèle d’origine, mesure les semelles et vérifie le passage de la lame pendant la frappe. Le chargement normal associe ces trois clips à Cassim sur la Route de Bala. [Chargement et locomotion](../../src/engine/DesertScene.ts) · [Contact de combat](../../src/engine/BalaBattleScene.ts)
+Le contrôle réimporte le GLB, compare le rig et les actions au modèle d’origine, mesure les semelles et vérifie le passage de la lame pendant la frappe. Cet export et son fichier Blender servent de référence pour le [Cassim Mixamo désormais chargé sur la Route de Bala](cassim-mixamo-source.md).

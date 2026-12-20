@@ -6,6 +6,7 @@ import { bindCassimAnimations } from './DesertScene';
 
 const locomotionClips = ['PilotWalk', 'PilotRun'];
 const retargetedClips = [...locomotionClips, 'PilotSwordAttack', 'RokokoCalame'];
+const replacementClips = new Set([...locomotionClips, 'PilotSwordAttack']);
 
 async function loadAsset(name) {
   const asset = await readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
@@ -31,53 +32,79 @@ async function loadAsset(name) {
   return { scene, skin, clips: new Map(animations.map((clip) => [clip.name, clip])) };
 }
 
-function numbersMatch(expected, actual, tolerance = 0) {
-  return expected.length === actual.length
-    && expected.every((value, index) => Math.abs(value - actual[index]) <= tolerance);
-}
-
 let original;
 let pilot;
 beforeAll(async () => {
   [original, pilot] = await Promise.all([
-    loadAsset('cassim-opening'),
     loadAsset('cassim-retargeted'),
+    loadAsset('cassim-mixamo'),
   ]);
 });
 
-it('preserves the exported skeleton, skin weights and original animations', () => {
-  const boneTree = ({ bones }) => bones.map((bone) => [bone.name, bone.parent?.name]);
-  expect(boneTree(pilot.skin.skeleton)).toEqual(boneTree(original.skin.skeleton));
-  for (const [index, inverse] of original.skin.skeleton.boneInverses.entries()) {
-    const pilotInverse = pilot.skin.skeleton.boneInverses[index];
-    expect(numbersMatch(inverse.elements, pilotInverse.elements, 1e-5), `inverse bind matrix ${index}`).toBe(true);
-  }
-  for (const name of ['skinIndex', 'skinWeight']) {
-    const baseline = original.skin.geometry.getAttribute(name).array;
-    const exported = pilot.skin.geometry.getAttribute(name).array;
-    expect(numbersMatch(baseline, exported, 1e-6), name).toBe(true);
-  }
-  expect(pilot.scene.getObjectByName('BattleSword')?.parent?.name).toBe('HandR');
-  const originalContact = original.scene.getObjectByName('AbilityContact');
-  const retainedContact = pilot.scene.getObjectByName('AbilityContact');
-  const pilotContact = pilot.scene.getObjectByName('PilotSwordAttackContact');
-  expect(retainedContact.position.distanceTo(originalContact.position)).toBeLessThan(1e-5);
-  expect(pilotContact?.parent).toBe(retainedContact.parent);
-
-  const rokokoContact = pilot.scene.getObjectByName('RokokoCalameContact');
-  expect(rokokoContact?.parent).toBe(retainedContact.parent);
-  expect([...pilot.clips.keys()].sort()).toEqual([...original.clips.keys(), ...retargetedClips].sort());
-  for (const [name, baseline] of original.clips) {
-    const retained = pilot.clips.get(name);
-    expect(retained.duration, name).toBeCloseTo(baseline.duration, 5);
-    const retainedTracks = new Map(retained.tracks.map((track) => [track.name, track]));
-    expect(retainedTracks.size, name).toBe(baseline.tracks.length);
-    for (const track of baseline.tracks) {
-      const retainedTrack = retainedTracks.get(track.name);
-      expect(retainedTrack, `${name} ${track.name}`).toBeDefined();
-      expect(numbersMatch(track.times, retainedTrack.times, 1e-5), `${name} ${track.name} times`).toBe(true);
-      expect(numbersMatch(track.values, retainedTrack.values, 1e-4), `${name} ${track.name} values`).toBe(true);
+it('exports Cassim on the Mixamo skin with working finger chains, coat and gear', () => {
+  const { skeleton, geometry } = pilot.skin;
+  expect(skeleton.getBoneByName('mixamorigHips')).toBeDefined();
+  expect(skeleton.getBoneByName('mixamorigHead')).toBeDefined();
+  expect(skeleton.getBoneByName('CoatL')).toBeDefined();
+  expect(skeleton.getBoneByName('CoatR')).toBeDefined();
+  const deformBones = ['CoatL', 'CoatR'];
+  for (const [side, weapon] of [['Right', 'BattleSword'], ['Left', 'BattleCalame']]) {
+    const hand = skeleton.getBoneByName(`mixamorig${side}Hand`);
+    expect(hand).toBeDefined();
+    expect(pilot.scene.getObjectByName(weapon)?.parent).toBe(hand);
+    for (const digit of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) {
+      let parent = hand;
+      for (let segment = 1; segment <= 3; segment++) {
+        const name = `mixamorig${side}Hand${digit}${segment}`;
+        const bone = skeleton.getBoneByName(name);
+        expect(bone, name).toBeDefined();
+        expect(bone.parent, name).toBe(parent);
+        deformBones.push(name);
+        parent = bone;
+      }
     }
+    const toeName = `mixamorig${side}ToeBase`;
+    const toes = skeleton.getBoneByName(toeName);
+    expect(toes, toeName).toBeDefined();
+    expect(toes.parent, toeName).toBe(skeleton.getBoneByName(`mixamorig${side}Foot`));
+    deformBones.push(toeName);
+  }
+
+  const weights = geometry.getAttribute('skinWeight');
+  const indices = geometry.getAttribute('skinIndex');
+  expect(weights.count).toBe(geometry.getAttribute('position').count);
+  expect(weights.itemSize).toBe(4);
+  let worstWeightError = 0;
+  const usedBones = new Set();
+  for (let vertex = 0; vertex < weights.count; vertex++) {
+    let total = 0;
+    for (let channel = 0; channel < weights.itemSize; channel++) {
+      const weight = weights.getComponent(vertex, channel);
+      total += weight;
+      if (weight > 1e-6) usedBones.add(skeleton.bones[indices.getComponent(vertex, channel)]?.name);
+    }
+    worstWeightError = Math.max(worstWeightError, Math.abs(total - 1));
+  }
+  expect(worstWeightError).toBeLessThan(1e-4);
+  expect(usedBones).not.toContain(undefined);
+  expect([...usedBones]).toEqual(expect.arrayContaining(deformBones));
+});
+
+it('retains the existing motion names, timings and contact references used by Bala', () => {
+  expect([...pilot.clips.keys()].sort()).toEqual([...original.clips.keys()].sort());
+  for (const [name, baseline] of original.clips) {
+    const clip = pilot.clips.get(name);
+    expect(clip.validate(), name).toBe(true);
+    if (!replacementClips.has(name)) {
+      expect(clip.duration, name).toBeCloseTo(baseline.duration, 5);
+    }
+  }
+  const contactParent = pilot.scene.getObjectByName('AbilityContact')?.parent;
+  expect(contactParent).toBeDefined();
+  for (const name of ['AttackContact', 'AbilityContact', 'PilotSwordAttackContact', 'RokokoCalameContact']) {
+    const contact = pilot.scene.getObjectByName(name);
+    expect(contact?.parent, name).toBe(contactParent);
+    expect(contact.getWorldPosition(new Vector3()).z, name).toBeGreaterThan(0.25);
   }
 });
 
@@ -112,12 +139,44 @@ it.each([
   expect(actor.clips.get('PilotSwordAttack')).toBe(original.get('PilotSwordAttack'));
 });
 
-it.each(retargetedClips)('plays %s on the existing skin without moving the actor root', (name) => {
+it.each([
+  { hasClip: true, hasMarker: true },
+  { hasClip: true, hasMarker: false },
+  { hasClip: false, hasMarker: true },
+])('uses the cimeterre take only with its contact marker (clip=$hasClip marker=$hasMarker)', ({ hasClip, hasMarker }) => {
+  const root = new Group();
+  const attack = new AnimationClip('Attack', 1);
+  const sword = new AnimationClip('PilotSwordAttack', 0.8);
+  const ability = new AnimationClip('Ability', 1.1);
+  const originalContact = new Object3D();
+  originalContact.name = 'AttackContact';
+  root.add(originalContact);
+  const swordContact = new Object3D();
+  swordContact.name = 'PilotSwordAttackContact';
+  if (hasMarker) root.add(swordContact);
+  const clips = new Map([attack, ability, ...(hasClip ? [sword] : [])].map(clip => [clip.name, clip]));
+  const actor = { root, clips };
+
+  bindCassimAnimations(actor);
+
+  if (hasClip && hasMarker) {
+    expect(actor.attackContact).toBe(swordContact);
+    expect(clips.get('Attack')).toMatchObject({ name: 'Attack', duration: sword.duration });
+    expect(clips.get('OriginalAttack')).toBe(attack);
+  } else {
+    expect(actor.attackContact).toBeUndefined();
+    expect(clips.get('Attack')).toBe(attack);
+  }
+  expect(clips.get('Ability')).toMatchObject({ name: 'Ability', duration: attack.duration });
+  expect(actor.abilityContact?.marker).toBe(originalContact);
+});
+
+it.each(retargetedClips)('plays %s on the Mixamo skin without moving the actor root', (name) => {
   const clip = pilot.clips.get(name);
   expect(clip?.duration).toBeGreaterThan(0);
 
-  const hips = pilot.scene.getObjectByName('Pelvis');
-  const forearm = pilot.scene.getObjectByName(name === 'RokokoCalame' ? 'ForearmL' : 'ForearmR');
+  const hips = pilot.skin.skeleton.getBoneByName('mixamorigHips');
+  const forearm = pilot.skin.skeleton.getBoneByName(name === 'RokokoCalame' ? 'mixamorigLeftForeArm' : 'mixamorigRightForeArm');
   const rig = hips.parent;
   const mixer = new AnimationMixer(pilot.scene);
   const action = mixer.clipAction(clip).setLoop(LoopOnce, 1).play();
@@ -139,6 +198,89 @@ it.each(retargetedClips)('plays %s on the existing skin without moving the actor
     expect(hips.getWorldPosition(new Vector3()).distanceTo(hipsStart)).toBeLessThan(0.005);
     for (const [index, bone] of pilot.skin.skeleton.bones.entries()) {
       expect(bone.quaternion.angleTo(startingPose[index]), bone.name).toBeLessThan(0.015);
+    }
+  }
+  mixer.stopAllAction();
+});
+
+it('keeps the ankles and knees within a narrow stride throughout PilotRun', () => {
+  const { skeleton } = pilot.skin;
+  const hips = ['Left', 'Right'].map((side) => skeleton.getBoneByName(`mixamorig${side}UpLeg`));
+  const knees = ['Left', 'Right'].map((side) => skeleton.getBoneByName(`mixamorig${side}Leg`));
+  const ankles = ['Left', 'Right'].map((side) => skeleton.getBoneByName(`mixamorig${side}Foot`));
+  const leftPosition = new Vector3();
+  const rightPosition = new Vector3();
+  const width = ([left, right]) => Math.abs(left.getWorldPosition(leftPosition).x - right.getWorldPosition(rightPosition).x);
+
+  const clip = pilot.clips.get('PilotRun');
+  const mixer = new AnimationMixer(pilot.scene);
+  const action = mixer.clipAction(clip).setLoop(LoopOnce, 1).play();
+  action.clampWhenFinished = true;
+  const samples = 120;
+  let maxAnkleWidth = 0;
+  let maxKneeWidthRelativeToHips = 0;
+  for (let frame = 0; frame <= samples; frame++) {
+    mixer.setTime(clip.duration * frame / samples);
+    maxAnkleWidth = Math.max(maxAnkleWidth, width(ankles));
+    maxKneeWidthRelativeToHips = Math.max(maxKneeWidthRelativeToHips, width(knees) / width(hips));
+  }
+  mixer.stopAllAction();
+
+  expect(maxAnkleWidth, 'maximum ankle width in meters').toBeLessThan(0.20);
+  expect(maxKneeWidthRelativeToHips, 'maximum knee width relative to the hip width').toBeLessThanOrEqual(1.13);
+});
+
+it('keeps Cassim’s soles aligned through support and recovery', () => {
+  const { scene, skin, clips } = pilot;
+  const run = clips.get('PilotRun');
+  const position = skin.geometry.getAttribute('position');
+  const weights = skin.geometry.getAttribute('skinWeight');
+  const joints = skin.geometry.getAttribute('skinIndex');
+  const mixer = new AnimationMixer(scene);
+  const point = new Vector3();
+
+  function center(indices) {
+    const sum = new Vector3();
+    for (const index of indices) sum.add(skin.getVertexPosition(index, point));
+    return skin.localToWorld(sum.multiplyScalar(1 / indices.length));
+  }
+
+  mixer.clipAction(run).play();
+  for (const [side, first, last] of [['Left', 0.48, 0.71], ['Right', 0, 0.23]]) {
+    const footJoints = new Set(['Foot', 'ToeBase'].map((name) => (
+      skin.skeleton.bones.indexOf(skin.skeleton.getBoneByName(`mixamorig${side}${name}`))
+    )));
+    const sole = [];
+    for (let vertex = 0; vertex < position.count; vertex++) {
+      if (position.getY(vertex) > 0.04) continue;
+      let weight = 0;
+      for (let channel = 0; channel < joints.itemSize; channel++) {
+        if (footJoints.has(joints.getComponent(vertex, channel))) weight += weights.getComponent(vertex, channel);
+      }
+      if (weight >= 0.15) sole.push(vertex);
+    }
+    sole.sort((a, b) => position.getZ(a) - position.getZ(b));
+    const groupSize = Math.floor(sole.length * 0.23);
+    expect(groupSize, side).toBeGreaterThan(10);
+    const heel = sole.slice(0, groupSize);
+    const toe = sole.slice(-groupSize);
+    function bootAxis(phase) {
+      mixer.setTime(run.duration * phase);
+      scene.updateMatrixWorld(true);
+      return center(toe).sub(center(heel));
+    }
+
+    for (let sample = 0; sample <= 12; sample++) {
+      const phase = first + (last - first) * sample / 12;
+      const boot = bootAxis(phase);
+      expect(Math.abs(Math.atan2(boot.x, boot.z)) * 180 / Math.PI, `${side} at ${phase.toFixed(3)}`).toBeLessThan(10);
+    }
+    for (let sample = 0; sample < 60; sample++) {
+      const phase = sample / 60;
+      const boot = bootAxis(phase);
+      // When the boot rolls up in recovery, compare with the vertical plane of travel.
+      const deviation = Math.atan2(Math.abs(boot.x), Math.hypot(boot.y, boot.z)) * 180 / Math.PI;
+      expect(deviation, `${side} deviation from the plane of travel at ${phase.toFixed(3)}`).toBeLessThan(10);
     }
   }
   mixer.stopAllAction();
