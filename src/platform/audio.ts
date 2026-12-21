@@ -1,4 +1,5 @@
 import { platformStorage } from './storage';
+import type { OpeningSound } from '../engine/BalaOpeningScene';
 
 const muteKey = 'djinns.audio.muted';
 const audioDirectory = `${import.meta.env.BASE_URL}audio/`;
@@ -9,6 +10,7 @@ interface AudioMix {
   music: HTMLAudioElement;
   musicGain: GainNode;
   footsteps: AudioBuffer[];
+  breath: AudioBuffer;
   effects: Set<AudioBufferSourceNode>;
 }
 
@@ -59,6 +61,23 @@ export class GameAudio {
     this.playEffect(mix, mix.footsteps[this.lastFootstep], 0.07 + strength * 0.09, rate);
   }
 
+  public playOpeningSound(cue: OpeningSound, intensity: number): void {
+    const mix = this.mix;
+    if (!mix) return;
+    if (cue === 'breath') {
+      this.playEffect(mix, mix.breath, intensity * 0.28, 0.93);
+      return;
+    }
+    if (cue === 'gravel') {
+      this.playFootstep(intensity);
+      return;
+    }
+    if (mix.footsteps.length === 0) return;
+    this.lastFootstep = (this.lastFootstep + 1) % mix.footsteps.length;
+    const step = mix.footsteps[this.lastFootstep];
+    if (step) this.playEffect(mix, step, intensity * 0.27, 0.61 + 0.08 * Math.random(), 1300);
+  }
+
   private syncPlayback = (): void => {
     if (!this.active || this.soundMuted || document.hidden) {
       if (!this.mix) return;
@@ -94,7 +113,10 @@ export class GameAudio {
       context.createMediaElementSource(music).connect(musicGain);
       musicGain.connect(context.destination);
 
-      const mix: AudioMix = { context, music, musicGain, footsteps: [], effects: new Set() };
+      const mix: AudioMix = {
+        context, music, musicGain, footsteps: [],
+        breath: this.createBreath(context), effects: new Set(),
+      };
       this.mix = mix;
       void Promise.all(footstepFiles.map((file) => this.loadSound(context, file))).then((buffers) => {
         mix.footsteps = buffers.filter((buffer) => buffer !== null);
@@ -116,18 +138,43 @@ export class GameAudio {
     }
   }
 
-  private playEffect(mix: AudioMix, buffer: AudioBuffer, volume: number, rate: number): void {
+  private createBreath(context: AudioContext): AudioBuffer {
+    const length = Math.round(context.sampleRate * 0.82);
+    const buffer = context.createBuffer(1, length, context.sampleRate);
+    const samples = buffer.getChannelData(0);
+    let air = 0;
+    let body = 0;
+    for (let index = 0; index < length; index++) {
+      const phase = index / length;
+      const noise = Math.random() * 2 - 1;
+      air += (noise - air) * 0.051;
+      body += (air - body) * 0.008;
+      const snort = Math.sin(Math.PI * phase) ** 1.8 * (0.66 + Math.cos(phase * 31) * 0.22);
+      samples[index] = (air - body) * snort * 2;
+    }
+    return buffer;
+  }
+
+  private playEffect(mix: AudioMix, buffer: AudioBuffer, volume: number, rate: number, cutoff?: number): void {
     if (!this.active || this.soundMuted || document.hidden || mix.context.state !== 'running') return;
     const source = mix.context.createBufferSource();
     const gain = mix.context.createGain();
     source.buffer = buffer;
     source.playbackRate.value = rate;
     gain.gain.value = volume;
-    source.connect(gain).connect(mix.context.destination);
+    const lowpass = cutoff === undefined ? null : mix.context.createBiquadFilter();
+    if (lowpass && cutoff !== undefined) {
+      lowpass.frequency.value = cutoff;
+      source.connect(lowpass).connect(gain);
+    } else {
+      source.connect(gain);
+    }
+    gain.connect(mix.context.destination);
     mix.effects.add(source);
     source.onended = () => {
       mix.effects.delete(source);
       source.disconnect();
+      lowpass?.disconnect();
       gain.disconnect();
     };
     source.start();

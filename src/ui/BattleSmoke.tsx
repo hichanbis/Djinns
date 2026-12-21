@@ -75,13 +75,19 @@ export function BattleSmoke({ onCovered, onFinish }: BattleSmokeProps) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const length = reduced ? 240 : duration;
     const textures = !reduced && context ? [makeCloudTexture(1, 0), makeCloudTexture(19, 9), makeCloudTexture(33, 22)] : [];
-    const started = performance.now();
+    let started = performance.now();
     let covered = false;
     let frame = 0;
 
     function render(now: number) {
       if (!canvas) return;
-      const time = Math.min(1, (now - started) / length);
+      let time = Math.min(1, (now - started) / length);
+      const coverFrame = !covered && time >= coveredAt;
+      if (coverFrame) {
+        // Even when a frame is delayed, swap the scene with the viewport fully covered.
+        started = now - coveredAt * length;
+        time = coveredAt;
+      }
       const opacity = smooth(0.03, coveredAt - 0.04, time) * (1 - smooth(0.54, 0.91, time));
       canvas.style.backgroundColor = `rgba(27, 24, 28, ${opacity})`;
       if (context && textures.length > 0) {
@@ -108,7 +114,7 @@ export function BattleSmoke({ onCovered, onFinish }: BattleSmokeProps) {
         }
       }
 
-      if (!covered && time >= coveredAt) {
+      if (coverFrame) {
         covered = true;
         onCovered();
       }

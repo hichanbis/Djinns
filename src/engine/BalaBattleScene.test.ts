@@ -23,6 +23,42 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('places both teams in facing rows and restores that formation on retry', () => {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+  const scene = new BalaBattleScene(new PerspectiveCamera(), new Scene(),
+    (actor, x, z) => actor.root.position.set(x, 0, z),
+    { onImpact: vi.fn(), onComplete: vi.fn(), onFootstep: vi.fn() });
+  const [cassim, mahdi, captain, retainer] = [fighter(), fighter(), fighter(), fighter()];
+  [cassim, mahdi, captain, retainer].forEach((actor, index) => {
+    actor.root.position.set(index + 0.2, 0, -9 - index * 0.6);
+  });
+  scene.enter(cassim, mahdi, [captain, retainer]);
+
+  const marks = [cassim, mahdi, captain, retainer].map(actor => actor.root.position.clone());
+  expect(marks[0].x).toBe(marks[1].x);
+  expect(marks[2].x).toBe(marks[3].x);
+  expect(marks[0].z).toBe(marks[2].z);
+  expect(marks[1].z).toBe(marks[3].z);
+  expect(marks[2].x - marks[0].x).toBeGreaterThan(3.5);
+  expect(marks[1].z - marks[0].z).toBeGreaterThan(2);
+  expect(cassim.root.rotation.y).toBeCloseTo(Math.PI / 2);
+  expect(captain.root.rotation.y).toBeCloseTo(-Math.PI / 2);
+
+  const freshBattle = createAmbushBattle();
+  scene.sync({
+    ...freshBattle,
+    lastAction: { sequence: 1, actorId: 'cassim', commandId: 'defend', targetId: 'cassim',
+      kind: 'guard', amount: 0, defeated: false, blocked: false },
+  }, null);
+  cassim.root.position.set(0, 0, -4.5);
+  cassim.root.rotation.y = Math.PI;
+  scene.sync(freshBattle, null);
+
+  expect([cassim, mahdi, captain, retainer].map(actor => actor.root.position)).toEqual(marks);
+  expect(cassim.root.rotation.y).toBeCloseTo(Math.PI / 2);
+  scene.dispose();
+});
+
 it.each([
   { actorId: 'cassim', commandId: 'attack', hasAbility: true, swordMarker: false, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.033 },
   { actorId: 'cassim', commandId: 'attack', hasAbility: true, swordMarker: true, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.033 },

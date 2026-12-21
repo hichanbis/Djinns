@@ -7,10 +7,13 @@ import { SandDust } from './SandDust';
 export const cassimAttackContactPhase = 11 / 29;
 
 const combatantIds = ['cassim', 'mahdi', 'al-ras-leader', 'al-ras-left'];
+const rowOffset = 1.94;
+const fighterOffset = 1.25;
+const arenaZ = -4.5;
 const formation = [
-  [-1.45, 1.05, 0.96], [-2.4, -0.25, 1.15],
-  [1.25, -0.6, -0.88], [2.55, 0.32, -1.62],
-];
+  [-rowOffset, -fighterOffset, Math.PI / 2], [-rowOffset, fighterOffset, Math.PI / 2],
+  [rowOffset, -fighterOffset, -Math.PI / 2], [rowOffset, fighterOffset, -Math.PI / 2],
+] as const;
 
 interface Fighter {
   actor: Actor;
@@ -121,9 +124,7 @@ export class BalaBattleScene {
 
   public enter(cassim: Actor | null, mahdi: Actor | null, enemies: readonly Actor[]): void {
     if (!cassim || !mahdi || enemies.length !== 2) return;
-    this.center.copy(mahdi.root.position);
-    this.center.x = THREE.MathUtils.clamp(this.center.x + 1.4, -2.5, 2.5);
-    this.center.z -= 0.8;
+    this.center.set(0, 0, arenaZ);
     [cassim, mahdi, ...enemies].forEach((actor, index) => {
       const [x, z, heading] = formation[index];
       const fighter = {
@@ -135,8 +136,9 @@ export class BalaBattleScene {
       this.fighters.set(combatantIds[index], fighter);
       actor.root.visible = true;
       this.setGear(actor, true);
-      this.position(fighter, fighter.home.x, fighter.home.z, heading);
+      this.position(fighter, fighter.home.x, fighter.home.z, fighter.heading);
       fighter.home.copy(actor.root.position);
+      this.center.y += fighter.home.y / formation.length;
       this.play(fighter, 'BattleIdle', 0);
     });
     this.shot.reset(this.center);
@@ -455,7 +457,7 @@ export class BalaBattleScene {
     const target = this.highlightedTarget ? this.fighters.get(this.highlightedTarget) : undefined;
     const command = !beat && active && cameraTarget;
     if (command) this.faceTarget(active, cameraTarget, dt);
-    this.shot.update(dt, command ? { actor: active.actor.root.position, target: cameraTarget.actor.root.position } : null, beat);
+    this.shot.update(dt, beat, command ? cameraTarget.actor.root.position : undefined);
     this.dust.update(dt, viewportHeight);
     this.updateRing(this.activeRing, this.battle?.activeId);
     this.updateRing(this.targetRing, this.highlightedTarget);

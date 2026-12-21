@@ -211,9 +211,12 @@ export function BattleHUD({
                 );
               })}
             </ol>
+            {actor && !battle.lastAction && !activeMenu && !isPreviewing && (
+              <p className="battle-timeline-guide">La frise indique les prochains tours. Une attaque simple frappe sans délai.</p>
+            )}
             {previewCommand && plannedIndex >= 0 && (
               <span className="battle-preview-label" role="status">
-                {previewCommand.label} après {previewCommand.delay} {previewCommand.delay === 1 ? 'tour' : 'tours'}
+                Focus · {previewCommand.label} après {previewCommand.delay} {previewCommand.delay === 1 ? 'tour' : 'tours'}
               </span>
             )}
           </section>

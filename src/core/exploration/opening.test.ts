@@ -1,37 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import { advanceOpening, getOpeningLine, initialOpeningState, isLastOpeningLine, openingDialogue } from './opening';
+import {
+  advanceOpening, getOpeningLine, initialOpeningState, scene11Timeline,
+  type Scene11Beat,
+} from './opening';
 
 describe('Route de Bala opening', () => {
-  it('draws the captain’s sword after his threat and before Cassim responds', () => {
-    expect(initialOpeningState).toEqual({ phase: 'exploring' });
+  it('plays every staged action and spoken line in order before enabling battle', () => {
+    const expectedBeats: Scene11Beat[] = [
+      'arrival', 'return', 'relief', 'banter', 'purse', 'principle', 'offer-rein', 'debt',
+      'dry-reply', 'ridge', 'new-city', 'gravel', 'fresh-start', 'offscreen', 'flank',
+      'captain-draw', 'demand', 'protect', 'warning', 'battle-reframe',
+    ];
+    const lines: string[] = [];
+    let opening = initialOpeningState;
 
-    const firstLine = advanceOpening(initialOpeningState);
-    const secondLine = advanceOpening(firstLine);
-    const thirdLine = advanceOpening(secondLine);
-    const arrival = advanceOpening(thirdLine);
-    const threat = advanceOpening(arrival, 'ambush-arrived');
-    const draw = advanceOpening(threat);
-    const response = advanceOpening(draw, 'sword-drawn');
-    const battle = advanceOpening(response);
+    for (const beat of expectedBeats) {
+      expect(opening).toEqual({ phase: 'cinematic', beat });
+      const line = getOpeningLine(opening);
+      if (line) {
+        lines.push(line.text);
+        expect(scene11Timeline[beat].minimumSeconds).toBeGreaterThan(0);
+        expect(advanceOpening(opening, { type: 'cinematic-beat-finished', beat })).toBe(opening);
+        opening = advanceOpening(opening);
+      } else {
+        expect(scene11Timeline[beat].duration).toBeGreaterThan(0);
+        expect(advanceOpening(opening)).toBe(opening);
+        opening = advanceOpening(opening, { type: 'cinematic-beat-finished', beat });
+      }
+    }
 
-    expect(firstLine).toEqual({ phase: 'dialogue', lineIndex: 0 });
-    expect(secondLine).toEqual({ phase: 'dialogue', lineIndex: 1 });
-    expect(thirdLine).toEqual({ phase: 'dialogue', lineIndex: 2 });
-    expect(openingDialogue.map((line) => line.speaker)).toEqual(['Mahdi', 'Cassim', 'Mahdi']);
-    expect(arrival).toEqual({ phase: 'ambush' });
-    expect(getOpeningLine(arrival)).toBeNull();
-    expect(advanceOpening(arrival)).toBe(arrival);
-    expect(getOpeningLine(threat)?.speaker).toBe('Homme d’Al Ras');
-    expect(advanceOpening(threat, 'sword-drawn')).toBe(threat);
-    expect(draw).toEqual({ phase: 'draw-sword', nextLineIndex: 1 });
-    expect(getOpeningLine(draw)).toBeNull();
-    expect(advanceOpening(draw)).toBe(draw);
-    expect(getOpeningLine(response)?.text).toBe('Reste derrière moi, Mahdi.');
-    expect(advanceOpening(response, 'sword-drawn')).toBe(response);
-    expect(advanceOpening(threat, 'ambush-arrived')).toBe(threat);
-    expect(isLastOpeningLine(response)).toBe(true);
-    expect(battle).toEqual({ phase: 'battle' });
-    expect(advanceOpening(battle)).toBe(battle);
+    expect(lines).toEqual([
+      'Ah, ça va mieux !',
+      "Avoue que tu stressais pour rien, Cassim. Même les hommes d'Al Ras ne traverseraient pas ce désert pour quelques pièces d'or.",
+      "Al Ras se fiche de la distance, Mahdi. C'est une question de principe pour lui.",
+      "Tant qu'on n'aura pas remboursé la dette, il ne lâchera pas l'affaire. Remonte en selle, on ne traîne pas.",
+      'Toujours aussi joyeux...',
+      'On va enfin voir une nouvelle ville ! À Bala, personne ne connaît notre réputation.',
+      'On repart à zéro !',
+      'Vous repartez surtout à Damas.',
+      'Al Ras veut son or... et il veut avoir une petite conversation avec vous.',
+      'Reste derrière moi, Mahdi.',
+    ]);
+    expect(opening).toEqual({ phase: 'battle' });
+    expect(advanceOpening(opening)).toBe(opening);
+  });
+
+  it('ignores a delayed completion from the previous shot', () => {
+    const arrivalCompletion = { type: 'cinematic-beat-finished', beat: 'arrival' } as const;
+    const returnShot = advanceOpening(initialOpeningState, arrivalCompletion);
+
+    expect(returnShot).toEqual({ phase: 'cinematic', beat: 'return' });
+    expect(advanceOpening(returnShot, arrivalCompletion)).toBe(returnShot);
   });
 
   it('shows the riders escaping after victory before revealing Mahdi’s injury', () => {
