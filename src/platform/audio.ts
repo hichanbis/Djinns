@@ -64,8 +64,8 @@ export class GameAudio {
   public playOpeningSound(cue: OpeningSound, intensity: number): void {
     const mix = this.mix;
     if (!mix) return;
-    if (cue === 'breath') {
-      this.playEffect(mix, mix.breath, intensity * 0.28, 0.93);
+    if (cue === 'breath' || cue === 'gasp') {
+      this.playEffect(mix, mix.breath, intensity * (cue === 'gasp' ? 0.33 : 0.28), cue === 'gasp' ? 1.65 : 0.93);
       return;
     }
     if (cue === 'gravel') {
@@ -75,7 +75,10 @@ export class GameAudio {
     if (mix.footsteps.length === 0) return;
     this.lastFootstep = (this.lastFootstep + 1) % mix.footsteps.length;
     const step = mix.footsteps[this.lastFootstep];
-    if (step) this.playEffect(mix, step, intensity * 0.27, 0.61 + 0.08 * Math.random(), 1300);
+    if (!step) return;
+    if (cue === 'knee') this.playEffect(mix, step, intensity * 0.44, 0.74, 780);
+    else if (cue === 'scrape') this.playEffect(mix, step, intensity * 0.26, 0.84, 2200);
+    else this.playEffect(mix, step, intensity * 0.27, 0.61 + 0.08 * Math.random(), 1300);
   }
 
   private syncPlayback = (): void => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { advanceBattle, chooseBattleCommand, createAmbushBattle, type BattleCommandId } from './core/battle/ambush';
-import { advanceOpening, getOpeningLine, initialOpeningState, isLastOpeningLine, scene11Timeline, type Scene11Beat } from './core/exploration/opening';
+import { advanceOpening, getOpeningLine, initialOpeningState, scene11Timeline, scene12Timeline, type Scene11Beat, type Scene12Beat } from './core/exploration/opening';
 import { DesertScene, type SceneStatus } from './engine/DesertScene';
 import { GameAudio } from './platform/audio';
 import { BattleHUD } from './ui/BattleHUD';
@@ -61,7 +61,7 @@ interface OpeningGameProps {
 function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: OpeningGameProps) {
   const [opening, advance] = useReducer(advanceOpening, initialOpeningState);
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading');
-  const [advanceableBeat, setAdvanceableBeat] = useState<Scene11Beat | null>(null);
+  const [advanceableBeat, setAdvanceableBeat] = useState<Scene11Beat | Scene12Beat | null>(null);
   const [transition, setTransition] = useState<BattleTransition | null>(null);
   const [battle, setBattle] = useState(createAmbushBattle);
   const [impactedSequence, setImpactedSequence] = useState(0);
@@ -71,9 +71,11 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<DesertScene | null>(null);
   const line = getOpeningLine(opening);
-  const speaker = line?.speaker ?? null;
-  const lastLine = isLastOpeningLine(opening);
   const cinematicBeat = opening.phase === 'cinematic' ? opening.beat : undefined;
+  const aftermathBeat = opening.phase === 'aftermath' ? opening.beat : undefined;
+  const playedBeat = cinematicBeat ?? aftermathBeat;
+  const minimumSeconds = cinematicBeat ? scene11Timeline[cinematicBeat].minimumSeconds
+    : aftermathBeat ? scene12Timeline[aftermathBeat].minimumSeconds : undefined;
   const battleActive = opening.phase === 'battle';
   const action = battle.lastAction;
   const playingAction = action !== null && presentedSequence < action.sequence;
@@ -102,7 +104,7 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
           else advance({ type: 'cinematic-beat-finished', beat });
         },
         onOpeningSound: (cue, intensity) => audio.playOpeningSound(cue, intensity),
-        onEscapeFinished: () => advance('enemies-escaped'),
+        onAftermathBeatFinished: (beat) => advance({ type: 'aftermath-beat-finished', beat }),
         onBattleImpact: setImpactedSequence,
         onBattleBeatComplete: setPresentedSequence,
         onBattleHudAnchors: (anchors) => {
@@ -127,16 +129,14 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
   }, [audio]);
 
   useEffect(() => {
-    sceneRef.current?.updatePhase(opening.phase, speaker, cinematicBeat);
-  }, [opening.phase, speaker, cinematicBeat]);
+    sceneRef.current?.updatePhase(opening.phase, cinematicBeat, aftermathBeat, transition === 'leave');
+  }, [opening.phase, cinematicBeat, aftermathBeat, transition]);
 
   useEffect(() => {
-    if (!cinematicBeat || sceneStatus !== 'ready') return;
-    const minimum = scene11Timeline[cinematicBeat].minimumSeconds;
-    if (minimum === undefined) return;
-    const timer = window.setTimeout(() => setAdvanceableBeat(cinematicBeat), minimum * 1000);
+    if (!playedBeat || minimumSeconds === undefined || sceneStatus !== 'ready' || transition) return;
+    const timer = window.setTimeout(() => setAdvanceableBeat(playedBeat), minimumSeconds * 1000);
     return () => window.clearTimeout(timer);
-  }, [cinematicBeat, sceneStatus]);
+  }, [playedBeat, minimumSeconds, sceneStatus, transition]);
 
   useEffect(() => {
     if (!battleActive) return;
@@ -150,7 +150,7 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
   }, [battleActive, battle, playingAction, transition]);
 
   const canInteract = sceneStatus === 'ready' && !transition && line !== null
-    && (!cinematicBeat || advanceableBeat === cinematicBeat);
+    && advanceableBeat === playedBeat;
   const interact = useCallback(() => {
     if (canInteract) advance('advance');
   }, [canInteract]);
@@ -193,15 +193,14 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
 
   return (
     <main className="game-viewport" ref={viewportRef} aria-label="Route de Bala"
-      data-phase={opening.phase} data-beat={cinematicBeat} data-scene-status={sceneStatus}>
+      data-phase={opening.phase} data-beat={playedBeat} data-scene-status={sceneStatus}>
       <div ref={canvasHostRef} className="canvas-host" />
-      {!battleActive && opening.phase !== 'escape' && !transition && (
+      {!battleActive && !transition && (
         <GameHUD
           sceneStatus={sceneStatus}
           phase={opening.phase}
           readyToAdvance={canInteract}
           line={line}
-          isLastLine={lastLine}
           muted={muted}
           onToggleSound={onToggleSound}
           onInteract={interact}

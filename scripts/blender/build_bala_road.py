@@ -48,11 +48,13 @@ def terrain_height(x, y):
     )
     wind_ripples = math.sin(x * 1.55 - y * 2.4 + 0.9 * math.sin(y * 0.41 + x * 0.24))
     sand_ridges = 0.035 * wind_ripples * smoothstep(1.5, 7, distance)
-    return undulation + right_dune + left_shelf + outer_dunes + sand_ridges
+    crest = 1.2 * smoothstep(16, 23, y) * (1 - smoothstep(26, 36, y))
+    crest *= 1 - smoothstep(4, 18, distance)
+    return undulation + right_dune + left_shelf + outer_dunes + sand_ridges + crest
 
 
-PATH_LIGHT = color("dab184")
-PATH_DARK = color("b18158")
+PATH_LIGHT = color("e0bc93")
+PATH_DARK = color("bf956e")
 DUNE_LIGHT = color("d5a270")
 DUNE_DARK = color("ac7049")
 ROCK_LIGHT = color("cc9565")
@@ -69,7 +71,7 @@ def terrain_color(x, y, z):
     drift = 0.55 + 0.17 * math.sin(x * 0.45 + y * 0.64) + 0.12 * math.cos(y * 0.61)
     path = mix(PATH_DARK, PATH_LIGHT, dust)
     sand = mix(DUNE_DARK, DUNE_LIGHT, 0.35 * dust + 0.65 * drift)
-    color_at_point = mix(path, sand, smoothstep(1.2, 4.3, distance + 0.4 * math.sin(1.3 * y)))
+    color_at_point = mix(path, sand, smoothstep(1.1, 3.2, distance + 0.28 * math.sin(1.3 * y)))
     outcrop_shadow = (1 - smoothstep(-11, -6.5, x)) * (1 - smoothstep(25, 45, abs(y)))
     return mix(color_at_point, ROCK_DARK, outcrop_shadow * 0.22 * (1 - smoothstep(1.6, 3.5, z)))
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  advanceOpening, getOpeningLine, initialOpeningState, scene11Timeline,
-  type Scene11Beat,
+  advanceOpening, getOpeningLine, initialOpeningState, scene11Timeline, scene12Timeline,
+  type Scene11Beat, type Scene12Beat,
 } from './opening';
 
 describe('Route de Bala opening', () => {
@@ -53,23 +53,43 @@ describe('Route de Bala opening', () => {
     expect(advanceOpening(returnShot, arrivalCompletion)).toBe(returnShot);
   });
 
-  it('shows the riders escaping after victory before revealing Mahdi’s injury', () => {
+  it('stages the escape, injury and departure in order after the tutorial victory', () => {
     expect(advanceOpening(initialOpeningState, 'battle-won')).toBe(initialOpeningState);
 
-    const escape = advanceOpening({ phase: 'battle' }, 'battle-won');
-    expect(escape).toEqual({ phase: 'escape' });
-    expect(advanceOpening(escape)).toBe(escape);
-    expect(getOpeningLine(escape)).toBeNull();
-    const mahdiWound = advanceOpening(escape, 'enemies-escaped');
-    const cassimPoison = advanceOpening(mahdiWound);
-    const mahdiPurse = advanceOpening(cassimPoison);
-    const cassimBala = advanceOpening(mahdiPurse);
-    const complete = advanceOpening(cassimBala);
+    const expectedBeats: Scene12Beat[] = [
+      'retreat', 'purse', 'stumble', 'reveal', 'burn', 'catch', 'venom', 'cord', 'apology',
+      'support', 'mount', 'bala', 'departure', 'crest', 'hand',
+    ];
+    let opening = advanceOpening({ phase: 'battle' }, 'battle-won');
+    const lines: string[] = [];
+    for (const beat of expectedBeats) {
+      expect(opening).toEqual({ phase: 'aftermath', beat });
+      const finish = { type: 'aftermath-beat-finished', beat } as const;
+      const line = getOpeningLine(opening);
+      if (line) {
+        lines.push(line.text);
+        expect(scene12Timeline[beat].minimumSeconds).toBeGreaterThan(0);
+        expect(advanceOpening(opening, finish)).toBe(opening);
+        opening = advanceOpening(opening);
+      } else {
+        expect(scene12Timeline[beat].duration).toBeGreaterThan(0);
+        expect(advanceOpening(opening)).toBe(opening);
+        opening = advanceOpening(opening, finish);
+      }
+    }
 
-    expect(getOpeningLine(mahdiWound)?.speaker).toBe('Mahdi');
-    expect(getOpeningLine(cassimPoison)?.text).toContain('Du venin');
-    expect(getOpeningLine(cassimBala)?.text).toContain('Bala');
-    expect(complete).toEqual({ phase: 'complete' });
-    expect(advanceOpening(complete)).toBe(complete);
+    expect(lines).toEqual([
+      'Aïe... Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc...',
+      "Du venin… Je t'avais dit de rester derrière moi !",
+      'Désolé… en plus il a pris la bourse.',
+      "On s’en fiche de la bourse, tiens-toi à moi. Bala est au bout de cette route. On va trouver quelqu'un pour te soigner.",
+    ]);
+    expect(opening).toEqual({ phase: 'complete' });
+    expect(advanceOpening(opening)).toBe(opening);
+  });
+
+  it('ignores a completion from the first scene during the stolen purse shot', () => {
+    const purse = { phase: 'aftermath', beat: 'purse' } as const;
+    expect(advanceOpening(purse, { type: 'cinematic-beat-finished', beat: 'purse' })).toBe(purse);
   });
 });

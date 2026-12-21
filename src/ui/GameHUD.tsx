@@ -4,7 +4,6 @@ interface GameHUDProps {
   sceneStatus: 'loading' | 'ready' | 'error';
   phase: OpeningState['phase'];
   line: { speaker: string; text: string } | null;
-  isLastLine: boolean;
   readyToAdvance: boolean;
   muted: boolean;
   onInteract: () => void;
@@ -17,7 +16,6 @@ export function GameHUD({
   sceneStatus,
   phase,
   line,
-  isLastLine,
   readyToAdvance,
   muted,
   onInteract,
@@ -27,7 +25,6 @@ export function GameHUD({
 }: GameHUDProps) {
   const loadFailed = sceneStatus === 'error';
   const complete = sceneStatus === 'ready' && phase === 'complete';
-  const advanceLabel = isLastLine ? 'Terminer' : 'Continuer';
   const soundToggle = (
     <button
       type="button"
@@ -101,7 +98,7 @@ export function GameHUD({
               aria-disabled={!readyToAdvance}
               onClick={() => { if (readyToAdvance) onInteract(); }}
             >
-              {advanceLabel}
+              Continuer
               <kbd className="hud-key" aria-hidden="true">E</kbd>
             </button>
           )}

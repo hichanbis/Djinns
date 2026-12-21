@@ -131,7 +131,7 @@ Vaincre un djinn uniquement par les dégâts ne fait que le repousser temporaire
 
 ### 5.3 Commandes et ciblage en combat
 
-- Pendant le choix d’une commande, la caméra se place derrière le combattant actif et cadre la cible sélectionnée. Les commandes se répartissent autour du combattant selon la [maquette Combat-Commandes](../concept-art/Combat-Commandes.jpeg).
+- Pendant le choix d’une commande, la caméra se place derrière le combattant actif et cadre la cible sélectionnée. Les commandes se répartissent autour du combattant selon la [maquette Combat-Commandes](<../concept-art/Combat - Commandes.jpeg>).
 - Gauche et droite changent de cible depuis le menu de commandes. **Attaque** frappe directement la cible affichée. Les objets et aptitudes qui demandent une cible ouvrent leur sélection dédiée.
 - Chaque commande dispose d’un raccourci direct. L’interface affiche les touches clavier en l’absence de manette standard et les boutons de la manette lorsqu’elle est détectée.
 

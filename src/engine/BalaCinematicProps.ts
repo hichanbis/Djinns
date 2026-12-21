@@ -1,11 +1,20 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { CrouchingDromedary } from './CrouchingDromedary';
 import type { LoadedModel } from './modelLoader';
 
 type GroundHeight = (x: number, z: number) => number;
 type Leads = readonly [THREE.Vector3 | null, THREE.Vector3 | null];
 type Place = readonly [x: number, z: number];
+
+export interface DromedaryTravel {
+  position: THREE.Vector3;
+  heading: number;
+  distance: number;
+  speed: number;
+  crouch?: number;
+}
 
 const camp = {
   tree: [-4.5, -8.65],
@@ -254,7 +263,7 @@ function makeLeadGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-class Lead {
+export class Lead {
   readonly mesh: THREE.Mesh;
   private readonly droppedEnd = new THREE.Vector3();
   private readonly point = new THREE.Vector3();
@@ -272,7 +281,8 @@ class Lead {
     this.mesh.frustumCulled = false;
   }
 
-  update(dt: number, start: THREE.Vector3, held: THREE.Vector3 | null, sourceGround: number, heightAt: GroundHeight, tension: number): void {
+  update(dt: number, start: THREE.Vector3, held: THREE.Vector3 | null, sourceGround: number, heightAt: GroundHeight,
+    tension: number, droppedMark?: THREE.Vector3): void {
     if (held) {
       this.droppedEnd.copy(held);
       this.hasEnd = true;
@@ -280,7 +290,11 @@ class Lead {
       if (!this.hasEnd) {
         this.droppedEnd.set(start.x - 0.64, start.y, start.z - 0.37);
       }
-      if (!this.hasEnd || this.wasHeld) this.groundEnd = heightAt(this.droppedEnd.x, this.droppedEnd.z) + 0.04;
+      if (droppedMark) {
+        this.droppedEnd.x = THREE.MathUtils.damp(this.droppedEnd.x, droppedMark.x, 3.8, dt);
+        this.droppedEnd.z = THREE.MathUtils.damp(this.droppedEnd.z, droppedMark.z, 3.8, dt);
+      }
+      if (!this.hasEnd || this.wasHeld || droppedMark) this.groundEnd = heightAt(this.droppedEnd.x, this.droppedEnd.z) + 0.04;
       this.hasEnd = true;
       this.droppedEnd.y = THREE.MathUtils.damp(this.droppedEnd.y, this.groundEnd, 10, dt);
     }
@@ -311,6 +325,10 @@ class Lead {
     positions.needsUpdate = true;
     geometry.computeVertexNormals();
   }
+
+  getEnd(target: THREE.Vector3): THREE.Vector3 {
+    return target.copy(this.droppedEnd);
+  }
 }
 
 class RestingDromedary {
@@ -321,6 +339,7 @@ class RestingDromedary {
   private readonly idle?: THREE.AnimationAction;
   private readonly head?: THREE.Object3D;
   private readonly ears: THREE.Object3D[];
+  private readonly crouching: CrouchingDromedary;
   private readonly ridingReins: THREE.Object3D[] = [];
   private readonly pose = new Map<THREE.Object3D, THREE.Quaternion>();
   private readonly halter?: THREE.Mesh;
@@ -347,6 +366,7 @@ class RestingDromedary {
     this.idle = play('Idle', 1);
     if (this.idle) this.idle.time = this.offset;
     this.head = model.root.getObjectByName('head');
+    this.crouching = new CrouchingDromedary(this.root);
     this.ears = ['head_03', 'head_06']
       .map((name) => model.root.getObjectByName(name))
       .filter((object): object is THREE.Object3D => Boolean(object));
@@ -382,17 +402,32 @@ class RestingDromedary {
     const idle = THREE.MathUtils.smoothstep(time, 0.73, 1);
     const walk = THREE.MathUtils.smoothstep(time, 0.32, 0.68);
     const distance = this.curve.getLength() * progress;
+    if (this.idle && this.previousArrival > arrival) this.idle.time = this.offset;
+    this.previousArrival = arrival;
+    this.poseAt(dt, distance, idle, walk, alert);
+  }
+
+  travel(dt: number, { position, heading, distance, speed, crouch = 0 }: DromedaryTravel): void {
+    this.root.position.copy(position);
+    this.root.rotation.y = heading;
+    for (const rein of this.ridingReins) rein.visible = false;
+    const idle = 1 - THREE.MathUtils.smoothstep(speed, 0.01, 0.55);
+    const walk = 1 - THREE.MathUtils.smoothstep(speed, 1.8, 3.8);
+    this.poseAt(dt, distance, idle, walk, 0);
+    this.crouching.apply(crouch);
+  }
+
+  private poseAt(dt: number, distance: number, idle: number, walk: number, alert: number): void {
+    this.crouching.restore();
     if (this.run) {
-      this.run.time = (distance / 1.73 % 1) * this.run.getClip().duration;
+      this.run.time = THREE.MathUtils.euclideanModulo(distance / 1.73, 1) * this.run.getClip().duration;
       this.run.setEffectiveWeight((1 - walk) * (1 - idle));
     }
     if (this.walk) {
-      this.walk.time = (distance / 1.12 % 1) * this.walk.getClip().duration;
+      this.walk.time = THREE.MathUtils.euclideanModulo(distance / 1.12, 1) * this.walk.getClip().duration;
       this.walk.setEffectiveWeight(walk * (1 - idle));
     }
     this.idle?.setEffectiveWeight(idle);
-    if (this.idle && this.previousArrival > arrival) this.idle.time = this.offset;
-    this.previousArrival = arrival;
     for (const [bone, quaternion] of this.pose) bone.quaternion.copy(quaternion);
     this.mixer.update(dt);
     if (this.head) this.rotateBone(this.head, this.axis.set(0, 1, 0), alert * 0.14);
@@ -483,6 +518,8 @@ export class BalaCinematicProps {
   private readonly dromedaries: readonly [RestingDromedary, RestingDromedary];
   private readonly leads: readonly [Lead, Lead];
   private readonly leadAnchor = new THREE.Vector3();
+  private readonly spareLeadMark = new THREE.Vector3();
+  private readonly spareLeadOffset = new THREE.Vector3(0.58, 0, -0.78);
 
   constructor(environment: THREE.Group, scene: THREE.Scene, camel: LoadedModel, private readonly heightAt: GroundHeight) {
     this.root.name = 'Bala roadside camp';
@@ -520,6 +557,34 @@ export class BalaCinematicProps {
       if (!lead.mesh.visible) continue;
       lead.update(dt, mount.getLeadAnchor(this.leadAnchor), leads?.[index] ?? null, mount.root.position.y, this.heightAt, alert);
     }
+  }
+
+  updateJourney(dt: number, mounts: readonly [DromedaryTravel, DromedaryTravel], lead: THREE.Vector3 | null): void {
+    this.poseJourneyMounts(dt, mounts);
+    this.updateJourneyLeads(dt, lead);
+  }
+
+  poseJourneyMounts(dt: number, mounts: readonly [DromedaryTravel, DromedaryTravel]): void {
+    this.dromedaries.forEach((mount, index) => mount.travel(dt, mounts[index]));
+  }
+
+  journeyLeadEnd(target: THREE.Vector3): THREE.Vector3 {
+    return this.leads[0].getEnd(target);
+  }
+
+  updateJourneyLeads(dt: number, lead: THREE.Vector3 | null): void {
+    for (let index = 0; index < this.dromedaries.length; index += 1) {
+      const mount = this.dromedaries[index];
+      const line = this.leads[index];
+      line.mesh.visible = true;
+      const dropped = index === 1 ? this.spareLeadMark.copy(mount.root.position).add(this.spareLeadOffset) : undefined;
+      line.update(dt, mount.getLeadAnchor(this.leadAnchor), index === 0 ? lead : null,
+        mount.root.position.y, this.heightAt, 0, dropped);
+    }
+  }
+
+  groundY(x: number, z: number): number {
+    return this.heightAt(x, z);
   }
 
   dispose(): void {

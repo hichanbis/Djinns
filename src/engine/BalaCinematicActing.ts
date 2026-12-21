@@ -2,12 +2,22 @@ import * as THREE from 'three';
 import { clone as cloneRig, retargetClip } from 'three/addons/utils/SkeletonUtils.js';
 
 type Side = 'Left' | 'Right';
-type Landmark = 'head' | 'waist' | 'leftHand' | 'rightHand' | 'leftForearm' | 'rightForearm' | 'leftPalm' | 'rightPalm';
+type Landmark = 'head' | 'waist' | 'leftHand' | 'rightHand' | 'leftForearm' | 'rightForearm' | 'leftPalm' | 'rightPalm' | 'rightShoulder';
 
 interface HandCue {
   /** World-space position of the wrist joint. */
   target: THREE.Vector3;
   grip?: number;
+  /** Track a mounted moving contact in the same frame once its pose has blended in. */
+  followContact?: boolean;
+  /** Outward normal of the contacted surface. The palm faces into it. */
+  surfaceNormal?: THREE.Vector3;
+  /** Preferred world-space direction from the wrist toward the fingers. */
+  fingersToward?: THREE.Vector3;
+  /** Keep the palm in line with the solved forearm while orienting its grip. */
+  followForearm?: boolean;
+  /** World-space direction for bending an elbow away from the torso. */
+  elbowToward?: THREE.Vector3;
 }
 
 export interface BalaActingCues {
@@ -29,6 +39,7 @@ interface Arm {
   elbow: THREE.Bone;
   wrist: THREE.Bone;
   knuckle: THREE.Bone;
+  palmFrame: THREE.Quaternion;
   fingers: FingerJoint[];
   side: number;
   weight: number;
@@ -51,9 +62,18 @@ function createArm(root: THREE.Object3D, side: Side): Arm {
   const middle = bone(root, `${side}HandMiddle1`);
   const wristPosition = wrist.getWorldPosition(new THREE.Vector3());
   const knuckle = (digit: string) => bone(root, `${side}Hand${digit}1`).getWorldPosition(new THREE.Vector3());
-  const palmForward = knuckle('Middle').sub(wristPosition);
+  const palmForward = knuckle('Middle').sub(wristPosition).normalize();
   const palmAcross = knuckle('Index').sub(knuckle('Pinky'));
   const palmNormal = palmAcross.cross(palmForward).normalize().multiplyScalar(side === 'Left' ? -1 : 1);
+  const frame = new THREE.Matrix4().makeBasis(
+    palmNormal.clone().cross(palmForward).normalize(),
+    palmNormal,
+    palmForward,
+  );
+  // The wrist's bind axes differ across the imported hands. Calibrate from the
+  // finger roots so a contact pose has the same meaning on every character.
+  const palmFrame = new THREE.Quaternion().setFromRotationMatrix(frame).invert()
+    .multiply(wrist.getWorldQuaternion(new THREE.Quaternion())).normalize();
   const fingers = ['Index', 'Middle', 'Ring', 'Pinky'].flatMap((digit) => [1, 2, 3].map((segment) => {
     const joint = bone(root, `${side}Hand${digit}${segment}`);
     const axis = joint.getWorldQuaternion(new THREE.Quaternion()).invert();
@@ -65,6 +85,7 @@ function createArm(root: THREE.Object3D, side: Side): Arm {
     elbow: bone(root, `${side}ForeArm`),
     wrist,
     knuckle: middle,
+    palmFrame,
     fingers,
     side: side === 'Left' ? 1 : -1,
     weight: 0,
@@ -96,6 +117,11 @@ export class BalaCinematicActing {
   private readonly reachDirection = new THREE.Vector3();
   private readonly elbowDirection = new THREE.Vector3();
   private readonly palm = new THREE.Vector3();
+  private readonly contactFrame = new THREE.Matrix4();
+  private readonly contactNormal = new THREE.Vector3();
+  private readonly contactForward = new THREE.Vector3();
+  private readonly contactAcross = new THREE.Vector3();
+  private readonly contactRotation = new THREE.Quaternion();
   private yaw = 0;
   private pitch = 0;
   private gazeWeight = 0;
@@ -115,7 +141,7 @@ export class BalaCinematicActing {
     this.right = createArm(root, 'Right');
     for (const joint of [
       this.neck, this.head, this.torso,
-      this.left.upper, this.left.elbow, this.right.upper, this.right.elbow,
+      this.left.upper, this.left.elbow, this.left.wrist, this.right.upper, this.right.elbow, this.right.wrist,
       ...[...this.left.fingers, ...this.right.fingers].map(({ bone }) => bone),
     ]) this.joints.set(joint, joint.quaternion.clone());
   }
@@ -132,6 +158,7 @@ export class BalaCinematicActing {
       rightHand: this.right.wrist,
       leftForearm: this.left.elbow,
       rightForearm: this.right.elbow,
+      rightShoulder: this.right.upper,
     };
     return points[name].getWorldPosition(out);
   }
@@ -197,7 +224,7 @@ export class BalaCinematicActing {
     arm.weight = THREE.MathUtils.lerp(arm.weight, cue ? 1 : 0, blend);
     arm.grip = THREE.MathUtils.lerp(arm.grip, THREE.MathUtils.clamp(cue?.grip ?? 0, 0, 1), blend);
     if (arm.weight < 0.001) return;
-    if (cue) arm.target.lerp(cue.target, wasReleased ? 1 : blend);
+    if (cue) arm.target.lerp(cue.target, wasReleased || cue.followContact ? 1 : blend);
 
     arm.upper.getWorldPosition(this.shoulder);
     arm.elbow.getWorldPosition(this.elbow);
@@ -215,6 +242,7 @@ export class BalaCinematicActing {
     this.wristTarget.copy(this.shoulder).addScaledVector(this.reachDirection, reach);
     // An outward, low elbow keeps the hand clear of the coat even on cross-body reaches.
     this.elbowDirection.set(arm.side * 0.75, -1, -0.21).applyQuaternion(this.actorRotation);
+    if (cue?.elbowToward) this.elbowDirection.copy(cue.elbowToward);
     this.elbowDirection.addScaledVector(this.reachDirection, -this.elbowDirection.dot(this.reachDirection)).normalize();
     this.sourceDirection.subVectors(this.elbow, this.shoulder);
     this.sourceDirection.addScaledVector(this.reachDirection, -this.sourceDirection.dot(this.reachDirection));
@@ -231,6 +259,32 @@ export class BalaCinematicActing {
     this.sourceDirection.subVectors(this.wrist, this.elbow).normalize();
     this.aimDirection.subVectors(this.wristTarget, this.elbow).normalize();
     this.rotate(arm.elbow, this.rotation.setFromUnitVectors(this.sourceDirection, this.aimDirection));
+    const fingersToward = cue?.fingersToward;
+    if (cue?.surfaceNormal && (fingersToward || cue.followForearm)) {
+      this.contactNormal.copy(cue.surfaceNormal).normalize().negate();
+      this.aimDirection.subVectors(this.wristTarget, this.elbow).normalize();
+      if (cue.followForearm) {
+        this.contactForward.copy(this.aimDirection);
+        this.contactNormal.addScaledVector(this.contactForward, -this.contactNormal.dot(this.contactForward)).normalize();
+      } else if (fingersToward) {
+        this.contactForward.copy(fingersToward)
+          .addScaledVector(this.contactNormal, -fingersToward.dot(this.contactNormal)).normalize();
+        const bend = this.contactForward.angleTo(this.aimDirection);
+        if (bend > 0.96) {
+          this.contactForward.lerp(this.aimDirection, 1 - 0.96 / bend).normalize();
+          this.contactNormal.addScaledVector(this.contactForward, -this.contactNormal.dot(this.contactForward)).normalize();
+        }
+      }
+      this.contactAcross.crossVectors(this.contactNormal, this.contactForward);
+      if (this.contactAcross.lengthSq() > 0.00001) {
+        this.contactFrame.makeBasis(this.contactAcross, this.contactNormal, this.contactForward);
+        arm.elbow.getWorldQuaternion(this.parentRotation).invert();
+        this.contactRotation.setFromRotationMatrix(this.contactFrame)
+          .multiply(arm.palmFrame).premultiply(this.parentRotation).normalize();
+        // Blend the contact with the clip. Avoid an instantaneous palm flip.
+        arm.wrist.quaternion.slerp(this.contactRotation, arm.weight);
+      }
+    }
     for (const finger of arm.fingers) {
       finger.bone.quaternion.multiply(this.rotation.setFromAxisAngle(finger.curlAxis, finger.curl * arm.grip));
     }

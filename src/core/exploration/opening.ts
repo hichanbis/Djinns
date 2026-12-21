@@ -3,7 +3,7 @@ interface OpeningLine {
   text: string;
 }
 
-type Scene11Entry =
+type CinematicEntry =
   | { duration: number; line?: never; minimumSeconds?: never }
   | { line: OpeningLine; minimumSeconds: number; duration?: never };
 
@@ -75,61 +75,71 @@ const script = {
     line: { speaker: 'Cassim', text: 'Reste derrière moi, Mahdi.' },
   },
   'battle-reframe': { duration: 1.75 },
-} satisfies Record<string, Scene11Entry>;
+} satisfies Record<string, CinematicEntry>;
 
 export type Scene11Beat = keyof typeof script;
-export const scene11Timeline: Readonly<Record<Scene11Beat, Scene11Entry>> = script;
+export const scene11Timeline: Readonly<Record<Scene11Beat, CinematicEntry>> = script;
 const scene11Order = Object.keys(script) as Scene11Beat[];
 
 export type OpeningState =
   | { phase: 'cinematic'; beat: Scene11Beat }
   | { phase: 'battle' }
-  | { phase: 'escape' }
-  | { phase: 'aftermath'; lineIndex: number }
+  | { phase: 'aftermath'; beat: Scene12Beat }
   | { phase: 'complete' };
 
 export type OpeningAction =
   | 'advance'
   | 'battle-won'
-  | 'enemies-escaped'
-  | { type: 'cinematic-beat-finished'; beat: Scene11Beat };
+  | { type: 'cinematic-beat-finished'; beat: Scene11Beat }
+  | { type: 'aftermath-beat-finished'; beat: Scene12Beat };
 
 export const initialOpeningState: OpeningState = { phase: 'cinematic', beat: 'arrival' };
 
 // Scène 1.2 — La lame empoisonnée.
-const aftermathDialogue: readonly OpeningLine[] = [
-  {
-    speaker: 'Mahdi',
-    text: 'Aïe… Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc…',
+const woundScript = {
+  retreat: { duration: 4.4 },
+  purse: { duration: 0.95 },
+  stumble: { duration: 1.45 },
+  reveal: { duration: 1.5 },
+  burn: {
+    minimumSeconds: 1.7,
+    line: { speaker: 'Mahdi', text: 'Aïe... Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc...' },
   },
-  {
-    speaker: 'Cassim',
-    text: 'Du venin… Je t’avais dit de rester derrière moi !',
+  catch: { duration: 1.0 },
+  venom: {
+    minimumSeconds: 1.1,
+    line: { speaker: 'Cassim', text: "Du venin… Je t'avais dit de rester derrière moi !" },
   },
-  {
-    speaker: 'Mahdi',
-    text: 'Désolé… en plus il a pris la bourse.',
+  cord: { duration: 0.8 },
+  apology: {
+    minimumSeconds: 0.9,
+    line: { speaker: 'Mahdi', text: 'Désolé… en plus il a pris la bourse.' },
   },
-  {
-    speaker: 'Cassim',
-    text: 'On s’en fiche de la bourse, tiens-toi à moi. Bala est juste derrière cette crête. On va trouver quelqu’un pour te soigner.',
+  support: { duration: 3.9 },
+  mount: { duration: 5.6 },
+  bala: {
+    minimumSeconds: 1.5,
+    line: { speaker: 'Cassim', text: "On s’en fiche de la bourse, tiens-toi à moi. Bala est au bout de cette route. On va trouver quelqu'un pour te soigner." },
   },
-];
+  departure: { duration: 3.2 },
+  crest: { duration: 3.8 },
+  hand: { duration: 1.9 },
+} satisfies Record<string, CinematicEntry>;
+
+export type Scene12Beat = keyof typeof woundScript;
+export const scene12Timeline: Readonly<Record<Scene12Beat, CinematicEntry>> = woundScript;
+const scene12Order = Object.keys(woundScript) as Scene12Beat[];
 
 export function getOpeningLine(state: OpeningState): OpeningLine | null {
   if (state.phase === 'cinematic') return scene11Timeline[state.beat].line ?? null;
-  return state.phase === 'aftermath' ? aftermathDialogue[state.lineIndex] ?? null : null;
-}
-
-export function isLastOpeningLine(state: OpeningState): boolean {
-  return state.phase === 'aftermath' && state.lineIndex === aftermathDialogue.length - 1;
+  return state.phase === 'aftermath' ? scene12Timeline[state.beat].line ?? null : null;
 }
 
 export function advanceOpening(state: OpeningState, action: OpeningAction = 'advance'): OpeningState {
   if (state.phase === 'cinematic') {
     const beat = scene11Timeline[state.beat];
     const advanceLine = action === 'advance' && beat.line !== undefined;
-    const finishTimedBeat = typeof action === 'object'
+    const finishTimedBeat = typeof action === 'object' && action.type === 'cinematic-beat-finished'
       && action.beat === state.beat && beat.duration !== undefined;
     if (!advanceLine && !finishTimedBeat) return state;
 
@@ -137,10 +147,16 @@ export function advanceOpening(state: OpeningState, action: OpeningAction = 'adv
     return next === undefined ? { phase: 'battle' } : { phase: 'cinematic', beat: next };
   }
 
-  if (action === 'battle-won' && state.phase === 'battle') return { phase: 'escape' };
-  if (action === 'enemies-escaped' && state.phase === 'escape') return { phase: 'aftermath', lineIndex: 0 };
-  if (action === 'advance' && state.phase === 'aftermath') {
-    return isLastOpeningLine(state) ? { phase: 'complete' } : { ...state, lineIndex: state.lineIndex + 1 };
+  if (action === 'battle-won' && state.phase === 'battle') return { phase: 'aftermath', beat: 'retreat' };
+  if (state.phase === 'aftermath') {
+    const beat = scene12Timeline[state.beat];
+    const advanceLine = action === 'advance' && beat.line !== undefined;
+    const finishTimedBeat = typeof action === 'object' && action.type === 'aftermath-beat-finished'
+      && action.beat === state.beat && beat.duration !== undefined;
+    if (!advanceLine && !finishTimedBeat) return state;
+
+    const next = scene12Order[scene12Order.indexOf(state.beat) + 1];
+    return next === undefined ? { phase: 'complete' } : { phase: 'aftermath', beat: next };
   }
   return state;
 }

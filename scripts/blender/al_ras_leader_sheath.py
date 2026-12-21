@@ -226,8 +226,9 @@ class LeaderScabbard:
 
         apply_pose(rig, guard)
         ground_pose(rig, body, soles, plant=True)
-        grip.place_limbs(None, upright=True)
+        grip.place_limbs(None)
         self.guard = sword.matrix_world.copy()
+        self.guard_right_pole = (self.right.forearm.head - self.right.arm.head).normalized()
         self.cleared = None
 
     def hold_pommel(self):
@@ -284,7 +285,8 @@ class LeaderScabbard:
         right_on_sword = self.drawn.matrix_world @ self.main_wrist
         right_target = right_target.lerp(right_on_sword.translation, settle)
         right_rotation = brace_rotation.slerp(right_on_sword.to_quaternion(), settle)
-        self.right.place(right_target, right_rotation, pressure=.74 + .26 * settle, pole=right_pole)
+        self.right.place(right_target, right_rotation, pressure=.74 + .26 * settle,
+                         pole=right_pole.lerp(self.guard_right_pole, settle))
         return error
 
 

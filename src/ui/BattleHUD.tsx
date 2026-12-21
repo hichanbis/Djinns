@@ -11,7 +11,7 @@ import {
   type BattleCommandId,
 } from '../core/battle/ambush';
 import { battleCommandBindings, useBattleControls } from '../platform/battleControls';
-import portraitSheet from '../../references/concept-art/Cassim et Mahdi contre les hommes d\'Al Ras.jpeg';
+import portraitSheet from '../../references/concept-art/Storypanel - Chapitre 1 Acte  2.jpeg';
 import './battleHUD.css';
 
 interface BattleHUDProps {

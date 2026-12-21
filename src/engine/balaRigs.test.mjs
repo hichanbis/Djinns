@@ -5,6 +5,8 @@ import { expect, it } from 'vitest';
 import { setCaptainSwordVisibility } from './DesertScene';
 import { BalaCinematicActing, retargetBalaMotion } from './BalaCinematicActing';
 import { BalaOpeningScene } from './BalaOpeningScene';
+import { BalaWoundActing } from './BalaWoundActing';
+import { BalaWoundRetreat } from './BalaWoundRetreat';
 
 function readAsset(name) {
   return readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
@@ -111,6 +113,93 @@ it('keeps Cassim’s grip in front as he turns and passes a lead to Mahdi', asyn
   expectFront(leadEnds[0], 'Cassim’s remaining lead under tension');
 });
 
+it('boards both riders, takes the purse into the desert and leaves the broken cord with Mahdi', async () => {
+  const stage = new Scene();
+  const [captain, guard, mahdi, first, second] = await Promise.all([
+    'al-ras-leader-mixamo', 'al-ras-axe-mixamo', 'mahdi-mixamo', 'bala-camel', 'bala-camel',
+  ].map(async (name) => {
+    const { scene, animations } = await loadAnimatedRig(name);
+    const root = new Group();
+    const terrainPivot = new Group();
+    terrainPivot.add(scene);
+    root.add(terrainPivot);
+    stage.add(root);
+    return {
+      root, terrainPivot, clips: new Map(animations.map(clip => [clip.name, clip])),
+      mixer: new AnimationMixer(scene), playing: new Set(),
+    };
+  }));
+  const purse = new Object3D();
+  mahdi.root.getObjectByName('mixamorigHips').add(purse);
+  purse.position.set(-0.215, 0.079, 0.076);
+  const retreat = new BalaWoundRetreat({
+    scene: stage, fugitives: [captain, guard], mounts: [first, second], mahdi, purse,
+    place: (actor, x, z) => actor.root.position.set(x, 0, z),
+    play(actor, name) {
+      const clip = actor.clips.get(name) ?? actor.clips.get('Idle');
+      if (actor.currentAction?.getClip() === clip) return;
+      actor.mixer.stopAllAction();
+      actor.currentAction = actor.mixer.clipAction(clip).reset().play();
+      actor.playing = new Set([actor.currentAction]);
+    },
+  });
+  retreat.begin();
+  expect(retreat.purse).toBe(purse);
+  expect(purse.parent).toBe(stage);
+  expect(purse.visible).toBe(false);
+  expect(retreat.brokenCord.visible).toBe(true);
+  retreat.update('retreat', 0.47, 1 / 60);
+  expect(captain.root.parent).toBe(stage);
+  expect(guard.root.position.z).toBeLessThan(-10);
+  const stirrup = second.root.getObjectByName('Left_brass_stirrup');
+  const ankle = guard.root.getObjectByName('mixamorigLeftFoot');
+  const captainHip = captain.root.getObjectByName('mixamorigHips');
+  const captainSeat = first.root.getObjectByName('RiderSocket');
+  let closestStirrup = Infinity;
+  for (let frame = 30; frame <= 60; frame++) {
+    retreat.update('retreat', frame / 60, 1 / 60);
+    if (captain.root.parent === captainSeat) {
+      expect(captainHip.getWorldPosition(new Vector3()).y - captainSeat.getWorldPosition(new Vector3()).y)
+        .toBeLessThan(0.26);
+    }
+    if (frame > 40 && frame < 49) {
+      const step = stirrup.localToWorld(stirrup.geometry.boundingBox.getCenter(new Vector3()));
+      closestStirrup = Math.min(closestStirrup, step.distanceTo(ankle.getWorldPosition(new Vector3())));
+    }
+  }
+  expect(closestStirrup).toBeLessThan(0.13);
+  expect(captain.root.parent).toBe(first.root.getObjectByName('RiderSocket'));
+  expect(guard.root.parent).toBe(second.root.getObjectByName('RiderSocket'));
+  expect(guard.root.position.length()).toBeLessThan(0.001);
+  const mounts = [first, second];
+  const starts = mounts.map(({ root }) => root.position.clone());
+  retreat.update('purse', 0.4, 1 / 60);
+  const wrist = guard.root.getObjectByName('mixamorigLeftHand').getWorldPosition(new Vector3());
+  expect(purse.position.distanceTo(wrist)).toBeLessThan(0.14);
+  expect(purse.visible).toBe(true);
+  retreat.update('stumble', 0.7, 1 / 60);
+  mounts.forEach(({ root }, index) => {
+    expect(root.position.x).toBeLessThan(starts[index].x - 3);
+    expect(root.position.z).toBeGreaterThan(starts[index].z);
+  });
+  const midway = mounts.map(({ root }) => root.position.clone());
+  retreat.update('reveal', 0.65, 1 / 60);
+  mounts.forEach(({ root }, index) => {
+    const escape = root.position.clone().sub(midway[index]);
+    // Bala lies down the negative Z axis. Both riders break the opposite way.
+    expect(escape.z).toBeGreaterThan(4);
+    expect(Math.cos(root.rotation.y)).toBeGreaterThan(0.75);
+  });
+  retreat.update('reveal', 0.9, 1 / 60);
+  expect(second.root.visible).toBe(false);
+  expect(purse.visible).toBe(false);
+  const offered = new Vector3(-1, 0.7, -9);
+  retreat.cordInHand(offered);
+  expect(retreat.brokenCord.position).toEqual(offered);
+  retreat.cordInHand();
+  expect(retreat.brokenCord.position.distanceTo(offered)).toBeGreaterThan(1);
+});
+
 it('reuses the resident walk and ride without changing the source or recipient rigs', async () => {
   const [{ scene: cassim, animations: cassimClips }, { scene: mahdi }, { scene: captain, animations: captainClips }] = await Promise.all([
     loadAnimatedRig('cassim-mixamo'),
@@ -151,6 +240,88 @@ it('reuses the resident walk and ride without changing the source or recipient r
   mixer.setTime(0.1);
   expect(position(mahdi, 'LeftLeg').x - position(mahdi, 'RightLeg').x).toBeGreaterThan(0.38);
   expect(position(mahdi, 'Hips').y - position(mahdi, 'LeftLeg').y).toBeLessThan(0.29);
+});
+
+it('holds the wounded kneel through the reveal and lifts Mahdi to the saddle mark', async () => {
+  const stage = new Scene();
+  const [cassim, mahdi] = await Promise.all(['cassim-mixamo', 'mahdi-mixamo'].map(async (name) => {
+    const { scene, animations } = await loadAnimatedRig(name);
+    const root = new Group();
+    const terrainPivot = new Group();
+    terrainPivot.add(scene);
+    root.add(terrainPivot);
+    stage.add(root);
+    return { root, terrainPivot, clips: new Map(animations.map(clip => [clip.name, clip])),
+      mixer: new AnimationMixer(scene), playing: new Set() };
+  }));
+  const walk = cassim.clips.get('PilotWalk');
+  cassim.clips.set('Walk', walk);
+  mahdi.clips.set('Walk', retargetBalaMotion(cassim.terrainPivot.children[0], mahdi.terrainPivot.children[0], walk, 'Walk'));
+  const sounds = [];
+  const scene = new BalaWoundActing(cassim, mahdi, {
+    place: (actor, x, z) => actor.root.position.set(x, 0, z),
+    footstep() {},
+    sound: cue => sounds.push(cue),
+  });
+  const mount = new Vector3(0.62, 0, -7.5);
+  scene.begin(new Vector3(0.21, 0, -10.53), new Vector3(-1.01, 0, -9.29), mount,
+    new Vector3(-4, 1.8, -20));
+  const playBeat = (beat, duration) => {
+    const frames = Math.ceil(duration * 60);
+    for (let frame = 1; frame <= frames; frame++) {
+      scene.update(beat, duration * frame / frames, frame / frames, duration / frames);
+    }
+  };
+  const joint = (actor, name) => actor.root.getObjectByName(`mixamorig${name}`).getWorldPosition(new Vector3());
+  const height = (actor) => joint(actor, 'Hips').y;
+  const wound = mahdi.root.getObjectByName('BattleWound');
+  playBeat('retreat', 0.6);
+  const standing = height(mahdi);
+  const cassimStanding = height(cassim);
+  const beforePursuit = cassim.root.position.clone();
+  scene.update('stumble', 0.26, 0.18, 0.26);
+  expect(cassim.root.position.distanceTo(beforePursuit)).toBeGreaterThan(0.20);
+  playBeat('stumble', 1.45);
+  expect(wound.visible).toBe(false);
+  expect(height(mahdi)).toBeLessThan(standing - 0.15);
+  expect(sounds).toEqual(['scrape', 'knee']);
+  playBeat('reveal', 1.5);
+  expect(wound.visible).toBe(true);
+  expect(height(mahdi)).toBeLessThan(standing - 0.15);
+  expect(height(cassim)).toBeLessThan(cassimStanding - 0.14);
+  const head = actor => actor.root.getObjectByName('mixamorigHead').getWorldPosition(new Vector3());
+  expect(head(cassim).distanceTo(head(mahdi))).toBeGreaterThan(0.25);
+  expect(scene.woundPoint(new Vector3()).distanceTo(mahdi.root.position)).toBeLessThan(1.05);
+  const plantedAnkle = joint(mahdi, 'RightFoot');
+  for (let frame = 1; frame <= 27; frame++) {
+    scene.update('catch', frame / 60, frame / 60, 1 / 60);
+    expect(joint(mahdi, 'RightFoot').distanceTo(plantedAnkle)).toBeLessThan(0.05);
+  }
+  const supportPalm = joint(mahdi, 'LeftHandMiddle1');
+  expect(supportPalm.y).toBeLessThan(0.12);
+  playBeat('cord', 0.8);
+  expect(scene.cordHand.distanceTo(mahdi.root.position)).toBeLessThan(1.12);
+  // During the assisted walk every stride has a stance foot at sole height.
+  // Its ankle must stay on the same mark while the body passes over it.
+  const duration = 3.9;
+  let stance;
+  for (let frame = 1; frame <= duration * 60; frame++) {
+    const progress = frame / (duration * 60);
+    scene.update('support', frame / 60, progress, 1 / 60);
+    if (progress >= 0.53 && progress <= 0.56) {
+      stance ??= joint(mahdi, 'LeftFoot');
+      expect(joint(mahdi, 'LeftFoot').distanceTo(stance)).toBeLessThan(0.06);
+    }
+    if (progress > 0.5 && progress < 0.98) {
+      const ankle = Math.min(joint(mahdi, 'LeftFoot').y, joint(mahdi, 'RightFoot').y);
+      expect(ankle, `stance at ${progress.toFixed(2)}`).toBeLessThan(0.14);
+      expect(ankle).toBeGreaterThan(0.06);
+    }
+  }
+  expect(height(mahdi)).toBeGreaterThan(standing - 0.05);
+  expect(mahdi.root.position.clone().setY(0).distanceTo(mount)).toBeLessThan(0.005);
+  expect(cassim.root.position.clone().setY(0).distanceTo(new Vector3(0.22, 0, -7.82))).toBeLessThan(0.005);
+  expect(scene.cordHand).toBeUndefined();
 });
 
 function distanceToPropSurface(prop, point) {
@@ -642,6 +813,27 @@ it('raises the captain’s cleared sword directly into guard with room for his h
   mixer.setTime(0);
   scene.updateMatrixWorld(true);
   expect(final.rotation.angleTo(combatSword.getWorldQuaternion(new Quaternion()))).toBeLessThan(radians(7));
+});
+
+it('keeps the captain’s right wrist from folding back along the forearm', async () => {
+  const { scene, animations } = await loadAnimatedRig('al-ras-leader-mixamo');
+  const mixer = new AnimationMixer(scene);
+  const clips = [
+    'ApproachSheathed', 'DrawGreatSword', 'BattleIdle', 'Guard', 'Walk',
+    'BattleAdvance', 'BattleRetreat', 'Attack', 'Brace', 'Hit', 'Dodge', 'Ride',
+  ];
+  for (const name of clips) {
+    const clip = animations.find((animation) => animation.name === name);
+    const action = mixer.clipAction(clip).setLoop(LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.play();
+    for (const [sample, time] of quarterFrameSamples(clip).entries()) {
+      mixer.setTime(time);
+      scene.updateMatrixWorld(true);
+      expect(wristBend(scene, 'Right'), `${name} sample ${sample}`).toBeLessThan(85 * Math.PI / 180);
+    }
+    mixer.stopAllAction();
+  }
 });
 
 it('keeps the captain’s support wrist on the two-handed grip during his attack and guard', async () => {

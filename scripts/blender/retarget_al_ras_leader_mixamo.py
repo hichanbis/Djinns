@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -142,7 +142,7 @@ def drive_lunge(rig, strength):
         thigh, shin, foot = (rig.pose.bones[mixamo(side + part)] for part in ("UpLeg", "Leg", "Foot"))
         feet.append((thigh, shin, foot, foot.head.copy(), foot.matrix.to_quaternion(), shin.head - thigh.head))
     hips = rig.pose.bones[HIPS]
-    hips.location += hips.bone.matrix_local.to_quaternion().inverted() @ (Vector((0, -.12, -.024)) * strength)
+    hips.location += hips.bone.matrix_local.to_quaternion().inverted() @ (Vector((0, -.18, -.024)) * strength)
     bpy.context.view_layer.update()
     for thigh, shin, foot, position, rotation, pole in feet:
         aim_limb(thigh, shin, position, pole)
@@ -161,6 +161,21 @@ def plant_defeat(rig, body, left_sole, phase):
         set_orientation(foot, rotation)
 
 
+def grip_pole(arm, forearm, wrist, palm, pole):
+    """Keep the original elbow side, turning it towards a straight wrist."""
+    shoulder_to_hand = (wrist - arm.head).normalized()
+    bend = (pole - shoulder_to_hand * pole.dot(shoulder_to_hand)).normalized()
+    anatomical = -(palm - shoulder_to_hand * palm.dot(shoulder_to_hand)).normalized()
+    if not bend.length_squared or not anatomical.length_squared:
+        return pole
+    angle = math.atan2(shoulder_to_hand.dot(bend.cross(anatomical)), bend.dot(anatomical))
+    current = (wrist - forearm.head).angle(palm)
+    # Avoid switching elbow sides when the alternate pole points directly
+    # against the authored bend.
+    turn = 1.05 * math.sin(angle) * ease((current - .30) / .70)
+    return Quaternion(shoulder_to_hand, turn) @ bend
+
+
 class TwoHandedGrip:
     def __init__(self, rig, weapon, guard):
         self.weapon = weapon
@@ -171,9 +186,15 @@ class TwoHandedGrip:
         self.right_palm = self.right.bone.matrix_local.inverted() @ rest_center
         rest_center.x *= -1
         self.left_palm = self.left.bone.matrix_local.inverted() @ rest_center
+        self.forward = {}
+        for side, hand in (("Right", self.right), ("Left", self.left)):
+            knuckle = self.bones[mixamo(side + "HandMiddle1")].bone.head_local
+            self.forward[side] = (hand.bone.matrix_local.inverted() @ knuckle).normalized()
         self.left_axis = self.left.bone.matrix_local.to_quaternion().inverted() @ grip_axis(LEADER.source, "L")
         position = self.weapon.matrix_world.copy()
-        position.translation += position.to_3x3() @ (Vector(LEADER.grip) - RIGHT_GRIP)
+        center = position @ Vector(LEADER.grip)
+        position = position @ Quaternion(SHAFT, math.radians(168)).to_matrix().to_4x4()
+        position.translation += center - position @ RIGHT_GRIP
         self.weapon.matrix_world = position
         bpy.context.view_layer.update()
         self.weapon_in_hand = self.right.matrix.to_quaternion().inverted() @ self.weapon.matrix_world.to_quaternion()
@@ -186,6 +207,7 @@ class TwoHandedGrip:
         axis = orientation @ self.left_axis
         shaft = blade_frame @ SHAFT
         aligned = axis.rotation_difference(shaft if axis.dot(shaft) > 0 else -shaft) @ orientation
+        aligned = Quaternion(shaft, math.radians(42)) @ aligned
         self.left_orientation = blade_frame.inverted() @ aligned
         wrist_offset = self.left_orientation @ self.left_palm
         self.target = marker_on(weapon, "LeftHandGrip", LEFT_GRIP - wrist_offset / LEADER.weapon_scale)
@@ -210,14 +232,6 @@ class TwoHandedGrip:
                 reference = self.bones[joint].bone.matrix_local.to_quaternion()
                 self.fingers[joint] = reference.inverted() @ curls[old] @ reference
 
-    def orient_shaft(self):
-        rotation = self.right.matrix.to_quaternion()
-        current = self.weapon.matrix_world.to_quaternion() @ SHAFT
-        left_palm = self.left.matrix @ self.left_palm
-        right_palm = self.right.matrix @ self.right_palm
-        desired = (left_palm - right_palm).normalized()
-        set_orientation(self.right, current.rotation_difference(desired) @ rotation)
-
     def orient_attack(self, frame):
         for (start, first), (end, last) in zip(self.attack_axes, self.attack_axes[1:]):
             if frame <= end:
@@ -234,23 +248,12 @@ class TwoHandedGrip:
                 self.bones[joint].rotation_quaternion = self.bones[joint].rotation_quaternion.slerp(rotation, strength)
         bpy.context.view_layer.update()
 
-    def place_support(self, strength, pole):
-        arm, forearm = (self.bones[mixamo("Left" + part)] for part in ("Arm", "ForeArm"))
-        target = self.left.head.lerp(self.target.matrix_world.translation, strength)
-        rotation = self.left.matrix.to_quaternion().slerp(self.weapon.matrix_world.to_quaternion() @ self.left_orientation, strength)
-        aim_limb(arm, forearm, target, pole)
-        set_orientation(self.left, rotation)
-        self.curl("Left", strength)
-        return (self.left.head - target).length
-
-    def place_limbs(self, attack_frame, *, upright=False):
+    def place_limbs(self, attack_frame, *, brace=0):
         right_arm, right_forearm = (self.bones[mixamo("Right" + part)] for part in ("Arm", "ForeArm"))
         left_arm, left_forearm = (self.bones[mixamo("Left" + part)] for part in ("Arm", "ForeArm"))
         if attack_frame is None:
-            if upright:
-                set_orientation(self.right, self.ready_orientation @ self.weapon_in_hand.inverted())
-            else:
-                self.orient_shaft()
+            sword = self.ready_orientation @ Quaternion(SHAFT, math.radians(-60) * brace)
+            set_orientation(self.right, sword @ self.weapon_in_hand.inverted())
         else:
             clearance = ease((attack_frame - 3) / 4) * ease((12 - attack_frame) / 2)
             if clearance:
@@ -260,21 +263,31 @@ class TwoHandedGrip:
             self.orient_attack(attack_frame)
         target = self.target.matrix_world.translation.copy()
         reach = left_arm.length + left_forearm.length - .014
-        offset = target - left_arm.head
         blend = ease(attack_frame / 4) * ease((ATTACK_INTERVALS - attack_frame) / 5) if attack_frame is not None else 0
-        if offset.length > reach or blend:
-            # Give the support hand room without changing the blade heading.
-            correction = offset.normalized() * min(0, reach - offset.length)
-            orientation = self.right.matrix.to_quaternion()
-            pole = (right_forearm.head - right_arm.head).normalized().lerp(Vector((-.75, .10, -.65)).normalized(), blend)
-            aim_limb(right_arm, right_forearm, self.right.head + correction, pole)
-            set_orientation(self.right, orientation)
-            target = self.target.matrix_world.translation.copy()
+        # Give the support hand room, then move the elbow around the hand
+        # instead of letting the fixed sword heading fold the wrist back.
+        orientation = self.right.matrix.to_quaternion()
+        pole = (right_forearm.head - right_arm.head).normalized().lerp(Vector((-.75, .10, -.65)).normalized(), blend)
+        wrist = self.right.head.copy()
+        palm = orientation @ self.forward["Right"]
+        if brace:
+            neutral_elbow = wrist - palm * right_forearm.length - right_arm.head
+            neutral_wrist = right_arm.head + neutral_elbow.normalized() * right_arm.length + palm * right_forearm.length
+            bend = (wrist - right_forearm.head).angle(palm)
+            wrist = wrist.lerp(neutral_wrist, .72 * ease((bend - .85) / .70))
+        offset = target + wrist - self.right.head - left_arm.head
+        wrist += offset.normalized() * min(0, reach - offset.length)
+        pole = grip_pole(right_arm, right_forearm, wrist, palm, pole)
+        aim_limb(right_arm, right_forearm, wrist, pole)
+        set_orientation(self.right, orientation)
+        target = self.target.matrix_world.translation.copy()
         pole = left_forearm.head - left_arm.head if attack_frame is None else Vector((.75, .10, -.65))
         if attack_frame is not None:
             pole = (left_forearm.head - left_arm.head).normalized().lerp(pole.normalized(), blend)
+        orientation = self.weapon.matrix_world.to_quaternion() @ self.left_orientation
+        pole = grip_pole(left_arm, left_forearm, target, orientation @ self.forward["Left"], pole)
         aim_limb(left_arm, left_forearm, target, pole)
-        set_orientation(self.left, self.weapon.matrix_world.to_quaternion() @ self.left_orientation)
+        set_orientation(self.left, orientation)
         for joint, rotation in self.fingers.items():
             self.bones[joint].rotation_quaternion = rotation
         bpy.context.view_layer.update()
@@ -287,8 +300,14 @@ def bake(rig, body, grip, sheath, name, samples, soles, left_sole):
     animation.action = action
     previous = {}
     grips = []
-    for index, pose in enumerate(samples):
-        frame = index + 1
+    # Resolve the closed two-handed chain at 60 Hz through the swing. Baking
+    # two independent arm chains at 30 Hz lets the support hand drift between keys.
+    step = 1 if name == "Attack" else 2
+    for frame_index in range(0, (len(samples) - 1) * 2 + 1, step):
+        index, half = divmod(frame_index, 2)
+        pose = samples[index].blend(samples[index + 1], .5) if half else samples[index]
+        index += half * .5
+        frame = frame_index + 1
         bpy.context.scene.frame_set(frame)
         apply_pose(rig, pose)
         contact = ease((index - 9) / 4) * ease((19 - index) / 6) if name == "Attack" else 0
@@ -300,7 +319,8 @@ def bake(rig, body, grip, sheath, name, samples, soles, left_sole):
             plant_defeat(rig, body, left_sole, index / (len(samples) - 1))
             ground_pose(rig, body, soles, plant=False)
         if name in ARMED:
-            grips.append(grip.place_limbs(index if name == "Attack" else None, upright=name in LOOPS))
+            brace = ease(index / (len(samples) - 1)) if name == "Brace" else 0
+            grips.append(grip.place_limbs(index if name == "Attack" else None, brace=brace))
         if name in SHEATHED:
             error = sheath.hold_pommel()
             if error > .035:
@@ -308,7 +328,7 @@ def bake(rig, body, grip, sheath, name, samples, soles, left_sole):
                 print(f"Pommel {tuple(sheath.pommel.matrix_world.translation)}, shoulder {tuple(arm.arm.head)}, wrist {tuple(arm.hand.head)}, reach {arm.arm.length + arm.forearm.length:.3f} m", flush=True)
                 raise ValueError(f"{name} cannot reach the sheathed pommel at {index}: {error:.4f} m")
         if name == "DrawGreatSword":
-            error = sheath.draw(index)
+            error = sheath.draw(int(index))
             if index == DRAW_SWAP:
                 gap = (sheath.drawn.matrix_world.translation - sheath.sheathed.matrix_world.translation).length
                 print(f"Draw swap: {gap:.6f} m blade alignment error at frame {DRAW_SWAP + 1}", flush=True)
@@ -408,6 +428,7 @@ def rebuild(folder, archive, args):
     sheath = LeaderScabbard(rig, sword, grip, guard, clips["Idle"][0], body, soles)
     approach = load_take(folder / INTRO_WALK, rig, "ApproachSheathed", 31)
     clips = intro_clips(clips, approach) | clips
+    bpy.context.scene.render.fps = 60
     for name, samples in clips.items():
         bake(rig, body, grip, sheath, name, samples, soles, left_sole)
     export_leader(rig, body, (sword, sheath.drawn, sheath.scabbard, sheath.sheathed, sheath.hanger), args)

@@ -11,8 +11,8 @@ interface Shot {
 }
 
 const shots = {
-  'arrivee': { position: [-5.45, 1.18, 0.55], target: [0.8, 1.67, -0.5], fov: 50, drift: [-0.25, 0.13, 0.68] },
-  'halte': { position: [-4.6, 2.29, -1.4], target: [1.01, 1.49, -8.1], fov: 52, drift: [0.2, 0.06, -0.4] },
+  'arrivee': { position: [-1.22, 2.77, 6.05], target: [0.8, 1.67, -1.55], fov: 48, drift: [-0.23, 0.16, 0.5] },
+  'halte': { position: [-0.35, 2.85, -0.38], target: [0.84, 1.72, -8.5], fov: 47, drift: [-0.18, 0.12, -0.28] },
   'souffle': { position: [-0.5, 1.76, -9.5], target: [1.35, 1.99, -8.5], fov: 42 },
   'arbre': { position: [-5.64, 1.71, -5.34], target: [-2.55, 1.13, -9.62], fov: 44, drift: [0.12, 0, -0.15] },
   'freres': { position: [-3.45, 1.76, -11.4], target: [-0.34, 1.16, -9.89], fov: 44, drift: [-0.11, 0.03, -0.07] },
@@ -20,7 +20,7 @@ const shots = {
   'cassim': { position: [-1.47, 1.56, -8.8], target: [-0.03, 1.38, -10.27], fov: 39 },
   'longe': { position: [-2.56, 1.55, -11.73], target: [-0.4, 1.09, -9.83], fov: 39 },
   'passage': { position: [-2.17, 1.31, -10.88], target: [-0.36, 1.04, -9.92], fov: 34 },
-  'bala': { position: [-1.22, 1.81, -7.18], target: [-0.25, 1.39, -11.9], fov: 44 },
+  'bala': { position: [-1.42, 1.91, -6.68], target: [-0.33, 1.53, -11.76], fov: 43 },
   'oreille': { position: [-0.32, 2.15, -9.65], target: [1.35, 2.01, -8.5], fov: 36 },
   'mahdi': { position: [0.53, 1.56, -10.88], target: [-0.83, 1.33, -9.22], fov: 37, drift: [-0.05, 0.025, -0.1] },
   'embuscade': { position: [-2.45, 2.19, -7.15], target: [1.0, 1.04, -9.86], fov: 48 },
@@ -110,8 +110,14 @@ export class BalaOpeningCamera {
       }
     }
     // At the draw, pulling the lens back on portrait crosses the retainer’s axe.
-    const portraitDolly = key === 'lame' ? 0.12 : 0.54;
+    const portraitDolly = key === 'lame' ? 0.12 : key === 'halte' ? 0.84 : 0.54;
     this.position.sub(this.target).multiplyScalar(1 + portrait * portraitDolly).add(this.target);
+    if (key === 'arrivee') {
+      this.target.x -= portrait * 1.12;
+      this.position.x += portrait * 0.22;
+    }
+    if (key === 'halte') this.target.x += 0.28 + portrait * 0.47;
+    if (key === 'bala') this.target.x -= portrait * 0.6;
     this.position.x += dx * motion;
     this.position.y += dy * motion + portrait * 0.22;
     this.position.z += dz * motion;
@@ -120,7 +126,8 @@ export class BalaOpeningCamera {
     this.camera.position.copy(this.from).lerp(this.position, transition);
     this.aim.copy(this.fromAim).lerp(this.target, transition);
     this.camera.lookAt(this.aim);
-    const fov = lerp(this.fromFov, shot.fov + portrait * 7, transition);
+    const portraitFov = key === 'halte' ? 19 : key === 'arrivee' ? 15 : key === 'bala' ? 12 : 7;
+    const fov = lerp(this.fromFov, shot.fov + portrait * portraitFov, transition);
     if (Math.abs(fov - this.camera.fov) > 0.005) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();

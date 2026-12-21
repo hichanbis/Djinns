@@ -3,9 +3,10 @@ import { scene11Timeline, type Scene11Beat } from '../core/exploration/opening';
 import { BalaCinematicActing, retargetBalaMotion } from './BalaCinematicActing';
 import type { BalaCinematicProps } from './BalaCinematicProps';
 import { BalaOpeningCamera } from './BalaOpeningCamera';
+import { balaGate } from './BalaSkyline';
 import type { Actor, ActorMotion } from './DesertScene';
 
-export type OpeningSound = 'hoof' | 'breath' | 'gravel';
+export type OpeningSound = 'hoof' | 'breath' | 'gravel' | 'scrape' | 'knee' | 'gasp';
 
 interface Direction {
   place(actor: Actor, x: number, z: number): void;
@@ -20,7 +21,6 @@ const up = point(0, 1, 0);
 const captainRelease = 10 / 48;
 const leaveTreeAt = 0.21;
 
-const towerSide = point(0.1, 1.65, -22);
 const roadBehind = point(0.25, 1.8, 1);
 const noiseSource = point(3.65, 1.28, -12.56);
 const lookoutBeats = new Set<Scene11Beat>(['arrival', 'return', 'relief', 'banter']);
@@ -98,6 +98,10 @@ export class BalaOpeningScene {
     this.time = 0;
     this.finished = false;
     this.cue = 0;
+  }
+
+  public get coinPurse(): THREE.Object3D {
+    return this.purse;
   }
 
   public leave(): void {
@@ -192,7 +196,7 @@ export class BalaOpeningScene {
     const hearsThreat = beat === 'gravel' || beat === 'fresh-start' || beat === 'offscreen';
     const mahdiLook = beforeTalk && approach < 0.85 ? this.targets[8].set(0.08, 0, -9.53)
       : beat === 'ridge' && progress <= 0.34 ? cassim.root.position
-        : beat === 'ridge' || beat === 'new-city' || beat === 'gravel' ? towerSide
+        : beat === 'ridge' || beat === 'new-city' || beat === 'gravel' ? balaGate
         : flank > 0 ? this.targets[8].set(flank > 0.72 ? 0.1 : 3.65, 0, flank > 0.72 ? -7.7 : -12.56)
           : cassim.root.position;
     if (protect > 0) {
@@ -244,7 +248,7 @@ export class BalaOpeningScene {
     const cassimLook = beat === 'purse' ? purse : behind ? roadBehind
       : checksFlank ? this.head(guard, this.targets[9])
       : towardsNoise ? noiseSource : afterReveal ? this.head(captain, this.targets[9]) : mahdiHead;
-    const mahdiLook = beat === 'ridge' || beat === 'new-city' || beat === 'gravel' ? towerSide
+    const mahdiLook = beat === 'ridge' || beat === 'new-city' || beat === 'gravel' ? balaGate
       : beat === 'offscreen' && this.time > 0.22 ? noiseSource
         : checksRein ? mahdiPose.landmark('rightPalm', this.targets[10])
           : beat === 'flank' && progress < 0.73 ? noiseSource

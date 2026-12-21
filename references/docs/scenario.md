@@ -100,9 +100,9 @@
 
 *Cassim aide Mahdi à prendre appui sur l’étrier, puis le hisse sur la selle. Mahdi bascule en avant. Cassim le retient et monte derrière lui. Il lui fait passer un bras autour du sien avant de prendre les rênes.*
 
-- **Cassim (le visage fermé) :** « On s’en fiche de la bourse, tiens-toi à moi. Bala est juste derrière cette crête. On va trouver quelqu'un pour te soigner. »
+- **Cassim (le visage fermé) :** « On s’en fiche de la bourse, tiens-toi à moi. Bala est au bout de cette route. On va trouver quelqu'un pour te soigner. »
 
-*Mahdi serre l’avant-bras de son frère. Cassim attend de sentir sa prise avant de lancer le chameau. Ils remontent la piste. Au sommet, les remparts de Bala apparaissent. Mahdi relève la tête à peine assez longtemps pour les voir, puis s’appuie de nouveau contre Cassim. Sa main glisse sur la manche. Cassim la rattrape.*
+*Mahdi serre l’avant-bras de son frère. Cassim attend de sentir sa prise avant de lancer le chameau. Ils partent en direction des remparts de Bala. Mahdi relève la tête à peine assez longtemps pour les voir, puis s’appuie de nouveau contre Cassim. Sa main glisse sur la manche. Cassim la rattrape.*
 
 # Chapitre 2 — Imposteurs à Bala (Exploration, premier donjon léger & premier choc magique)
 
