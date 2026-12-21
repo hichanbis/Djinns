@@ -21,7 +21,8 @@ description: Reproduire un défaut ou vérifier un changement dans Djinns avec V
 
 1. Déclencher la cinématique dans le jeu par le parcours normal. Capturer au moins une image par plan à un moment représentatif du geste ou du regard prévu. Pour un raccord délicat ou une caméra en mouvement, capturer aussi les images utiles de part et d’autre de la coupe ou aux extrémités du mouvement.
 2. Numéroter les captures dans l’ordre de lecture et les ouvrir pour les inspecter, côte à côte si possible. Comparer au scénario le cadrage, la lisibilité des gestes et des regards et la continuité des positions, de l’axe et de la direction du mouvement entre les plans.
-3. Rejouer la séquence à vitesse normale pour contrôler la durée des plans, les coupes, la synchronisation avec les dialogues et les sons, et la transition vers le gameplay. Après correction, reprendre les captures des plans touchés et revoir leurs raccords avec les plans voisins. Joindre au bilan les images utiles pour examiner le résultat.
+3. Pour un geste de contact, ouvrir les captures en plein format. Examiner l’approche, la prise, le relâchement et la pose finale selon les phases du geste. Inspecter la silhouette, les articulations et les intersections avec le corps ou les accessoires. Utiliser un second angle si le cadrage masque une partie du geste.
+4. Rejouer la séquence à vitesse normale pour contrôler la durée des plans, les coupes, la synchronisation avec les dialogues et les sons, et la transition vers le gameplay. Après correction, reprendre les captures aux mêmes instants et dans le même cadrage, puis revoir leurs raccords avec les plans voisins. Joindre au bilan les images utiles pour examiner le résultat.
 
 ## Inspection d’un asset important
 
