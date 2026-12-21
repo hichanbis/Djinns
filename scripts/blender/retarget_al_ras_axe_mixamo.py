@@ -283,7 +283,7 @@ def main():
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     source_path = ROOT / "sources/3d/al-ras-axe-bala.blend"
     paths = (source_path, *vars(args).values())
-    protected = {source_path, ROOT / "public/models/al-ras-axe-bala.glb"}
+    protected = {source_path, ROOT / "sources/3d/archives/al-ras-axe-bala.glb"}
     if len({path.resolve() for path in paths}) != len(paths) or {args.blend.resolve(), args.glb.resolve()} & protected:
         parser.error("The original Bala axeman is a migration input and must remain distinct from the outputs")
     bpy.ops.wm.open_mainfile(filepath=str(source_path), use_scripts=False, load_ui=False)

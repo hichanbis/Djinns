@@ -3,27 +3,27 @@ name: djinns-blender-threejs
 description: Préparer, exporter, réimporter et intégrer un GLB animé de Djinns dans Three.js, puis contrôler son rendu et sa lecture dans le jeu.
 ---
 
-# Préparer un GLB animé pour Djinns
+# Préparer et intégrer un GLB cel-shadé pour Djinns
 
-Lire le GDD et les concept arts approuvés qui concernent l'asset. Suivre les conventions de production 3D d'[AGENTS.md](../../../AGENTS.md). Pour créer ou corriger le rig, le skinning ou les mouvements, utiliser le [skill Rigging et animation de Djinns](../djinns-rigging-animation/SKILL.md).
+Lire le [GDD §5.1](../../../references/docs/GDD.md) et les concept arts approuvés concernés. Suivre les conventions de [AGENTS.md](../../../AGENTS.md). Pour le rig, le skinning ou les animations, utiliser [Rigging et animation](../djinns-rigging-animation/SKILL.md).
 
-## Inspecter le modèle avant de choisir la méthode
+## Hygiène des GLB et export Blender 5.3
 
-- Vérifier quel GLB la scène charge réellement. Inspecter ses nœuds, ses maillages, ses matériaux, la présence d'un skin et les noms et durées des clips. Deux noms de fichiers différents peuvent désigner le même modèle. Comparer les empreintes des fichiers en cas de doute.
-- Examiner la pose, la silhouette et les accessoires de face, de profil et de dos. Mesurer la hauteur ainsi que le niveau réel des points d'appui après application des transformations. Un humain dont l'origine est au milieu de la boîte englobante peut s'enfoncer jusqu'à la taille si la scène place cette origine au niveau du sol.
-- Pour diagnostiquer un défaut d'appui, mesurer la racine, les articulations et les sommets déformés du GLB animé par rapport au terrain. Échantillonner plusieurs instants du clip, dont la pose finale si elle est tenue. Dans Three.js, `SkinnedMesh.getVertexPosition()` suivi de la transformation `matrixWorld` donne la position du sommet déformé dans la scène.
-- Vérifier l'avant et la verticale dans l'export. Pour Cassim et Mahdi, l'avant visuel est `-Y` dans Blender et `+Z` dans Three.js. Vérifier la convention du modèle et de la scène pour chaque nouvel asset.
+- Ne conserver dans `public/models/` **que les GLB activement chargés au runtime** (Vite copie tout `public/` dans `dist/`). Ranger les maillages bruts Meshy dans `sources/3d/meshy-originals/`, les `.blend` éditables dans `sources/3d/` et les anciens exports dans `sources/3d/archives/`.
+- **Conserver impérativement les cartes `Normal`, `Metallic` et `Roughness`** lors de l’export glTF (`scripts/blender/opening_export.py`), re-liées depuis `sources/3d/meshy-originals/` et plafonnées à `1024×1024` pixels. Ne jamais déconnecter ces entrées du Principled BSDF (cela détruit les plis, coutures et reliefs sculptés).
+- Contrôler la densité géométrique des accessoires tenus en main (décimation propre conservant les normal maps : ~1,2k–3k tris pour une arme ou le Calame) et l’orientation d’export (`-Y` avant dans Blender → `+Z` dans Three.js, semelles à `z = 0`).
+- Réimporter chaque GLB dans Blender après export pour contrôler armature, pistes NLA, durées, shape keys, textures et points d’attache.
 
-## Exporter les animations de Blender
+## Pipeline Cel-Shading moderne dans Three.js (*SMT V* / *Persona 5*)
 
-- Garder le GLB d'origine et travailler sur une copie du fichier Blender.
-- Relever les noms de clips attendus et leur mode de lecture dans le code. L'ouverture consomme notamment `Idle`, `Walk` et `Talk`. Vérifier le raccord des poses aux limites d'une boucle et le retour à une pose compatible avec la transition pour un geste joué une fois.
-- Si le code déplace le personnage, exporter la locomotion sur place avec sa vitesse nominale et ses phases d’appui. Régler la vitesse de lecture sur le rapport entre vitesse de déplacement et vitesse nominale, puis vérifier le contact du pied en jeu.
-- Conserver le `.blend` éditable dans `sources/3d/`, le script reproductible dans `scripts/blender/` et le GLB utilisé par le jeu dans `public/models/`. Réimporter le GLB pour contrôler l'armature, la durée et les noms des clips, les textures et les éventuels points d'attache. Les scripts de [Cassim](../../../scripts/blender/rig_cassim_opening.py) et [Mahdi](../../../scripts/blender/rig_mahdi_opening.py) montrent comment exporter des pistes NLA nommées pour cette scène.
+- Passer par [modelLoader.ts](../../../src/engine/modelLoader.ts) et le pipeline de rendu (`src/engine/rendering/`) :
+  - **Matériau toon moderne (`DjinnsCelMaterial`)** : rampe 3 paliers anti-aliasée (`fwidth`), plancher d’ombre chromatique chaud/indigo (jamais de noir pur écrasé sur les cuirs ou cheveux), adoucissement des normales faciales, rim light Fresnel directionnel chaud et spéculaire toon piloté par la roughness, tout en préservant `skinning`, `morphTargets`, `normalMap`, `roughnessMap`, `shadowMap` et `fog`.
+  - **Outlines skinnés par normales soudées (`SkinnedOutline`)** : **ne jamais créer d’outline par `scale.setScalar()` uniforme** (cela déplace la coque noire hors du maillage dès que le pivot est excentré — ex. selles flottantes et doubles pointes d’armes). Calculer des normales soudées moyennées (`aSmoothNormal`) et extruder en vertex shader après `#include <skinning_vertex>` sur un `THREE.SkinnedMesh` lié au même `skeleton`, avec compensation en espace écran.
+  - **Post-processing (`DjinnsPostPipeline`)** : `EffectComposer` combinant outlines de crêtes Depth/Normal pour le décor, Contact AO, `UnrealBloomPass` sélectif HDR (Calame, étincelles, Focus), color grading chaud et mode mobile adaptatif (`compactRendering`).
+- Lier l’`AnimationMixer` à la racine glTF et mettre à jour le paramètre de version de l’URL (`?v=...`) lorsqu’un GLB est remplacé.
 
-## Vérifier dans Three.js
+## Contrôle multimodal en jeu
 
-- Passer par le [chargeur de modèles](../../../src/engine/modelLoader.ts) et la scène qui consomme l'asset. Lier l'`AnimationMixer` à la racine glTF qui contient les cibles des pistes. Observer les clips et leurs transitions réellement déclenchés en jeu.
-- Sur un `SkinnedMesh`, un contour constitué d'un simple `Mesh` reste en pose de repos. Si un contour est nécessaire, utiliser une coque qui suit le même skin. Contrôler aussi les textures après la conversion vers le matériau toon du jeu.
-- Ouvrir le jeu dans le navigateur par son point d'entrée normal et déclencher l'animation dans son contexte. Observer les appuis, la silhouette, les déformations et les accessoires depuis plusieurs cadrages utiles, jusqu'à la pose tenue pour un clip joué une fois. Pour une locomotion, vérifier le pied d'appui au démarrage, en marche et à l'arrêt. Si l'URL du GLB contient un paramètre de version, le mettre à jour au nouvel export. Vérifier dans le navigateur que le jeu charge le GLB attendu. Consigner les vérifications effectuées et les défauts visuels encore visibles.
-- Si l’export modifie le mouvement, suivre la [revue du mouvement](../djinns-animation-retargeting/SKILL.md#revue-du-mouvement) sur le bake, le GLB réimporté et le résultat en jeu.
+- Exécuter `node scripts/project/Inspect-Visuals.mjs --mode showroom` (lineup face/dos, gros plans matériaux/visage/selle et vidéo multi-angles `showroom-motion.webm`) puis `--mode playthrough` pour contrôler l’asset dans son éclairage et son cadrage réels.
+- Ouvrir les captures PNG et la vidéo `.webm` (< 16 Mo, une seule vidéo par tour) via `read_file` pour vérifier : absence de fantômes d’outline, lisibilité des normal maps et des ombres faciales, appuis au sol, transitions et absence d’erreur console/404.
+- Suivre la [boucle multimodale de revue du mouvement](../djinns-animation-retargeting/SKILL.md#boucle-multimodale-de-revue-du-mouvement) dès qu’un clip change.

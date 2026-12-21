@@ -264,7 +264,7 @@ def main():
     parser.add_argument("--glb", type=Path, required=True)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     legacy = ASSETS / "mahdi-opening.blend"
-    original = ROOT / "public/models/mahdi-opening.glb"
+    original = ROOT / "sources/3d/archives/mahdi-opening.glb"
     if len({path.resolve() for path in (legacy, original, args.rig, args.blend, args.glb)}) != 5:
         parser.error("The original Mahdi assets and rig FBX are bake inputs")
     bpy.ops.wm.open_mainfile(filepath=str(legacy), use_scripts=False, load_ui=False)

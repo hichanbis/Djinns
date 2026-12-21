@@ -19,7 +19,7 @@ from lib_stylized import (
     reset_scene,
 )
 
-OUT_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", "public", "models"))
+OUT_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", "sources", "3d", "archives", "procedural-prototypes"))
 
 
 def build_cassim():
@@ -181,6 +181,7 @@ def build_ifrit():
 
 
 if __name__ == "__main__":
+    os.makedirs(OUT_DIR, exist_ok=True)
     build_cassim()
     build_mahdi()
     build_ifrit()

@@ -15,9 +15,9 @@ from mahdi_hands import add_finger_bones, fit_held_prop, hand_weights, pose_fing
 
 
 PROJECT = Path(__file__).resolve().parents[2]
-INPUT = PROJECT / "public/models/mahdi.glb"
+INPUT = PROJECT / "sources/3d/meshy-originals/mahdi.glb"
 SOURCE = PROJECT / "sources/3d/mahdi-opening.blend"
-EXPORT = PROJECT / "public/models/mahdi-opening.glb"
+EXPORT = PROJECT / "sources/3d/archives/mahdi-opening.glb"
 
 
 def load_mesh():
@@ -233,6 +233,7 @@ def main():
         track.mute = False
     for prop in battle_props:
         prop.hide_set(False)
+    EXPORT.parent.mkdir(parents=True, exist_ok=True)
     export_cel_gltf(
         mesh,
         props=(*battle_props, glasses, eyes),

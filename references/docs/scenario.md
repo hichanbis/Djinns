@@ -11,20 +11,23 @@
 \[Gros plan sur la ville de Damas de nuit puis plan sur une cour intérieure luxueuse. Une fumée épaisse bleutée envahit la scène. Une silhouette cornue de cuir projette une ombre gigantesque sur le mur grâce à une lanterne à verres teintés cachée derrière un paravent. Début de musique épique\]
 
 - **Marchand (terrifié) :** « Par les cieux... Il est encore là \! Bannissez-le, je vous en supplie \! »  
-- **Cassim (voix posée, brandissant le vieux calame usagé d'Hichem) :** « Reculez, maître. Ce n'est pas une créature pour des bannisseurs ordinaires. Mais rappelez-vous, le travail a un prix. »  
+- **Cassim (voix posée, brandissant son épée de la main droite) :** « Reculez, maître. Ce n'est pas une créature pour des bannisseurs ordinaires. Mais rappelez-vous, le travail a un prix. »  
 - **Marchand :** « Prenez \! Prenez la bourse, mais renvoyez-le d'où il vient \! »
 
 \[Cassim attrape la bourse d'or au vol. Il fait un moulinet théâtral avec le calame et crie une formule inventée de toutes pièces\]
 
-- **Cassim (grandiloquent) :** “Que la flamme te consume\!\!”.&nbsp;
+- **Cassim (grandiloquent brandissant maintenant le vieux calame d'Hichem de la main gauche) :** “Que la flamme te consume\!\!”.&nbsp;
 
-\[Derrière le paravent, Mahdi projette une flamme via un appareil pyrotechnique puis tire sur une cordelette pour faire disparaître la silhouette — mais la corde cède d'un coup sec. La lanterne, la silhouette de cuir et Mahdi lui-même s'écrasent au milieu de la cour dans un fracas métallique. La musique épique s’arrête\]
+\[Derrière le paravent, Mahdi projette une flamme via un appareil pyrotechnique. La flamme recouvre totalement l'ombre du djinn. Puis de l'autre main Mahdi tire sur une cordelette pour faire monter la silhouette dans les flammes. 
+Malheureusement une fois la silhouette dans les flammes la corde cède d'un coup sec. 
+La silhouette brulée et enfumée tombe et rebondit sur la machine pyrotechnique puis arrive sur Mahdi qui est propulsé vers le paravent.
+La lanterne, la machine, la silhouette de cuir et Mahdi lui-même s'écrasent contre le paravent et Mahdi ainsi que tous les débris atterissent au milieu de la cour dans un fracas métallique. La musique épique s’arrête\]
 
-- **Mahdi (se relevant en toussant, un sourire gêné) :** « Euh... je crois que le djinn est banni. Il avait pris possession de cette machine de cuir et de métal\! Incroyable hein….non? »  
+- **Mahdi (se relevant en toussant, un sourire gêné) :** « Euh... je crois que le djinn est banni. Il avait pris possession de cette machine de cuir et de métal\! Incroyable hein… non? »  
 - **Marchand (rouge de rage) :** « Des charlatans \! Des voleurs \! Gardes \! »  
 - **Cassim (soupirant froidement, attrapant Mahdi par le col) :** « Je t’avais dit que le nœud tiendrait pas. Courons. »
 
-\[Fond enchainé sur les frères qui fuient à travers Damas poursuivis par les gardes du marchand, bourse à la main puis fondu enchaîné sur les deux frères galopant hors de Damas à dos de chameau vers le désert.\]
+\[Fondu enchainé sur les frères qui fuient à travers Damas poursuivis par les gardes du marchand, bourse à la main puis fondu enchaîné sur les deux frères galopant hors de Damas à dos de chameau vers le désert.\]
 
 ## Acte 2 — L'embuscade
 
@@ -298,7 +301,7 @@ Une déchirure aveuglante s'ouvre. Un **djinn** colossal de braises et de flamme
 - **Amir (à genoux, sonné) :** « Impossible... Nous ne sommes pas de taille. »  
 - **Cassim (surgir sur l'estrade avec Mahdi et Heider, calame lumineux au poing) :** « Lina, recule \! On s'en occupe \! »  
 - **Kamil (plissant les yeux devant le calame brillant) :** « D’autres bannisseurs ? Peu importe : Karb va vous réduire en cendres \! »  
-- *\[Boss de fin de chapitre : Combat contre Kamil (on voit son djinn Ifrit lié dans son dos) et Karb (Cassim, Mahdi, Heider). Identifier Karb, briser sa garde et exécuter le rituel complet du calame.\]*
+- *\[Boss de fin de chapitre : Combat contre Kamil (on voit son djinn Afrit lié dans son dos) et Karb (Cassim, Mahdi, Heider). Identifier Karb, briser sa garde et exécuter le rituel complet du calame.\]*
 
 \[Karb est réduit à son essence primordiale et la faille se referme. Démasqué et affaibli, Kamil disparaît dans un rideau de fumée ardente.\]
 

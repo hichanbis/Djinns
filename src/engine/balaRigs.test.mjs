@@ -8,8 +8,13 @@ import { BalaOpeningScene } from './BalaOpeningScene';
 import { BalaWoundActing } from './BalaWoundActing';
 import { BalaWoundRetreat } from './BalaWoundRetreat';
 
-function readAsset(name) {
-  return readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
+async function readAsset(name) {
+  try {
+    return await readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+    return readFile(new URL(`../../sources/3d/archives/${name}.glb`, import.meta.url));
+  }
 }
 
 function assetDocument(asset) {

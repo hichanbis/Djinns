@@ -9,7 +9,13 @@ const retargetedClips = [...locomotionClips, 'PilotSwordAttack', 'RokokoCalame']
 const replacementClips = new Set([...locomotionClips, 'PilotSwordAttack']);
 
 async function loadAsset(name) {
-  const asset = await readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
+  let asset;
+  try {
+    asset = await readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+    asset = await readFile(new URL(`../../sources/3d/archives/${name}.glb`, import.meta.url));
+  }
   const binaryOffset = 20 + asset.readUInt32LE(12);
   const document = JSON.parse(asset.toString('utf8', 20, binaryOffset));
 

@@ -39,7 +39,7 @@ SOURCE_RUN_STANCE = 5 / 28
 
 def build_rig():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(ROOT / "public/models/cassim.glb"))
+    bpy.ops.import_scene.gltf(filepath=str(ROOT / "sources/3d/meshy-originals/cassim.glb"))
     mesh, = (obj for obj in bpy.context.scene.objects if obj.type == "MESH")
     world = mesh.matrix_world.copy()
     mesh.parent = None
@@ -642,10 +642,11 @@ def main():
     for track in rig.animation_data.nla_tracks:
         track.mute = False
     scene.frame_set(1)
+    (ROOT / "sources/3d/archives").mkdir(parents=True, exist_ok=True)
     export_cel_gltf(
         mesh,
         props=battle_props,
-        filepath=str(ROOT / "public/models/cassim-opening.glb"),
+        filepath=str(ROOT / "sources/3d/archives/cassim-opening.glb"),
         export_format="GLB",
         export_animation_mode="NLA_TRACKS",
         export_anim_slide_to_zero=True,

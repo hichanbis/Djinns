@@ -14,6 +14,7 @@ import { BalaWoundScene } from './BalaWoundScene';
 import { balaGate, buildBalaSkyline } from './BalaSkyline';
 import { buildBalaVistaTerrain } from './BalaVistaTerrain';
 import { disposeModel, loadCelModel, loadEnvironment, type LoadedModel } from './modelLoader';
+import { DjinnsPostPipeline } from './rendering/DjinnsPostPipeline';
 
 export type SceneStatus = 'loading' | 'ready' | 'error';
 export type { BattleHudAnchors } from './BalaBattleScene';
@@ -90,6 +91,7 @@ export class DesertScene {
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
+  private postPipeline: DjinnsPostPipeline;
   private animationFrameId = 0;
   private clock = new THREE.Clock();
   private compactRendering = window.matchMedia('(pointer: coarse)').matches;
@@ -144,6 +146,9 @@ export class DesertScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
+    this.postPipeline = new DjinnsPostPipeline(this.renderer, this.scene, this.camera, {
+      compactRendering: this.compactRendering,
+    });
 
     this.setupLights();
     this.addSky();
@@ -415,9 +420,12 @@ export class DesertScene {
   private handleResize = (): void => {
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
+    const pixelRatio = Math.min(window.devicePixelRatio, this.compactRendering ? 1.5 : 2);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height);
+    this.postPipeline.setSize(width, height, pixelRatio);
   };
 
   private showHeroWeapons(visible: boolean): void {
@@ -519,7 +527,7 @@ export class DesertScene {
       this.retreatDust.update(dt, this.container.clientHeight * this.renderer.getPixelRatio());
       this.container.dataset.shot = this.aftermath.update(this.aftermathCovered ? 0 : dt);
     }
-    this.renderer.render(this.scene, this.camera);
+    this.postPipeline.render(dt);
   };
 
   public dispose(): void {
@@ -534,6 +542,7 @@ export class DesertScene {
     this.retreatDust.dispose();
     this.battleScene.dispose();
     disposeModel(this.scene);
+    this.postPipeline.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

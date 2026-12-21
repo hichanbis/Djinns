@@ -378,9 +378,9 @@ def main():
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     destination = "cassim-retargeted" if args.sword_source else "cassim-retarget-pilot"
     blend_path = args.blend or PROJECT / "sources/3d" / f"{destination}.blend"
-    glb_path = args.glb or PROJECT / "public/models" / f"{destination}.glb"
+    glb_path = args.glb or PROJECT / "sources/3d/archives" / f"{destination}.glb"
     original = PROJECT / "sources/3d/cassim-opening.blend"
-    original_glb = PROJECT / "public/models/cassim-opening.glb"
+    original_glb = PROJECT / "sources/3d/archives/cassim-opening.glb"
     reserved = {original.resolve(), original_glb.resolve(), args.source.resolve()}
     if args.sword_source:
         reserved.add(args.sword_source.resolve())

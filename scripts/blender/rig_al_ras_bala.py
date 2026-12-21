@@ -18,6 +18,8 @@ from opening_export import export_cel_gltf
 PROJECT = Path(__file__).resolve().parents[2]
 MODELS = PROJECT / "public" / "models"
 SOURCES = PROJECT / "sources" / "3d"
+MESHY_ORIGINALS = SOURCES / "meshy-originals"
+ARCHIVES = SOURCES / "archives"
 GROUND_CONTACT_CLIPS = ("BattleIdle", "Walk", "Guard", "Brace", "Talk", "Attack", "Hit", "Dodge")
 FLOOR_CLEARANCE = .002
 ATTACK_CONTACT_FRAME = 14
@@ -47,7 +49,7 @@ RETAINER = Fighter("al-ras-man2", "al-ras-axe-bala", 1.80, 0.131, 0.205, 0.263,
 
 def import_mesh(stem, name):
     previous = set(bpy.context.scene.objects)
-    bpy.ops.import_scene.gltf(filepath=str(MODELS / f"{stem}.glb"))
+    bpy.ops.import_scene.gltf(filepath=str(MESHY_ORIGINALS / f"{stem}.glb"))
     imported = set(bpy.context.scene.objects) - previous
     mesh, = [obj for obj in imported if obj.type == "MESH"]
     world = mesh.matrix_world.copy()
@@ -657,7 +659,8 @@ def build(fighter):
     scene.frame_set(1)
     ground_support_poses(mesh, rig, weapon, fighter)
     SOURCES.mkdir(parents=True, exist_ok=True)
-    save_fighter(mesh, rig, weapon, SOURCES, MODELS, fighter)
+    ARCHIVES.mkdir(parents=True, exist_ok=True)
+    save_fighter(mesh, rig, weapon, SOURCES, ARCHIVES, fighter)
 
 
 def ground_saved_fighter(fighter, output):
@@ -676,7 +679,7 @@ if __name__ == "__main__":
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.ground_saved_scenes:
         output = args.ground_saved_scenes.resolve()
-        if output in (SOURCES.resolve(), MODELS.resolve()):
+        if output in (SOURCES.resolve(), MODELS.resolve(), ARCHIVES.resolve(), MESHY_ORIGINALS.resolve()):
             parser.error("The grounding pass requires a separate directory for its output copies")
         output.mkdir(parents=True, exist_ok=True)
         for fighter in (LEADER, RETAINER):

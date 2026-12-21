@@ -293,7 +293,9 @@ def key_clip(rig, name, poses, pose_fingers, contact_frame=None, weapon=None):
 
 def mount_prop(rig, name, file_name, hand, length, grip, aim_direction):
     original_objects = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(ROOT / "public/models" / file_name))
+    candidate = ROOT / "sources/3d" / file_name
+    prop_path = candidate if candidate.is_file() else ROOT / "sources/3d/meshy-originals" / file_name
+    bpy.ops.import_scene.gltf(filepath=str(prop_path))
     imported = set(bpy.data.objects) - original_objects
     prop, = (obj for obj in imported if obj.type == "MESH")
     prop.data.transform(prop.matrix_world)

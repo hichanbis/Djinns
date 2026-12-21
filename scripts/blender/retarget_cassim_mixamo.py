@@ -449,8 +449,8 @@ def main():
     if len({path.resolve() for path in paths}) != len(paths):
         parser.error("The Mixamo migration requires distinct inputs and outputs")
     protected = {ROOT / "sources/3d/cassim-opening.blend",
-                 ROOT / "public/models/cassim-opening.glb",
-                 ROOT / "public/models/cassim-retargeted.glb"}
+                 ROOT / "sources/3d/archives/cassim-opening.glb",
+                 ROOT / "sources/3d/archives/cassim-retargeted.glb"}
     if {args.blend.resolve(), args.glb.resolve()} & protected:
         parser.error("The legacy Cassim assets are the migration reference")
     profile = json.loads(args.locomotion_profile.read_text(encoding="utf-8-sig"))

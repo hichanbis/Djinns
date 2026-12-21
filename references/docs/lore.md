@@ -66,7 +66,7 @@ Le véritable bannissement repose sur l'alliance de la divination, de la maîtri
 - **2. Le dominer** : le bannisseur doit ensuite prendre l'ascendant sur le djinn au combat, en maniant le calame comme une lame agile. La connaissance seule ne suffit pas.
 - **3. Écrire son Nom et prononcer la formule** : une fois le djinn identifié et dominé, le bannisseur utilise la pointe de son calame pour calligraphier dans l'air le Nom du djinn en traits d'essence lumineuse, puis achève l'incantation en prononçant la formule primordiale : ***« Ilā mārij min nār »*** *(« Vers le feu sans fumée »)*. Le djinn est alors contraint de retrouver son **essence primordiale**.
 
-## 1.4 Les Djinns : Éléments et Rangs
+## 1.4 Les Djinns : Éléments, Races et Rangs
 
 Tous les djinns proviennent de l'**essence primordiale**. À partir de cette base commune, ils développent une affinité élémentaire. Les éléments sont :
 
@@ -78,11 +78,19 @@ Tous les djinns proviennent de l'**essence primordiale**. À partir de cette bas
 L'élément caractérise la forme ou l'affinité que le djinn a développée à partir de son essence primordiale. Les djinns possèdent également des rangs hiérarchiques:
 
 - Mineur
-- Moyen
 - Majeur
 - Légendaire
 
 Le nom, l'élément et le rang sont des caractéristiques distinctes, et toutes doivent être identifiées par divination pour pouvoir bannir un djinn.
+
+| Élément | Rang mineur | Rang majeur | Rang légendaire |
+|---|---|---|---|
+| Feu | Ifrit | Afrit | Karb |
+| Eau | Marid | Mared | Dandan |
+| Vent | Sila | Sila't | Vetala |
+| Terre | Nasnas | Nassar | Zahar |
+
+Si un djinn n'est pas identifié (avant divination) alors il est juste perçu selon sa classification comme djinn de feu mineur, ou djinn de vent majeur, etc.
 
 # 2. Chronologie officielle
 
@@ -252,7 +260,7 @@ La bague est conservée dans le mausolée d'Elia. Omaya, le marabout principal d
 - **Identité & Couvertures :** Conseiller de l'Émir de Bala, instigateur du grandiose Festival du Feu nocturne.
 - **Personnalité :** Manipulateur calculateur et posé, exploitant la vanité et le goût du prestige de l'Émir.
 - **Passé / Backstory :** Convainc l'Émir d'organiser le Festival du Feu comme couverture pour faire vider les cachots de Bala vers une chambre souterraine sous la place centrale et sacrifier les prisonniers.
-- **Capacités & Enjeux :** Pratique le lien d'âme avec un Ifrit et invoque le puissant djinn du feu **Karb** grâce aux sacrifices, ouvrant une brèche importante pour accélérer la réunification des dimensions.
+- **Capacités & Enjeux :** Pratique le lien d'âme avec un Afrit et invoque le puissant djinn du feu **Karb** grâce aux sacrifices, ouvrant une brèche importante pour accélérer la réunification des dimensions.
 
 ### Mansour (Bassora)
 

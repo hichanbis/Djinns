@@ -400,9 +400,9 @@ def reimport(path, fps):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--original-blend", type=Path, default=ROOT / "sources/3d/cassim-opening.blend")
-    parser.add_argument("--original-glb", type=Path, default=ROOT / "public/models/cassim-opening.glb")
+    parser.add_argument("--original-glb", type=Path, default=ROOT / "sources/3d/archives/cassim-opening.glb")
     parser.add_argument("--pilot-blend", type=Path, default=ROOT / "sources/3d/cassim-retargeted.blend")
-    parser.add_argument("--pilot-glb", type=Path, default=ROOT / "public/models/cassim-retargeted.glb")
+    parser.add_argument("--pilot-glb", type=Path, default=ROOT / "sources/3d/archives/cassim-retargeted.glb")
     parser.add_argument("--clip", action="append", help="Expected new clip, repeat for each clip")
     parser.add_argument("--baseline-only", action="store_true", help="Measure the original Blender-to-GLB round trip")
     parser.add_argument("--allow-sword-intersections", action="store_true",

@@ -17,7 +17,7 @@ Depuis la racine du dépôt, indiquer les chemins des GLB avec Root Motion et du
 $djinnsScratch = Join-Path ([System.IO.Path]::GetTempPath()) 'djinns-cassim-retarget'
 New-Item -ItemType Directory -Force -Path $djinnsScratch | Out-Null
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/retarget_cassim_pilot.py -- UAL1_Standard_RM.glb --sword-source UAL2_Standard_RM.glb --blend "$djinnsScratch/cassim-quaternius.blend" --glb "$djinnsScratch/cassim-quaternius.glb"
-blender --background --factory-startup --python-exit-code 1 --python scripts/blender/retarget_cassim_calame.py -- Sword_Generic_ue.fbx --input "$djinnsScratch/cassim-quaternius.blend" --blend sources/3d/cassim-retargeted.blend --glb public/models/cassim-retargeted.glb
+blender --background --factory-startup --python-exit-code 1 --python scripts/blender/retarget_cassim_calame.py -- Sword_Generic_ue.fbx --input "$djinnsScratch/cassim-quaternius.blend" --blend sources/3d/cassim-retargeted.blend --glb sources/3d/archives/cassim-retargeted.glb
 blender --background --python-exit-code 1 --python scripts/blender/verify_retarget_pilot.py
 ```
 

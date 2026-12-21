@@ -1,9 +1,30 @@
 import * as THREE from 'three';
+import {
+  DjinnsCelMaterial,
+  createDjinnsCelMaterial,
+  setActorFocusGlow,
+  type DjinnsCelMaterialOptions,
+} from './rendering/DjinnsCelMaterial';
+import {
+  attachCelOutline,
+  computeSmoothNormals,
+  type CelOutlineOptions,
+} from './rendering/SkinnedOutline';
+
+export {
+  DjinnsCelMaterial,
+  createDjinnsCelMaterial,
+  setActorFocusGlow,
+  attachCelOutline,
+  computeSmoothNormals,
+  type DjinnsCelMaterialOptions,
+  type CelOutlineOptions,
+};
 
 let cachedGradientMap: THREE.DataTexture | null = null;
 
 /**
- * Returns a crisp 3-step toon gradient texture for cel-shaded materials.
+ * Returns a crisp 3-step toon gradient texture (kept for backward compatibility).
  */
 export function getToonGradientMap(): THREE.DataTexture {
   if (cachedGradientMap) return cachedGradientMap;
@@ -19,24 +40,28 @@ export function getToonGradientMap(): THREE.DataTexture {
   return tex;
 }
 
-export function createCelMaterial(color: THREE.ColorRepresentation, emissive?: THREE.ColorRepresentation): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({
+export function createCelMaterial(
+  color: THREE.ColorRepresentation,
+  emissive?: THREE.ColorRepresentation,
+  options?: Omit<DjinnsCelMaterialOptions, 'color' | 'emissive'>,
+): DjinnsCelMaterial {
+  return createDjinnsCelMaterial({
     color,
-    gradientMap: getToonGradientMap(),
     emissive: emissive ?? 0x000000,
-    emissiveIntensity: emissive ? 0.8 : 0,
+    emissiveIntensity: emissive ? 1.25 : 0,
+    ...options,
   });
 }
 
 /**
- * Adds an inverted-hull ink outline to a mesh for a crisp JRPG cel-shaded look.
+ * Attaches a welded-normal screen-compensated ink outline (never using uniform scale()).
  */
-export function addInkOutline(mesh: THREE.Mesh, thickness = 1.04, color = 0x16121e): void {
-  const outlineMat = new THREE.MeshBasicMaterial({
-    color,
-    side: THREE.BackSide,
-  });
-  const outline = new THREE.Mesh(mesh.geometry, outlineMat);
-  outline.scale.setScalar(thickness);
-  mesh.add(outline);
+export function addInkOutline(
+  mesh: THREE.Mesh,
+  thickness = 1.04,
+  color: THREE.ColorRepresentation = 0x18111a,
+): THREE.Mesh | null {
+  const widthPx = thickness >= 1.5 ? thickness : thickness <= 0 ? 0 : 1.75;
+  if (widthPx <= 0) return null;
+  return attachCelOutline(mesh, { widthPx, color });
 }

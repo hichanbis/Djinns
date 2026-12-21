@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 
 async function loadCassimSkeleton() {
-  const asset = await readFile(new URL('../../public/models/cassim-opening.glb', import.meta.url));
+  const asset = await readFile(new URL('../../sources/3d/archives/cassim-opening.glb', import.meta.url));
   const jsonLength = asset.readUInt32LE(12);
   const binaryOffset = 20 + jsonLength;
   const document = JSON.parse(asset.toString('utf8', 20, binaryOffset));

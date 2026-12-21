@@ -5,31 +5,32 @@ description: Auditer, créer ou corriger les armatures et les animations corpore
 
 # Rigging et animation de Djinns
 
-Suivre [AGENTS.md](../../../AGENTS.md), le [GDD](../../../references/docs/GDD.md) et les références approuvées du personnage. Automatiser les opérations reproductibles dans Blender avec `bpy`. Pour la livraison et la vérification dans le jeu, suivre le [skill Blender → GLB → Three.js](../djinns-blender-threejs/SKILL.md).
+Suivre [AGENTS.md](../../../AGENTS.md), le [GDD](../../../references/docs/GDD.md) et les références approuvées du personnage. Automatiser les opérations reproductibles dans Blender 5.3 avec `bpy` (`--background --factory-startup --disable-autoexec --python-exit-code 1`). Pour l’export cel-shading et le contrôle dans le jeu, suivre [Blender → GLB → Three.js](../djinns-blender-threejs/SKILL.md).
 
-## Auditer ou préparer le rig
+## Organisation des sources et préparation du rig
 
-- Partir du `.blend` éditable et du GLB que la scène charge réellement. Identifier l’armature liée au corps, les os déformants, les poids, les axes et l’échelle au repos, les pistes actives et les attaches. Relever les noms, durées et usages des clips avant d’en remplacer un.
-- Attribuer le défaut au rig, à la pose, à l’export ou au placement en jeu en comparant la même pose aux étapes concernées. Pour un pied enfoncé, mesurer la racine, les articulations et la semelle déformée par rapport au terrain.
-- Pour un nouveau rig, établir l’échelle, l’avant et le niveau du sol avant le skinning. Placer les articulations à partir du maillage et tester les zones sensibles du personnage dans des poses représentatives, notamment les manches, les doigts, les bottes et les pans de vêtement.
-- Pour retargeter un rig existant, ouvrir une copie de son `.blend` enregistré. Les scripts `rig_cassim_opening.py` et `rig_mahdi_opening.py` servent à générer les rigs et les poids. Quand le périmètre porte sur l’animation, limiter les changements aux actions, aux pistes et aux marqueurs nécessaires. Comparer les matrices de repos, les parents, les poids, les attaches et les actions d’origine après le bake.
+- Respecter strictement la séparation des fichiers 3D :
+  - `sources/3d/meshy-originals/` : maillages et accessoires bruts Meshy (sources des normal/metallic/roughness maps à UV 1:1).
+  - `sources/3d/` : fichiers `.blend` éditables, bibliothèque Mixamo (`sources/3d/mixamo/`) et accessoires modélisés sous Blender.
+  - `sources/3d/archives/` : anciens exports GLB archivés (jamais livrés au jeu).
+  - `public/models/` : **uniquement** les GLB actifs chargés au runtime par le jeu.
+- Partir du `.blend` éditable et du GLB chargé par la scène. Identifier l’armature standardisée (`mixamorig*`), les os déformants additionnels (`ForeArmTwist.L/R`, pans de tunique 4-os `CoatFront.L/R` et `CoatBack.L/R`), les shape keys faciaux (`blink`, `mouth_talk`, `expr_serious`, `expr_pain`, `expr_smile`), les attaches d’armes et la liste exacte des clips attendus.
+- Ne jamais détourner des solveurs IK analytiques TypeScript ni un scrubbing `timeScale = 0` pour fabriquer des chorégraphies complètes hors Blender : toute pose dramatique, interaction de contact ou co-animation monture/cavalier (`RideIdle/Trot/Gallop`, `MountCamel*`, `CrouchDown`, blessure/soutien) doit être cuite dans Blender puis pilotée proprement par le moteur d’animation.
 
-## Choisir et transférer une prise
+## Choisir et transférer une prise mocap
 
-- Comparer les donneurs à l’animation actuelle et à la référence approuvée pour le rôle demandé, au même cadrage et à la même vitesse en jeu. Juger le poids, la silhouette, l’anticipation, l’impact et la récupération. Retenir une prise qui remplit l’intention du geste. Si la prise impose de refaire l’essentiel du mouvement, essayer une autre source ou préparer une animation dédiée. Réserver les séquences de poses de substitution aux prototypes approuvés et étiqueter leur prévisualisation comme provisoire.
-- Identifier la prise, sa provenance, sa licence, le preset d’export et la plage utile. Identifier l’Action et le slot qui animent l’armature après import. Mesurer la cadence avec `scene.render.fps / scene.render.fps_base` et travailler en secondes pour découper et rééchantillonner. Vérifier les poses de début et de fin avant de raccorder une attaque à sa récupération. Le [dossier source Cassim](../../../sources/3d/cassim-retargeted-source.md) donne un exemple de provenance et de bake reproductible.
-- Définir un profil par couple donneur–cible. Mapper les chaînes par rôle anatomique, tenir compte des matrices d’objet pour convertir axes et unités, calibrer les poses de repos et adapter les appuis et les prises aux longueurs de la cible. Traiter explicitement les clavicules, les orteils, les os de torsion et les os de vêtement selon le rig. Pour le dromadaire, utiliser un profil quadrupède et vérifier ses appuis avec les attaches de monte.
-- Identifier la racine Blender, la racine réellement exportée dans le GLB, le porteur de la trajectoire chez le donneur et le groupe qui déplace l’acteur en jeu. Le skin de Cassim commence à `Pelvis`. Chez les Al Ras, `Root` porte aussi les déplacements de pose. Pour une locomotion pilotée par Three.js, retirer la trajectoire horizontale du donneur au bake et conserver les translations de pose utiles.
+- Sélectionner une prise mocap (Mixamo, Rokoko `*_mixamo.fbx`, Quaternius CC0) fidèle à l’intention du geste. Noter provenance, licence, plage temporelle, cadence et slot d’Action (`action.layers[0].strips[0].channelbag(slot).fcurves` sous Blender 5.3).
+- Utiliser une **calibration 3-axes complète** entre donneur et cible (Swing + Twist/Roll + inclinaison des clavicules) afin d’absorber proprement les écarts entre T-pose et A-poses sans épaules rentrées ni poignets tordus.
+- Pour la stabilité au sol au bake, appliquer un **lissage temporel du bassin + Foot-Lock IK** (ne jamais décaler brutalement `Hips.location.z` image par image selon `min(vertex.z)` brut, ce qui provoque des micro-saccades verticales).
+- Retirer la trajectoire horizontale du donneur sur les boucles de locomotion pilotées par Three.js tout en conservant le rebond naturel et le déhanché.
 
-## Contrôler les appuis et les armes
+## Contrôler les appuis, déformations et armes
 
-- **Locomotion.** Mesurer le déplacement du même sommet ou de la même zone de semelle pendant l’appui prévu. Calculer la vitesse nominale à partir du recul du pied d’appui par rapport au corps, puis vérifier sa dérive en coordonnées monde avec le déplacement et la cadence réels du moteur. Examiner séparément la pose du pied, le roulé vers l’avant-pied et le retour en l’air. Contrôler les coutures de boucle, le démarrage, le raccord marche–course et l’arrêt.
-- **Sol.** Corriger la pose ou la composante verticale du porteur de mouvement dans les clips touchés. Mesurer aussi les raccords et les poses tenues. Si un décalage d’acteur est envisagé, contrôler ses effets sur les autres animations, notamment la défaite et la monte. La [correction des appuis Al Ras](../../../scripts/blender/rig_al_ras_bala.py) montre un bake vertical limité aux clips concernés.
-- **Combat.** Faire correspondre commande, clip, arme, main et marqueur. Caler le contact sur la partie active de l’arme à l’image jouée pour l’impact, puis vérifier la portée, la réaction et le retour en garde dans la scène. Séparer le moment où le coup touche du délai et du coût de la commande.
-- **Déformations et trajectoire.** Inspecter le geste sous plusieurs angles, surtout le passage des manches et du vêtement près des membres. Échantillonner aussi entre les images clés pour vérifier le trajet de l’arme face au corps et à l’autre arme. Exclure du contrôle les chevauchements voulus dans la prise. Pour un calame, contrôler ses deux extrémités. Utiliser les déformations mesurées pour choisir les poses à inspecter.
+- **Appuis et sol.** Vérifier la pose du pied, le roulé vers l’avant-pied, le dégagement en phase aérienne et les raccords de boucle, puis mesurer la dérive réelle en jeu avec le déplacement moteur.
+- **Vêtements et torsion.** Vérifier l’absence de torsion « papier de bonbon » aux poignets (`ForeArmTwist.L/R`) et l’absence de triangles étirés sur les pans de tunique/manteau (`CoatFront/Back.L/R`) en course, fente et monte en selle.
+- **Armes et visages.** Caler la prise et le marqueur d’impact sur la partie active de l’arme, échantillonner entre les poses clés pour vérifier qu’aucune lame ne traverse le corps ou la tête, et vérifier les expressions faciales (shape keys) sur les scènes de danger, combat et blessure.
 
-## Vérifier le résultat livré
+## Vérification multimodale obligatoire
 
-Comparer le bake et le GLB réimporté sur les mêmes instants. Contrôler la peau, les variantes de clips, les durées, les attaches, la dérive de racine et les événements. Suivre la [revue du mouvement](../djinns-animation-retargeting/SKILL.md#revue-du-mouvement) avec les armes, le terrain et le cadrage du jeu. Documenter les sources retenues, les mesures et les défauts visibles qui subsistent.
-
-Réemployer le [bake Quaternius](../../../scripts/blender/retarget_cassim_pilot.py), le [bake Rokoko pour le calame](../../../scripts/blender/retarget_cassim_calame.py) et le [contrôle de réimport Cassim](../../../scripts/blender/verify_retarget_pilot.py) lorsque leur profil correspond à la tâche. Pour l’évaluation Three.js, le [test des rigs de Bala](../../../src/engine/balaRigs.test.mjs) montre comment contrôler les attaches et la peau animée.
+- Réimporter le GLB exporté dans Blender pour vérifier structure, clips et textures, puis exécuter `node scripts/project/Inspect-Visuals.mjs --mode showroom` et `--mode playthrough`.
+- Appliquer la [boucle multimodale de revue du mouvement](../djinns-animation-retargeting/SKILL.md#boucle-multimodale-de-revue-du-mouvement) en ouvrant les captures PNG et les vidéos `.webm` (< 16 Mo, une seule vidéo par tour) via `read_file`. Corriger tout défaut visible avant de clôturer, même si les tests automatisés (`npm.cmd test`) passent.

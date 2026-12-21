@@ -149,7 +149,7 @@ def main():
     opts = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     if len({path.resolve() for path in (opts.source, opts.input, opts.blend, opts.glb)}) != 4:
         parser.error("The inputs and outputs must be separate files")
-    originals = {PROJECT / "sources/3d/cassim-opening.blend", PROJECT / "public/models/cassim-opening.glb"}
+    originals = {PROJECT / "sources/3d/cassim-opening.blend", PROJECT / "sources/3d/archives/cassim-opening.glb"}
     if {opts.blend.resolve(), opts.glb.resolve()} & originals:
         parser.error("The original Cassim files must be preserved")
     samples = load_motion(opts.source)

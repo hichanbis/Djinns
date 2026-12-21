@@ -1,0 +1,96 @@
+# Plan Directeur de Refonte — Djinns (Visual, Animation & Staging Overhaul)
+
+> **Statut :** Plan validé intégralement par l’utilisateur le 21 décembre 2026.  
+> **Référence d’audit :** Voir [AUDIT.md](AUDIT.md) pour le détail des causes racines et de l’inventaire.  
+> **Suivi d’exécution :** Voir [PROGRESS.md](PROGRESS.md) pour l’état exact étape par étape.
+
+---
+
+## Décisions utilisateur confirmées
+
+1. **Skills & workflow multimodal** : Validé — faire évoluer `.agents/skills/*/SKILL.md` vers la boucle complète **Produire → Capturer vidéo/images → Inspecter visuellement (`read_file`) → Diagnostiquer → Corriger → Re-vérifier**, et supprimer la procédure manuelle Google Drive obsolète de `djinns-game-design`.
+2. **Arme de Mahdi** : Validé — remplacer le Bowie occidental de 63 cm (`dagger.glb`) par un **cimeterre court courbe arabe** (~42 cm) fidèle à `references/concept-art/Character - Art - Mahdi.jpeg`, `Menu - principal.jpeg` et `GDD.md §4`.
+3. **Périmètre personnages** : Concentrer 100 % du rigging et des animations sur les **personnages vus dans la vertical slice** (`Cassim`, `Mahdi`, `Chef d’Al Ras`, `Sbire à la hache` + `Dromadaire`). Ne **pas** rigger `Lina` ni `Karb` maintenant (archiver leurs GLB bruts dans `sources/3d/meshy-originals/` pour plus tard).
+4. **Marche jouable & menus de gestion** : Intégrer une **courte marche jouable** dans *Nouvelle Partie* (permettant de tester locomotion + **menus de gestion** fidèles à `Menu - principal.jpeg`, `Menu - lien d'âme.jpeg` et `GDD.md §5.2`), plus des accès rapides de test sur l’écran titre (`Exploration & Menus`, `Combat — Focus Time Battle`, `Cinématiques`).
+
+---
+
+## Contraintes techniques & pièges critiques
+
+1. **Windows PowerShell 5.1** : Ne pas utiliser `&&` ou `||` (utiliser `;` et vérifier `$LASTEXITCODE`). Utiliser `npm.cmd` et `"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --factory-startup --disable-autoexec --python-exit-code 1 --python <script> -- <args>`.
+2. **API Actions Blender 5.3** : Blender 5.3 utilise les *Slotted Actions* : les courbes sont dans `action.layers[0].strips[0].channelbag(slot).fcurves` (pas `action.fcurves`). Utiliser `BEZIER` (`AUTO_CLAMPED`) pour les animations clés et `LINEAR` uniquement sur les bakes denses 30/60 i/s.
+3. **Préserver les Normal & Roughness Maps Meshy avant d’archiver les GLB bruts** :
+   - Déplacer les bruts Meshy (`cassim.glb`, `mahdi.glb`, `al-ras-man1.glb`, `al-ras-man2.glb`, `Calame.glb`, `Cassim-sword.glb`, `al-ras-sword.glb`, `al-ras-scabbard.glb`, `al-ras-stiletto.glb`, `hache.glb`, `dagger.glb`, `Lina.glb`, `Karb.glb`) vers `sources/3d/meshy-originals/` et les exports obsolètes/doublons (`ifrit.glb`, `*-opening.glb`, `*-retargeted.glb`, `*-bala.glb`) vers `sources/3d/archives/`.
+   - Ne conserver dans `public/models/` que les **6 GLB actifs** (`cassim-mixamo.glb`, `mahdi-mixamo.glb`, `al-ras-leader-mixamo.glb`, `al-ras-axe-mixamo.glb`, `bala-camel.glb`, `bala-road.glb`).
+   - Re-lier les normal maps et metallic/roughness maps depuis `sources/3d/meshy-originals/` (UV identiques 1:1) et mettre à jour `scripts/blender/opening_export.py` pour **conserver** `Normal`, `Metallic` et `Roughness` (redimensionnés à `1024×1024` max).
+4. **Outlines sans `scale()` uniforme** : Ne jamais utiliser `outline.scale.setScalar()`. Calculer des normales soudées moyennées (`aSmoothNormal`, tolérance position `1e-4`) dans `SkinnedOutline.ts` au chargement et extruder dans le vertex shader après `#include <skinning_vertex>` sur un `THREE.SkinnedMesh` lié au même `skeleton`.
+5. **Vidéos WebM sans `ffmpeg`** : Utiliser Chrome headless (`--use-angle=d3d11 --enable-webgl --ignore-gpu-blocklist`) + `canvas.captureStream(30)` + `MediaRecorder` (`video/webm;codecs=vp9`). Stocker les captures temporaires hors dépôt (dossier scratch ou `$TEMP`). Lors de la lecture via `read_file`, lire **une seule vidéo `.webm` (< 16 Mo) par tour** pour éviter toute omission de frames.
+6. **Tests & build** : Mettre à jour les tests qui dépendaient des anciens GLB/caméras (`cassimRun.test.mjs`, `cassimRetargeted.test.mjs`, `balaRigs.test.mjs`, `BalaCinematicProps.test.mjs`, `BalaBattleCamera.test.ts`, `BalaBattleScene.test.ts`, `opening.test.ts`). `npm.cmd test` et `npm.cmd run build` doivent passer à 100 % à chaque phase intégrée.
+
+---
+
+## Architecture des phases
+
+### Phase 0 — Hygiène des assets, Inspecteur Multimodal & Évolution des Skills
+- **0.1 Hygiène `public/models/` → `sources/3d/`** : Archivage des bruts Meshy (`sources/3d/meshy-originals/`) et exports obsolètes/doublons (`sources/3d/archives/`), mise à jour des chemins dans les scripts Blender existants.
+- **0.2 Script `scripts/project/Inspect-Visuals.mjs`** :
+  - Mode `--mode showroom` : charge les 4 personnages + dromadaire via `/src/engine/modelLoader.ts`, capture lineup, gros plans matériaux/outlines et vidéo WebM multi-angles des clips.
+  - Mode `--mode playthrough` : parcourt Scène 1.1 → Marche jouable & Menu de gestion → Combat → Scène 1.2, capture PNG par plan + WebM par séquence + vérification d’erreurs console et d’intersections rochers.
+- **0.3 Refonte des skills `.agents/skills/*/SKILL.md`** :
+  - `djinns-animation-retargeting`, `djinns-rigging-animation`, `djinns-rigging-skinning`, `djinns-blender-threejs`, `djinns-environment-creation`, `djinns-qa-playtesting`, `djinns-gameplay`, `djinns-menu-ui`, `djinns-game-design`.
+
+### Phase 1 — Rendu Cel-Shading Moderne & Post-Processing (*SMT V* / *Persona 5*)
+- **1.1 `src/engine/rendering/DjinnsCelMaterial.ts`** :
+  - Enhancement `onBeforeCompile` (compatible skinning, morphTargets, normalMap, roughnessMap, vertexColors, shadowMap, fog) : rampe toon 3 paliers anti-aliasée (`fwidth`), plancher d’ombre chromatique chaud/indigo (fini le noir bouché sur cuirs/cheveux), adoucissement des normales faciales (proxy sphérique tête), rim light Fresnel directionnel chaud (modulable Focus/Calame), spéculaire toon franc piloté par roughness.
+- **1.2 `src/engine/rendering/SkinnedOutline.ts`** :
+  - `computeSmoothNormals(geometry)` → attribut `aSmoothNormal`.
+  - `attachCelOutline(mesh, options)` fonctionnant sur `THREE.SkinnedMesh` (lié au même `skeleton`) et `THREE.Mesh`, extrusion en vertex shader compensée en espace écran (`uOutlineWidth`) et teintée par l’albédo assombri (encre sépia/nuit fine).
+- **1.3 `src/engine/rendering/DjinnsPostPipeline.ts`** :
+  - `EffectComposer` + `RenderPass` + passe combinée **Depth/Normal Crease Outlines (décor) + Contact AO** + **`UnrealBloomPass` sélectif HDR** (seuil `0.92`, uniquement sur Calame, étincelles, Focus) + color grading chaud + `OutputPass` (adaptatif mobile `compactRendering`).
+- **1.4 Intégration `modelLoader.ts` / `celShader.ts` / `DesertScene.ts`** + tests `src/engine/rendering/rendering.test.ts` + **vérification visuelle showroom**.
+
+### Phase 2 — Environnement Route de Bala, Cimeterre de Mahdi & Dromadaire
+- **2.1 `scripts/blender/build_mahdi_scimitar.py`** → `sources/3d/mahdi-scimitar.glb` (cimeterre court courbe arabe ~42 cm, ~1 200 tris, UV + normal/roughness) + helper de décimation propre avec conservation des normal maps pour `Calame.glb` (`~2,6k tris`) et `Cassim-sword.glb` (`~3k tris`).
+- **2.2 `scripts/blender/build_bala_camel.py`** → `public/models/bala-camel.glb` :
+  - Palette cuir/laine/laiton lisible en cel-shading, ajout des sacoches/paquetages caravaniers derrière la selle (sans bloquer la double monte), et **bake des clips `CrouchDown` / `CrouchIdle` / `StandUp`** sur l’armature du dromadaire (suppression des pattes tordues de `CrouchingDromedary.ts`).
+- **2.3 `scripts/blender/build_bala_road.py`** → `public/models/bala-road.glb` + manifeste de collisions `src/core/exploration/desertColliders.ts` :
+  - Route canyon de ~120 m structurée en 3 zones : piste d’exploration (`z = +30..0`, falaises stratifiées, arches/rochers, borne milliaire de Bala, arbustes & herbes sèches), halte ombragée (`z = -2..-17`, alcôve rocheuse, bosquet d’acacias, piquet caravanier, couloir d’embuscade dégagé sans aucune collision rocher), et arène de combat plane dégagée.
+  - Textures stylisées `1024×1024` générées et packées dans Blender (`Albedo` + `Normal` sable ridé, piste battue, grès stratifié).
+- **2.4 Ciel azur → or, brouillard bicolore & horizon de Bala** (`DesertScene.ts`, `BalaSkyline.ts`, `BalaVistaTerrain.ts`) + **vérification visuelle en jeu**.
+
+### Phase 3 (PRIORITÉ ABSOLUE #1A) — Rigging, Skinning, Morphs Faciaux & Pipeline d’Animations Blender
+- **3.1 `scripts/blender/opening_export.py` & `scripts/blender/djinns_rig_pipeline.py`** :
+  - Restauration des normal/roughness maps Meshy (1024px) sur les 4 personnages et leurs armes.
+  - Os `ForeArmTwist.L/R` (suppression du candy-wrapper twist).
+  - Refonte tunique de Cassim : **4 os articulés `CoatFront.L/R` + `CoatBack.L/R`** pilotés avec dégagement cuisses/selle (zéro triangle étiré en selle ou en fente).
+  - **Shape Keys faciaux** (`blink`, `mouth_talk`, `expr_serious`, `expr_pain`, `expr_smile`) sur Cassim, Mahdi et le Chef (neutralisant le sourire figé de Mahdi en danger/douleur !).
+  - Retargeteur 3-axes complet (Swing + Twist + Clavicle droop) pour transférer proprement Mixamo + Rokoko `*_mixamo.fbx` sur T-pose et A-poses.
+  - Lissage temporel du bassin + Foot-Lock IK au bake (remplaçant le `ground_pose` saccadé et le `RunFit` trop rigide).
+- **3.2 Bakes complets des 4 personnages** (`bake_cassim.py`, `bake_mahdi.py`, `bake_al_ras_leader.py`, `bake_al_ras_axe.py`) remplaçant les 37 clips procéduraux `LINEAR` :
+  - **Locomotion & Transitions** : `Idle`, `IdleVariant`, `WalkStart`, `Walk`, `WalkStop`, `RunStart`, `Run`, `RunStop`, `TurnLeft90`, `TurnRight90`.
+  - **Dialogues (Rokoko `*_mixamo.fbx`)** : `TalkCalm`, `TalkEmphatic`, `TalkArmsCrossed` (Cassim), `TalkUpbeat`, `TalkShrug` (Mahdi).
+  - **Combat complet** : `DrawWeapon`, `BattleIdle` (100 % mocap dynamique), `FocusLoop`, `DashIn`, **`LeapBack`** (remplaçant la marche arrière glissée), `Attack` (poids et récupération préservés, hache lourde 42 frames), `Ability` (`RokokoCalame` nettoyé sans épée derrière l’oreille), `Guard`, `Brace`, `Block`, `Dodge` (vrai pas latéral avec appuis), `Hit`, `Defeat` + `DefeatLoop` bas au sol, `Item`, `Victory`.
+  - **Cinématiques & Montures co-animées dans Blender** : `RideIdle/Trot/Gallop` (amortissement synchronisé au dromadaire), `MountCamel*` / `DismountCamel`, `ProtectMahdi` / `ProtectedStepBack` (lame basse dégagée de la tête), `WoundStumbleKneel` / `WoundRevealFlank` / `WoundArmGiveOut` + `CrouchInspectWound` / `CatchShoulders` / `SupportedWalkLoop` + `BattleWound` élargie et lisible sur le flanc de Mahdi.
+- **3.3 Revue multimodale vidéo** obligatoire de tous les clips via `Inspect-Visuals.mjs --mode showroom` + corrections avant passage en Phase 4.
+
+### Phase 4 (PRIORITÉ ABSOLUE #1B) — Moteur d’Animation Three.js (`src/engine/animation/`)
+- **4.1 `src/engine/animation/CharacterAnimator.ts`** :
+  - Machine à états hiérarchique, crossfades en courbe S (`0.16s–0.28s`), synchronisation de phase `Walk ↔ Run`, déclenchement automatique `TurnLeft90/TurnRight90` à l’arrêt si écart > `50°`, inclinaison en virage, clignements automatiques, morphs faciaux (`setExpression`, `setSpeaking`), *hit-stop* (`freeze(durationSec)`) et événements de phase typés.
+- **4.2 `src/engine/animation/FootPlacementIK.ts` & `LookAtController.ts`** :
+  - Foot-IK sur relief `WalkableGround` + foot-pinning à l’arrêt ; regard multi-articulations étagé (Tête 55 % → Cou 25 % → Torse 20 %).
+- **4.3 Tests unitaires** `src/engine/animation/CharacterAnimator.test.ts`.
+
+### Phase 5 — Marche Jouable, Menus de Gestion, Caméra Combat GDD & Refonte Cinématiques
+- **5.1 Menus de Gestion (`src/core/party/management.ts`, `src/ui/PauseMenu.tsx`, `pauseMenu.css`)** :
+  - Fidèle à `Menu - principal.jpeg`, `Menu - lien d'âme.jpeg` et `GDD.md §5.2` : colonne gauche arabesque lapis/or à 6 onglets (`Aptitudes`, `Items`, `Lien d'âme`, `Djinns`, `Charger/Sauvegarder`, `Paramètres`) qui **se replie complètement** dans les sous-menus, barre supérieure `[L1/Q] Titre [R1/E]` + sélecteur héros `[CASSIM] [MAHDI]` (`L2/R2` ou `1/2`), pile verticale 4 emplacements du Lien d’âme avec tiroir filtré (avec mode Aperçu Prototype Ch. 3 activable / actif par défaut en mode Exploration & Menus) + sauvegarde `platformStorage` + tests `management.test.ts`.
+- **5.2 Marche jouable & Écran Titre (`src/core/exploration/opening.ts`, `src/engine/BalaExplorationPhase.ts`, `TitleScreen.tsx`, `App.tsx`)** :
+  - Flux `Nouvelle Partie` : courte intro arrivée → **Marche jouable dans le canyon (`z ≈ +22 → -7.5`) avec Mahdi compagnon qui suit Cassim**, borne de Bala examinable, `PauseMenu` ouvrable (`Tab`/`M`/`Start`/bouton) → Scène 1.1 à la halte (dialogues intacts) → Combat → Scène 1.2 → Fin.
+  - Écran titre avec `Nouvelle Partie` + accès directs : `Exploration & Menus`, `Combat — Focus Time Battle`, `Cinématiques`.
+- **5.3 Combat : Caméra Épaule GDD, Anti-Occlusion & VFX (`BalaBattleCamera.ts`, `BalaBattleScene.ts`, `SlashTrail.ts`, `BattleSmoke.tsx`)** :
+  - Caméra de commande derrière l’épaule du combattant actif cadrant la cible (`GDD §5.3` / `Combat - Commandes.jpeg`), pivot fluide sur `Gauche/Droite`.
+  - Caméra d’action avec anti-occlusion premier plan, *hit-stop* `48–78 ms`, micro-shake, traînées cel-shadées d’épée/Calame, `DashIn` + `LeapBack`, poses `DefeatLoop` basses hors axe.
+- **5.4 Refonte Scènes 1.1 & 1.2 (`BalaOpeningScene.ts`, `BalaOpeningCamera.ts`, `BalaWoundScene.ts`, `BalaWoundCamera.ts`)** :
+  - Trajectoires validées à `> 0,35 m` de tout `RockCollider`, longes fines naturelles, focales cinématographiques `50–70 mm` sur les gros plans, expressions faciales synchronisées par réplique, gros plan `entaille` lisible (Storyboard Acte 3 Panel 3), soutien/montée en selle/main retenue sur clips Blender propres.
+- **5.5 Validation finale complète** :
+  - Mise à jour des tests (`npm.cmd test` 100 % verts) + `npm.cmd run build` (0 erreur, vérification des 6 GLB dans `dist/models/`).
+  - Exécution de `Inspect-Visuals.mjs --mode showroom` et `--mode playthrough`, **inspection visuelle effective de toutes les vidéos WebM et captures PNG via `read_file`**, corrections de tout défaut résiduel, puis mise à jour finale de `PROGRESS.md`.

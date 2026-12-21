@@ -440,7 +440,7 @@ def main():
     parser.add_argument("--blend", required=True, type=Path)
     parser.add_argument("--glb", required=True, type=Path)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    if args.blend.resolve() == SOURCE or args.glb.resolve() == ROOT / "public/models/al-ras-leader-bala.glb":
+    if args.blend.resolve() == SOURCE or args.glb.resolve() == ROOT / "sources/3d/archives/al-ras-leader-bala.glb":
         parser.error("The original Bala captain must remain distinct from the outputs")
     for path in (args.blend, args.glb):
         if not path.is_absolute():
