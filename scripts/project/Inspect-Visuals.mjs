@@ -196,7 +196,7 @@ const SHOWROOM_HTML = `<!doctype html>
         closeupHeight: 1.38,
         closeupDist: 2.85,
         defaultClips: ['Idle', 'Walk', 'Run', 'CrouchDown'],
-        maxDefaultClips: 3,
+        maxDefaultClips: 4,
       },
     };
 
@@ -469,6 +469,45 @@ const SHOWROOM_HTML = `<!doctype html>
           mainCamera.lookAt(0, entry.spec.closeupHeight, 0);
         }
         renderSingle(mainCamera);
+        return true;
+      },
+
+      async renderWeaponsShowcase() {
+        for (const entry of loaded.values()) entry.root.visible = false;
+        const specs = [
+          { url: '/sources/3d/mahdi-scimitar.glb', x: -0.44, targetLen: 0.42, rotY: 0.22 },
+          { url: '/sources/3d/Cassim-sword.glb', x: 0.0, targetLen: 0.77, rotY: 1.38 },
+          { url: '/sources/3d/Calame.glb', x: 0.46, targetLen: 0.34, rotY: -0.18 },
+        ];
+        const group = new THREE.Group();
+        let count = 0;
+        for (const item of specs) {
+          try {
+            const loadedProp = await loadCelModel(item.url, 1.35);
+            const root = loadedProp.root;
+            root.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(root);
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+            const scale = item.targetLen / maxDim;
+            root.scale.setScalar(scale);
+            root.updateMatrixWorld(true);
+            const scaledBox = new THREE.Box3().setFromObject(root);
+            const center = scaledBox.getCenter(new THREE.Vector3());
+            root.position.set(item.x - center.x, 0.56 - center.y, -center.z);
+            root.rotation.y = item.rotY;
+            group.add(root);
+            count += 1;
+          } catch {
+            // Optional prop file not yet generated
+          }
+        }
+        if (count === 0) return false;
+        scene.add(group);
+        mainCamera.position.set(0.0, 0.62, 1.48);
+        mainCamera.lookAt(0.0, 0.56, 0.0);
+        renderSingle(mainCamera);
+        scene.remove(group);
         return true;
       },
 
@@ -837,6 +876,14 @@ async function runShowroom(browser, baseUrl, options, report) {
       if (rendered) {
         await page.waitForTimeout(80);
         await saveScreenshot(page, options.out, shot.file, report);
+      }
+    }
+
+    if (existsSync(path.join(PROJECT_ROOT, 'sources/3d/mahdi-scimitar.glb'))) {
+      const renderedWeapons = await page.evaluate(() => window.__showroom.renderWeaponsShowcase());
+      if (renderedWeapons) {
+        await page.waitForTimeout(80);
+        await saveScreenshot(page, options.out, 'showroom-closeup-weapons.png', report);
       }
     }
 

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { LAYBY_COVER_ROCKS } from '../core/exploration/desertColliders';
 import { CrouchingDromedary } from './CrouchingDromedary';
-import type { LoadedModel } from './modelLoader';
+import { convertObjectToCelShading, type LoadedModel } from './modelLoader';
+import { createDjinnsCelMaterial } from './rendering/DjinnsCelMaterial';
 
 type GroundHeight = (x: number, z: number) => number;
 type Leads = readonly [THREE.Vector3 | null, THREE.Vector3 | null];
@@ -18,8 +20,6 @@ export interface DromedaryTravel {
 
 const camp = {
   tree: [-4.5, -8.65],
-  cover: [3.8, -12.5],
-  shade: [6.4, -5.15],
 } satisfies Record<string, Place>;
 
 const arrivals = [
@@ -229,18 +229,12 @@ function placeSandstone(environment: THREE.Group, heightAt: GroundHeight): THREE
   if (!(source instanceof THREE.Mesh)) return root;
   const rock = sampleSandstone(source);
   if (!rock) return root;
-  const layout = [
-    { place: camp.cover, scale: [3.7, 3.18, 3.6], yaw: 0.32 },
-    { place: [4.42, -13.1], scale: [2.4, 2.51, 2.1], yaw: -0.57 },
-    { place: [5.26, -11.9], scale: [1.8, 1.26, 2.2], yaw: 1.14 },
-    { place: camp.shade, scale: [4.7, 4.65, 3.08], yaw: -0.34 },
-    { place: [7.1, -6.9], scale: [3.04, 2.72, 3.16], yaw: 0.56 },
-  ] as const;
-  for (const { place, scale, yaw } of layout) {
-    const [x, z] = place;
+  for (const collider of LAYBY_COVER_ROCKS) {
+    const scale = collider.scale ?? [collider.rx * 2, Math.max(collider.rx, collider.rz) * 1.6, collider.rz * 2];
     const mesh = staticMesh(rock, source.material as THREE.Material);
-    mesh.position.set(x, heightAt(x, z) - scale[1] * 0.12, z);
-    mesh.rotation.y = yaw;
+    mesh.name = collider.id;
+    mesh.position.set(collider.x, heightAt(collider.x, collider.z) - scale[1] * 0.12, collider.z);
+    mesh.rotation.y = collider.yaw;
     mesh.scale.set(scale[0], scale[1], scale[2]);
     root.add(mesh);
   }
@@ -366,7 +360,7 @@ class RestingDromedary {
     this.idle = play('Idle', 1);
     if (this.idle) this.idle.time = this.offset;
     this.head = model.root.getObjectByName('head');
-    this.crouching = new CrouchingDromedary(this.root);
+    this.crouching = new CrouchingDromedary(this.root, model.animations);
     this.ears = ['head_03', 'head_06']
       .map((name) => model.root.getObjectByName(name))
       .filter((object): object is THREE.Object3D => Boolean(object));
@@ -460,8 +454,8 @@ class RestingDromedary {
 function makePurse(): THREE.Group {
   const purse = new THREE.Group();
   purse.name = 'Mahdi’s coin purse';
-  const leather = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 });
-  const cord = new THREE.MeshStandardMaterial({ color: 0xc3a785, roughness: 1 });
+  const leather = createDjinnsCelMaterial({ vertexColors: true, roughness: 0.88, rimIntensity: 0.22 });
+  const cord = createDjinnsCelMaterial({ color: 0xc3a785, roughness: 0.94, rimIntensity: 0.16 });
   const rings = [
     [0.013, -0.186], [0.058, -0.177], [0.093, -0.145], [0.098, -0.1],
     [0.082, -0.066], [0.054, -0.036], [0.043, -0.028], [0.054, -0.011], [0.039, 0.003],
@@ -529,8 +523,9 @@ export class BalaCinematicProps {
       new RestingDromedary({ root: cloneRig(camel.root) as THREE.Group, animations: camel.animations }, 1),
     ];
     this.mounts = [this.dromedaries[0].root, this.dromedaries[1].root];
-    const leather = new THREE.MeshStandardMaterial({ color: 0x533428, roughness: 0.91 });
+    const leather = createDjinnsCelMaterial({ color: 0x6b4532, roughness: 0.88, rimIntensity: 0.18 });
     this.leads = [new Lead(leather), new Lead(leather)];
+    convertObjectToCelShading(this.tree, { attachOutlines: false, rimIntensity: 0.14 });
     this.root.add(
       this.tree, placeSandstone(environment, heightAt),
       ...this.mounts, ...this.leads.map((lead) => lead.mesh),

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createDjinnsCelMaterial } from './rendering/DjinnsCelMaterial';
 
 // The foreground road continues into the basin. The gate is about two
 // kilometres from the roadside camp, using the same units as the actors.
@@ -16,14 +17,18 @@ export function buildBalaSkyline(): THREE.Group {
   town.scale.set(townWidthScale, townHeightScale, townDepthScale);
   town.position.copy(balaGate);
   town.position.z -= gateOffset * townDepthScale;
-  const stone = new THREE.Color(0xbe9469);
-  const ochre = new THREE.Color(0xa67b53);
-  const lime = new THREE.Color(0xd0a780);
-  const sunlit = new THREE.Color(0xd4b68f);
-  const domeClay = new THREE.Color(0xb58a5d);
-  const domeCopper = new THREE.Color(0x739085);
-  const shade = new THREE.Color(0x684d3c);
-  const haze = new THREE.Color(0xd7b99b);
+
+  // Cel-friendly contrasted masonry & dome palette matching the Bala storyboards
+  const stone = new THREE.Color(0xc99c6e);
+  const ochre = new THREE.Color(0xab7b52);
+  const lime = new THREE.Color(0xdec096);
+  const sunlit = new THREE.Color(0xebd2ab);
+  const domeGold = new THREE.Color(0xd29d58);
+  const domeCopper = new THREE.Color(0x4f8e88);
+  const shade = new THREE.Color(0x523e4b);
+  const palmGreen = new THREE.Color(0x5b7648);
+  const haze = new THREE.Color(0xe6cba2);
+
   const groups = new Map<number, THREE.BufferGeometry[]>();
   const add = (geometry: THREE.BufferGeometry, color: THREE.Color, x: number, y: number, z: number) => {
     const tint = color.getHex();
@@ -40,9 +45,15 @@ export function buildBalaSkyline(): THREE.Group {
     add(new THREE.CylinderGeometry(top, bottom, height, 12, 1), color, x, y, z);
   const dome = (x: number, y: number, z: number, radius: number, color: THREE.Color) => {
     const curved = new THREE.SphereGeometry(radius, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
-    curved.scale(1, 1.10, 1);
+    curved.scale(1, 1.18, 1);
     add(curved, color, x, y, z);
-    column(x, y + radius * 1.12, z, 0.035, 0.09, 0.52, domeClay);
+    column(x, y + radius * 1.24, z, 0.032, 0.10, 0.72, domeGold);
+  };
+  const oasisPalm = (x: number, z: number, height: number) => {
+    column(x, height * 0.5, z, 0.14, 0.24, height, ochre);
+    const crown = new THREE.SphereGeometry(1.05, 10, 8);
+    crown.scale(1.25, 0.52, 1.25);
+    add(crown, palmGreen, x, height + 0.18, z);
   };
 
   // Foundations bridge the contour. Sandstone fronts have recessed openings and a pale parapet.
@@ -53,7 +64,7 @@ export function buildBalaSkyline(): THREE.Group {
     block(center, 4.84, frontZ + 0.07, 15.23, 0.19, 1.56, lime);
     block(center, 5.30, frontZ + 0.04, 15.22, 0.25, 1.58, sunlit);
     for (let mark = -6.65; mark <= 6.7; mark += 1.56) block(center + mark, 5.67, frontZ + 0.45, 0.78, 0.57, 0.76, lime);
-    for (let mark = -5.3; mark <= 5.4; mark += 4.1) block(center + mark, 3.42, frontZ + 0.74, 0.15, 0.66, 0.035, shade);
+    for (let mark = -5.3; mark <= 5.4; mark += 4.1) block(center + mark, 3.42, frontZ + 0.74, 0.18, 0.72, 0.035, shade);
   }
 
   const gate = new THREE.Shape();
@@ -79,7 +90,7 @@ export function buildBalaSkyline(): THREE.Group {
     for (const [dx, dz] of [[-1.09, 0], [1.09, 0], [-0.73, 0.90], [0.73, 0.90], [0, -1.10]]) {
       block(x + dx, height + 0.56, 8.82 + dz, 0.55, 0.55, 0.51, lime);
     }
-    block(x, height - 1.5, 10.02, 0.13, 0.59, 0.03, shade);
+    block(x, height - 1.5, 10.02, 0.16, 0.64, 0.03, shade);
   }
   for (const x of [-15.95, 15.95]) block(x, 2.45, -0.7, 1.36, 4.9, 17.6);
 
@@ -90,30 +101,48 @@ export function buildBalaSkyline(): THREE.Group {
   ]) {
     block(x, h / 2, z, w, h, d, x > 0 ? lime : stone);
     block(x, h + 0.06, z, w + 0.12, 0.16, d + 0.12, sunlit);
-    for (const shift of [-1, 1]) block(x + shift * w * 0.23, h - 0.73, z + d / 2 + 0.008, 0.29, 0.56, 0.035, shade);
+    for (const shift of [-1, 1]) block(x + shift * w * 0.23, h - 0.73, z + d / 2 + 0.008, 0.31, 0.60, 0.035, shade);
   }
+
+  // Grand central dome & flanking district domes
   block(3.1, 3.1, -3.4, 8.6, 6.20, 6.5, stone);
   column(3.1, 7.06, -3.4, 2.56, 2.62, 1.85, lime);
-  dome(3.1, 7.98, -3.4, 2.58, domeCopper);
+  dome(3.1, 7.98, -3.4, 2.62, domeCopper);
   column(-9.24, 6.63, -4.9, 1.47, 1.55, 0.65, lime);
-  dome(-9.24, 6.91, -4.9, 1.50, domeClay);
+  dome(-9.24, 6.91, -4.9, 1.52, domeGold);
   column(12.1, 6.67, -3.28, 1.26, 1.32, 0.61, sunlit);
-  dome(12.1, 6.93, -3.28, 1.27, domeCopper);
-  for (const [x, z, top] of [[-5.3, -0.55, 13.1], [10.0, -4.6, 14.0]]) {
+  dome(12.1, 6.93, -3.28, 1.30, domeCopper);
+
+  // Slender minarets with recessed balconies
+  for (const [x, z, top] of [[-5.3, -0.55, 13.4], [10.0, -4.6, 14.3]]) {
     column(x, top / 2, z, 0.43, 0.77, top, stone);
-    column(x, top - 1.19, z, 0.82, 0.61, 0.43, lime);
-    column(x, top - 0.23, z, 0.57, 0.63, 0.47, sunlit);
-    dome(x, top, z, 0.43, domeClay);
+    column(x, top - 1.19, z, 0.84, 0.62, 0.45, lime);
+    column(x, top - 0.23, z, 0.58, 0.64, 0.48, sunlit);
+    dome(x, top, z, 0.44, domeGold);
+  }
+
+  // Stylized oasis palm clusters peeking behind the ramparts (strictly inside lateral wall span)
+  for (const [x, z, h] of [[-12.2, 5.4, 6.9], [-7.4, 6.1, 6.4], [8.8, 5.6, 6.8], [13.2, 4.9, 6.6]]) {
+    oasisPalm(x, z, h);
   }
 
   for (const [tint, geometries] of groups) {
     const stitched = mergeGeometries(geometries);
     geometries.forEach((geometry) => geometry.dispose());
     if (!stitched) throw new Error('Impossible de fusionner la géométrie des remparts de Bala');
-    const color = new THREE.Color(tint).lerp(haze, 0.52);
-    // At this distance the local exponential fog would hide the entire city.
-    // The muted masonry colours share the aerial perspective of the far dunes.
-    town.add(new THREE.Mesh(stitched, new THREE.MeshStandardMaterial({ color, roughness: 0.94, fog: false })));
+    const color = new THREE.Color(tint).lerp(haze, 0.38);
+    // At 2 km distance the local exponential fog would hide the entire city.
+    // Unified DjinnsCelMaterial with muted aerial tint keeps Bala legible against the azure-gold sky.
+    town.add(new THREE.Mesh(
+      stitched,
+      createDjinnsCelMaterial({
+        color,
+        roughness: 0.88,
+        fog: false,
+        rimIntensity: 0.16,
+        shadowFloor: 0.32,
+      }),
+    ));
   }
   return town;
 }

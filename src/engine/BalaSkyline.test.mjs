@@ -8,9 +8,25 @@ import { balaGate, buildBalaSkyline } from './BalaSkyline';
 import { buildBalaVistaTerrain } from './BalaVistaTerrain';
 import { BalaWoundCamera } from './BalaWoundCamera';
 
+async function loadRoadGeometry() {
+  const asset = await readFile(new URL('../../public/models/bala-road.glb', import.meta.url));
+  const chunkEnd = 20 + asset.readUInt32LE(12);
+  const document = JSON.parse(asset.toString('utf8', 20, chunkEnd));
+  // Node tests check geometry and sightlines without decoding packed PNG textures.
+  delete document.materials;
+  for (const mesh of document.meshes ?? []) {
+    for (const primitive of mesh.primitives ?? []) delete primitive.material;
+  }
+  const json = Buffer.from(JSON.stringify(document));
+  const padding = Buffer.alloc((4 - json.length % 4) % 4, ' ');
+  const glb = Buffer.concat([asset.subarray(0, 20), json, padding, asset.subarray(chunkEnd)]);
+  glb.writeUInt32LE(glb.length, 8);
+  glb.writeUInt32LE(json.length + padding.length, 12);
+  return new GLTFLoader().parseAsync(new Uint8Array(glb).buffer, '');
+}
+
 it('keeps Bala’s gate in view across both scenes on the exported road', async () => {
-  const buffer = await readFile(new URL('../../public/models/bala-road.glb', import.meta.url));
-  const { scene: road } = await new GLTFLoader().parseAsync(Uint8Array.from(buffer).buffer, '');
+  const { scene: road } = await loadRoadGeometry();
   const ground = road.getObjectByName('WalkableGround');
   const scene = new Scene();
   scene.add(road);

@@ -4,11 +4,15 @@ const seamDepth = 112;
 const horizonDepth = 2950;
 const nearTrailCenter = 1.7;
 const { lerp, smoothstep } = THREE.MathUtils;
-const seamTint = new THREE.Color(0xdfb88e);
-const crestTint = new THREE.Color(0xdeb284);
-const leeTint = new THREE.Color(0xba8d68);
-const trailTint = new THREE.Color(0xe4c49d);
-const horizonTint = new THREE.Color(0xe7c59f);
+
+// Cel-shaded desert horizon palette with warm sunlit amber crests, cool lavender-umber
+// lee shadows, and golden-sand aerial perspective matching DesertScene's sky dome.
+const seamTint = new THREE.Color(0xdfb888);
+const crestTint = new THREE.Color(0xe8bf82);
+const midTint = new THREE.Color(0xcf935c);
+const leeTint = new THREE.Color(0x8e6662);
+const trailTint = new THREE.Color(0xedd2a6);
+const horizonTint = new THREE.Color(0xebd0a8);
 
 function trailCenter(depth: number, gate: THREE.Vector3): number {
   const approach = smoothstep(depth, seamDepth, -gate.z);
@@ -68,7 +72,7 @@ export function buildBalaVistaTerrain(
     const halfWidth = 81 + (depth - seamDepth) * 1.42;
     const halfTrail = lerp(1.75, 4.7, smoothstep(depth, seamDepth, 650));
     const seam = smoothstep(depth, seamDepth, 175);
-    const blending = smoothstep(depth, 300, 2250) * 0.78;
+    const blending = smoothstep(depth, 340, 2350) * 0.72;
     const route = smoothstep(depth, 123, 194) * (1 - smoothstep(depth, -gate.z, -gate.z + 22));
     const shoulderWidth = halfTrail * offsets.at(-1)!;
     const shoulderPositions = Array.from({ length: outerColumns }, (_, column) => {
@@ -89,11 +93,13 @@ export function buildBalaVistaTerrain(
         const index = Math.min(Math.floor(sample), seamSampleCount - 2);
         y = lerp(lerp(seamHeights[index], seamHeights[index + 1], sample - index), floor, seam);
       }
+      // Three-band stylized dune shading (lee shadow -> ochre midtone -> sunlit amber crest)
       const sunFacing = (vistaHeight(x - 1.5, depth + 1.6, gate) - vistaHeight(x + 1.5, depth - 1.6, gate)) / 3;
-      const shade = smoothstep(sunFacing, -0.36, 0.21);
-      tone.copy(leeTint).lerp(crestTint, shade);
+      const midBand = smoothstep(sunFacing, -0.34, -0.02);
+      const highBand = smoothstep(sunFacing, 0.02, 0.24);
+      tone.copy(leeTint).lerp(midTint, midBand).lerp(crestTint, highBand);
       tone.lerp(trailTint, route * (1 - smoothstep(Math.abs(offset), halfTrail * 0.52, halfTrail * 1.45)) * 0.78);
-      tone.lerp(seamTint, 1 - seam);
+      tone.lerp(seamTint, (1 - seam) * 0.85);
       tone.lerp(horizonTint, blending);
       positions.push(x, y, -depth);
       colors.push(tone.r, tone.g, tone.b);

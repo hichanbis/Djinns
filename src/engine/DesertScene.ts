@@ -124,7 +124,7 @@ export class DesertScene {
     private container: HTMLElement,
     private events: SceneEvents,
   ) {
-    this.scene.fog = new THREE.FogExp2(0xdfb88e, 0.013);
+    this.scene.fog = new THREE.FogExp2(0xe8c79c, 0.0082);
     this.camera = new THREE.PerspectiveCamera(51, 1, 0.1, 3500);
     this.camera.position.set(0, 2.85, 6.4);
     this.battleScene = new BalaBattleScene(
@@ -162,31 +162,39 @@ export class DesertScene {
   }
 
   private setupLights(): void {
-    this.scene.add(new THREE.HemisphereLight(0xffeed9, 0x976c54, 1.8));
+    // Warm-lavender sky hemisphere fill + terracotta sand bounce avoids greenish shadow tint on dunes.
+    this.scene.add(new THREE.HemisphereLight(0xb9c5f0, 0x9c6244, 1.15));
 
-    const sun = new THREE.DirectionalLight(0xffdfae, 2.35);
-    sun.position.set(13, 19, 2);
-    sun.target.position.set(0, 0, -11);
+    const sun = new THREE.DirectionalLight(0xffe1b0, 2.62);
+    sun.position.set(15, 21, 4);
+    sun.target.position.set(0, 0, -8);
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(this.compactRendering ? 1024 : 2048);
-    sun.shadow.camera.left = -24;
-    sun.shadow.camera.right = 24;
-    sun.shadow.camera.top = 24;
-    sun.shadow.camera.bottom = -24;
-    sun.shadow.camera.far = 62;
+    sun.shadow.camera.left = -32;
+    sun.shadow.camera.right = 32;
+    sun.shadow.camera.top = 34;
+    sun.shadow.camera.bottom = -34;
+    sun.shadow.camera.far = 88;
     sun.shadow.bias = -0.0002;
-    sun.shadow.normalBias = 0.01;
+    sun.shadow.normalBias = 0.014;
     this.scene.add(sun, sun.target);
+
+    const skyCounterFill = new THREE.DirectionalLight(0xb2bce8, 0.30);
+    skyCounterFill.position.set(-12, 8, -14);
+    this.scene.add(skyCounterFill);
   }
 
   private addSky(): void {
     const material = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
+      fog: false,
       uniforms: {
-        horizon: { value: new THREE.Color(0xe5c099) },
-        daylight: { value: new THREE.Color(0xb6cbd3) },
-        haze: { value: new THREE.Color(0xf8ddaa) },
+        zenith: { value: new THREE.Color(0x2e73b8) },
+        midSky: { value: new THREE.Color(0x6ab0de) },
+        horizon: { value: new THREE.Color(0xf0cca0) },
+        haze: { value: new THREE.Color(0xffe9ba) },
+        cloudTint: { value: new THREE.Color(0xf5ecd9) },
       },
       vertexShader: `
         varying vec3 skyPosition;
@@ -196,28 +204,55 @@ export class DesertScene {
         }
       `,
       fragmentShader: `
+        uniform vec3 zenith;
+        uniform vec3 midSky;
         uniform vec3 horizon;
-        uniform vec3 daylight;
         uniform vec3 haze;
+        uniform vec3 cloudTint;
         varying vec3 skyPosition;
         void main() {
           vec3 direction = normalize(skyPosition - cameraPosition);
-          float elevation = smoothstep(0.0, 0.48, direction.y);
-          float sunlight = pow(max(dot(direction, normalize(vec3(0.8, 0.1, -0.5))), 0.0), 4.0);
-          vec3 color = mix(horizon, daylight, elevation);
-          gl_FragColor = vec4(mix(color, haze, sunlight * 0.55), 1.0);
+          float y = direction.y;
+          // Three-stop azure -> clear sky blue -> golden desert horizon gradient
+          float lowerBlend = smoothstep(-0.02, 0.22, y);
+          float upperBlend = smoothstep(0.16, 0.62, y);
+          vec3 skyColor = mix(horizon, midSky, lowerBlend);
+          skyColor = mix(skyColor, zenith, upperBlend);
+
+          // Warm solar scattering band toward the eastern desert sun
+          vec3 sunDir = normalize(vec3(0.56, 0.36, -0.74));
+          float sunDot = max(dot(direction, sunDir), 0.0);
+          float sunHalo = pow(sunDot, 5.0) * 0.42 + pow(sunDot, 28.0) * 0.26;
+          float horizonBand = (1.0 - smoothstep(0.0, 0.28, max(y, 0.0))) * 0.32;
+          skyColor = mix(skyColor, haze, clamp(sunHalo + horizonBand * pow(sunDot, 2.0), 0.0, 0.62));
+
+          // Painterly high-altitude cirrus wisps
+          float cloudBand = smoothstep(0.10, 0.28, y) * (1.0 - smoothstep(0.45, 0.72, y));
+          float wisp = sin(direction.x * 7.5 + direction.z * 3.8) * cos(direction.z * 5.2 - direction.x * 2.4);
+          wisp = smoothstep(0.32, 0.78, wisp * 0.5 + 0.5) * cloudBand * 0.22;
+          skyColor = mix(skyColor, cloudTint, wisp);
+
+          // Keep linear sky peak strictly below the 0.92 selective HDR bloom threshold
+          float peak = max(skyColor.r, max(skyColor.g, skyColor.b));
+          if (peak > 0.84) {
+            skyColor *= 0.84 / peak;
+          }
+
+          gl_FragColor = vec4(skyColor, 1.0);
           #include <colorspace_fragment>
         }
       `,
     });
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(122, 32, 16), material);
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(3200, 36, 20), material);
+    sky.name = 'DesertSkyDome';
+    sky.frustumCulled = false;
     sky.renderOrder = -1;
     this.scene.add(sky);
   }
 
   private async loadAssets(): Promise<void> {
     const [environment, cassim, mahdi] = await Promise.allSettled([
-      loadEnvironment('./models/bala-road.glb?v=2'),
+      loadEnvironment('./models/bala-road.glb?v=3'),
       loadCelModel('./models/cassim-mixamo.glb?v=4'),
       loadCelModel('./models/mahdi-mixamo.glb?v=1'),
     ]);
@@ -242,7 +277,7 @@ export class DesertScene {
     this.ground = ground;
     environment.value.traverse((object) => {
       if (object instanceof THREE.Mesh) {
-        object.receiveShadow = object === ground;
+        object.receiveShadow = object === ground || object.name !== 'DesertVegetation';
         object.castShadow = object !== ground;
       }
     });
@@ -273,7 +308,7 @@ export class DesertScene {
     const [captain, henchman, camel] = await Promise.allSettled([
       loadCelModel('./models/al-ras-leader-mixamo.glb?v=7'),
       loadCelModel('./models/al-ras-axe-mixamo.glb?v=2'),
-      loadCelModel('./models/bala-camel.glb?v=3'),
+      loadCelModel('./models/bala-camel.glb?v=4'),
     ]);
 
     if (this.disposed || captain.status === 'rejected' || henchman.status === 'rejected'

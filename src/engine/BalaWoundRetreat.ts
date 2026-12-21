@@ -6,6 +6,7 @@ import { BalaGroundContact } from './BalaGroundContact';
 import { setCaptainSwordVisibility, type OpeningSound } from './BalaOpeningScene';
 import { CrouchingDromedary } from './CrouchingDromedary';
 import type { Actor, ActorMotion } from './DesertScene';
+import { createDjinnsCelMaterial } from './rendering/DjinnsCelMaterial';
 
 interface RetreatDirection {
   scene: THREE.Scene;
@@ -46,7 +47,7 @@ function makeRoute(marks: readonly (readonly [number, number])[]): THREE.Catmull
 function makeBrokenCord(): THREE.Group {
   const cord = new THREE.Group();
   cord.name = 'Torn purse cord';
-  const linen = new THREE.MeshStandardMaterial({ color: 0xb99d72, roughness: 0.91 });
+  const linen = createDjinnsCelMaterial({ color: 0xb99d72, roughness: 0.91, rimIntensity: 0.16 });
   const points = [
     new THREE.Vector3(0, 0.015, 0), new THREE.Vector3(-0.027, -0.023, 0.009),
     new THREE.Vector3(-0.029, -0.081, 0.018), new THREE.Vector3(0.007, -0.137, 0.027),
@@ -119,12 +120,12 @@ export class BalaWoundRetreat {
     this.cordOffset.z += 0.032;
     direction.scene.add(this.brokenCord);
     this.acting = direction.fugitives.map((actor) => new BalaCinematicActing(actor.terrainPivot.children[0]));
-    this.crouching = direction.mounts.map((mount) => new CrouchingDromedary(mount.root));
+    this.crouching = direction.mounts.map((mount) => new CrouchingDromedary(mount.root, mount.clips));
     this.leftLeg = direction.fugitives.map((actor) => new BalaGroundContact(actor.root, 'Left'));
     this.rightLeg = direction.fugitives.map((actor) => new BalaGroundContact(actor.root, 'Right'));
     this.stirrup = direction.mounts.map((mount) => rigContact(mount.root, 'Left_brass_stirrup'));
     this.bow = direction.mounts.map((mount) => rigContact(mount.root, 'Front_saddle_bow'));
-    const leather = new THREE.MeshStandardMaterial({ color: 0x4c3021, roughness: 0.88 });
+    const leather = createDjinnsCelMaterial({ color: 0x623f2c, roughness: 0.86, rimIntensity: 0.18 });
     this.reins = direction.mounts.map((mount) => ['Left_halter_ring', 'Right_halter_ring'].map((name) => {
       const line = new Lead(leather);
       line.mesh.visible = false;

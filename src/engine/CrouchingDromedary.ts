@@ -1,115 +1,152 @@
 import * as THREE from 'three';
 
-class CrouchingLeg {
-  private readonly origin = new THREE.Vector3();
-  private readonly knee = new THREE.Vector3();
-  private readonly foot = new THREE.Vector3();
-  private readonly target = new THREE.Vector3();
-  private readonly bend = new THREE.Vector3();
-  private readonly reach = new THREE.Vector3();
-  private readonly from = new THREE.Vector3();
-  private readonly to = new THREE.Vector3();
-  private readonly rotation = new THREE.Quaternion();
-  private readonly parent = new THREE.Quaternion();
-  private readonly swingRotation = new THREE.Quaternion();
-  private readonly upperPose = new THREE.Quaternion();
-  private readonly lowerPose = new THREE.Quaternion();
-  private readonly anklePose = new THREE.Quaternion();
+type ClipCollection = Iterable<THREE.AnimationClip> | Map<string, THREE.AnimationClip>;
 
-  constructor(
-    private readonly upper: THREE.Object3D,
-    private readonly lower: THREE.Object3D,
-    private readonly ankle: THREE.Object3D,
-    private readonly foldsForward: boolean,
-  ) {}
-
-  remember(): void {
-    this.upperPose.copy(this.upper.quaternion);
-    this.lowerPose.copy(this.lower.quaternion);
-    this.anklePose.copy(this.ankle.quaternion);
-    this.ankle.getWorldPosition(this.foot);
-    this.ankle.getWorldQuaternion(this.rotation);
-  }
-
-  restore(): void {
-    this.upper.quaternion.copy(this.upperPose);
-    this.lower.quaternion.copy(this.lowerPose);
-    this.ankle.quaternion.copy(this.anklePose);
-  }
-
-  plant(root: THREE.Object3D, crouch: number): void {
-    this.upper.getWorldPosition(this.origin);
-    this.lower.getWorldPosition(this.knee);
-    this.ankle.getWorldPosition(this.target);
-    const upperLength = this.origin.distanceTo(this.knee);
-    const lowerLength = this.knee.distanceTo(this.target);
-    this.reach.subVectors(this.foot, this.origin);
-    const length = THREE.MathUtils.clamp(this.reach.length(), Math.abs(upperLength - lowerLength) + 0.02, upperLength + lowerLength - 0.002);
-    this.reach.normalize();
-    const along = (upperLength ** 2 + length ** 2 - lowerLength ** 2) / (2 * length);
-    root.getWorldQuaternion(this.parent);
-    this.bend.set(0, 0, this.foldsForward ? 1 : -1).applyQuaternion(this.parent);
-    this.bend.addScaledVector(this.reach, -this.bend.dot(this.reach)).normalize();
-    this.target.copy(this.origin).addScaledVector(this.reach, along)
-      .addScaledVector(this.bend, Math.sqrt(Math.max(0, upperLength ** 2 - along ** 2)));
-    const weight = THREE.MathUtils.smoothstep(crouch, 0, 0.18);
-    this.swing(this.upper, this.knee, this.target, weight);
-    this.lower.getWorldPosition(this.knee);
-    this.ankle.getWorldPosition(this.target);
-    this.swing(this.lower, this.target, this.foot, weight);
-    this.ankle.parent!.getWorldQuaternion(this.parent).invert();
-    this.ankle.quaternion.slerp(this.rotation.premultiply(this.parent), weight);
-  }
-
-  private swing(bone: THREE.Object3D, previous: THREE.Vector3, next: THREE.Vector3, weight: number): void {
-    bone.getWorldPosition(this.origin);
-    this.from.subVectors(previous, this.origin).normalize();
-    this.to.subVectors(next, this.origin).normalize();
-    bone.parent!.getWorldQuaternion(this.parent);
-    this.swingRotation.setFromUnitVectors(this.from, this.to).multiply(this.parent).premultiply(this.parent.invert());
-    this.parent.identity().slerp(this.swingRotation, weight);
-    bone.quaternion.premultiply(this.parent).normalize();
-  }
+interface SampledVectorChannel {
+  target: THREE.Object3D;
+  times: ArrayLike<number>;
+  values: ArrayLike<number>;
+  saved: THREE.Vector3;
+  sampled: THREE.Vector3;
 }
 
-/** Lowers the dromedary for a rider while keeping the four hooves supported. */
+interface SampledQuatChannel {
+  target: THREE.Object3D;
+  times: ArrayLike<number>;
+  values: ArrayLike<number>;
+  saved: THREE.Quaternion;
+  sampled: THREE.Quaternion;
+  next: THREE.Quaternion;
+}
+
+function findClip(clips: ClipCollection | undefined, name: string): THREE.AnimationClip | undefined {
+  if (!clips) return undefined;
+  if (clips instanceof Map) return clips.get(name);
+  for (const clip of clips) {
+    if (clip.name === name) return clip;
+  }
+  return undefined;
+}
+
+function sampleInterval(times: ArrayLike<number>, time: number): [number, number, number] {
+  const last = times.length - 1;
+  if (last <= 0 || time <= times[0]) return [0, 0, 0];
+  if (time >= times[last]) return [last, last, 0];
+
+  let lo = 0;
+  let hi = last;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= time) lo = mid;
+    else hi = mid;
+  }
+  const span = times[hi] - times[lo];
+  const alpha = span > 1e-6 ? (time - times[lo]) / span : 0;
+  return [lo, hi, alpha];
+}
+
+/**
+ * Drives the dromedary's kneeling pose from the Blender-baked `CrouchDown` animation clip
+ * without distorting the legs via procedural 2-bone IK.
+ */
 export class CrouchingDromedary {
-  private readonly body?: THREE.Object3D;
-  private readonly legs: CrouchingLeg[] = [];
-  private readonly bodyPosition = new THREE.Vector3();
-  private readonly loweredBody = new THREE.Vector3();
+  private readonly duration: number;
+  private readonly positionChannels: SampledVectorChannel[] = [];
+  private readonly quaternionChannels: SampledQuatChannel[] = [];
   private crouched = false;
 
-  constructor(private readonly root: THREE.Object3D) {
-    this.body = root.getObjectByName('root');
-    for (const [prefix, knee, ankle, forward] of [
-      ['frontLwr', 'frontHorselink', 'frontFoot', false],
-      ['rearLwr', 'rearHorselink', 'rearFoot', true],
-    ] as const) {
-      for (const side of ['L', 'R']) {
-        const upper = root.getObjectByName(prefix + side);
-        const lower = root.getObjectByName(knee + side);
-        const foot = root.getObjectByName(ankle + side);
-        if (upper && lower && foot) this.legs.push(new CrouchingLeg(upper, lower, foot, forward));
+  constructor(root: THREE.Object3D, clips?: ClipCollection) {
+    const crouchClip = findClip(clips, 'CrouchDown');
+    this.duration = crouchClip?.duration ?? 0;
+    if (!crouchClip) return;
+
+    for (const track of crouchClip.tracks) {
+      const dot = track.name.lastIndexOf('.');
+      if (dot <= 0) continue;
+      const nodeName = track.name.slice(0, dot);
+      const property = track.name.slice(dot + 1);
+      const target = root.getObjectByName(nodeName);
+      if (!target) continue;
+
+      if (property === 'position') {
+        this.positionChannels.push({
+          target,
+          times: track.times,
+          values: track.values,
+          saved: new THREE.Vector3(),
+          sampled: new THREE.Vector3(),
+        });
+      } else if (property === 'quaternion') {
+        this.quaternionChannels.push({
+          target,
+          times: track.times,
+          values: track.values,
+          saved: new THREE.Quaternion(),
+          sampled: new THREE.Quaternion(),
+          next: new THREE.Quaternion(),
+        });
       }
     }
   }
 
-  restore(): void {
-    if (!this.crouched || !this.body) return;
-    this.body.position.copy(this.bodyPosition);
-    for (const leg of this.legs) leg.restore();
+  public get hasBakedClip(): boolean {
+    return this.duration > 0 && (this.positionChannels.length > 0 || this.quaternionChannels.length > 0);
+  }
+
+  public restore(): void {
+    if (!this.crouched) return;
+    for (const channel of this.positionChannels) {
+      channel.target.position.copy(channel.saved);
+    }
+    for (const channel of this.quaternionChannels) {
+      channel.target.quaternion.copy(channel.saved);
+    }
     this.crouched = false;
   }
 
-  apply(crouch: number): void {
-    if (!this.body?.parent || crouch <= 0.0001) return;
-    for (const leg of this.legs) leg.remember();
-    this.bodyPosition.copy(this.body.position);
-    this.body.getWorldPosition(this.loweredBody);
-    this.loweredBody.y -= 0.68 * crouch;
-    this.body.position.copy(this.body.parent.worldToLocal(this.loweredBody));
-    for (const leg of this.legs) leg.plant(this.root, crouch);
+  public apply(crouch: number): void {
+    if (!this.hasBakedClip || crouch <= 0.0001) return;
+    const progress = THREE.MathUtils.clamp(crouch, 0, 1);
+    const time = progress * this.duration;
+    // Blend cleanly from the live Idle/Walk pose into the baked CrouchDown curve.
+    const weight = THREE.MathUtils.smoothstep(progress, 0, 0.16);
+
+    for (const channel of this.positionChannels) {
+      channel.saved.copy(channel.target.position);
+      const [i0, i1, alpha] = sampleInterval(channel.times, time);
+      const o0 = i0 * 3;
+      const o1 = i1 * 3;
+      channel.sampled.set(
+        THREE.MathUtils.lerp(channel.values[o0], channel.values[o1], alpha),
+        THREE.MathUtils.lerp(channel.values[o0 + 1], channel.values[o1 + 1], alpha),
+        THREE.MathUtils.lerp(channel.values[o0 + 2], channel.values[o1 + 2], alpha),
+      );
+      channel.target.position.lerp(channel.sampled, weight);
+    }
+
+    for (const channel of this.quaternionChannels) {
+      channel.saved.copy(channel.target.quaternion);
+      const [i0, i1, alpha] = sampleInterval(channel.times, time);
+      const o0 = i0 * 4;
+      const o1 = i1 * 4;
+      channel.sampled.set(
+        channel.values[o0],
+        channel.values[o0 + 1],
+        channel.values[o0 + 2],
+        channel.values[o0 + 3],
+      );
+      if (i1 !== i0) {
+        channel.next.set(
+          channel.values[o1],
+          channel.values[o1 + 1],
+          channel.values[o1 + 2],
+          channel.values[o1 + 3],
+        );
+        channel.sampled.slerp(channel.next, alpha);
+      }
+      channel.target.quaternion.slerp(channel.sampled, weight);
+    }
+
     this.crouched = true;
   }
 }
