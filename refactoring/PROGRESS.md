@@ -116,5 +116,5 @@
   - `showroom-motion.webm` (`6,84 Mo`, 30 fps) : suivi exact des outlines skinnés en double viewport (`Face 3/4` + `Profil`), zéro dérive ni rupture aux coutures, zéro fantôme sur la selle du dromadaire en marche/course.
   - `scene11.webm` (`9,0 Mo`, 30 fps) : fluidité constante du pipeline `EffectComposer`, ombres faciales douces sur les gros plans, transition propre vers l’embuscade.
   - `battle.webm` (`5,41 Mo`, 30 fps, post-correctif) : outlines nets et stables pendant toutes les attaques, esquives et coups d’armes, zéro double pointe, rendu cohérent sur toute la durée du combat.
-- **Validation utilisateur :** Phase 1 testée en local et validée par l’utilisateur le 21 décembre 2026 ; protocole de fin de phase (lien local + demande de validation → commit & push) ajouté à `refactoring/README.md`.
+- **Validation utilisateur :** Phase 1 testée en local et validée par l’utilisateur le 21 décembre 2026.
 - **Prochaine action :** Démarrer **Phase 2** (`2.1` `build_mahdi_scimitar.py` + décimation `Calame`/`Cassim-sword`, `2.2` `build_bala_camel.py`, `2.3` `build_bala_road.py` + `desertColliders.ts`, `2.4` ciel azur/or & horizon, `2.5` contrôle visuel).
