@@ -27,4 +27,4 @@ description: Concevoir, implémenter ou corriger les menus et HUD React de Djinn
 ## Contrôle visuel et tests
 
 - Adapter les tests unitaires (`management.test.ts`, `battleControls.test.ts`) dès qu’une règle ou un raccourci change.
-- Capturer les menus et le HUD superposés à la scène 3D réelle via `node scripts/project/Inspect-Visuals.mjs --mode playthrough` puis inspecter les captures PNG (et vidéos si transition/navigation animée) via `read_file` en comparant aux maquettes approuvées. Suivre [QA & Playtesting](../djinns-qa-playtesting/SKILL.md).
+- Inspecter les menus et le HUD superposés à la scène 3D réelle et les comparer aux maquettes approuvées. Si une transition animée change, suivre la [revue du mouvement continu](../djinns-qa-playtesting/SKILL.md#revue-du-mouvement-continu).

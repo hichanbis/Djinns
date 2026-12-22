@@ -32,5 +32,5 @@ Suivre [AGENTS.md](../../../AGENTS.md), le [GDD](../../../references/docs/GDD.md
 
 ## Vérification multimodale obligatoire
 
-- Réimporter le GLB exporté dans Blender pour vérifier structure, clips et textures, puis exécuter `node scripts/project/Inspect-Visuals.mjs --mode showroom` et `--mode playthrough`.
-- Appliquer la [boucle multimodale de revue du mouvement](../djinns-animation-retargeting/SKILL.md#boucle-multimodale-de-revue-du-mouvement) en ouvrant les captures PNG et les vidéos `.webm` (< 16 Mo, une seule vidéo par tour) via `read_file`. Corriger tout défaut visible avant de clôturer, même si les tests automatisés (`npm.cmd test`) passent.
+- Réimporter le GLB exporté dans Blender pour vérifier la structure, les clips et les textures.
+- Appliquer la [revue du mouvement](../djinns-animation-retargeting/SKILL.md#revue-du-mouvement) en jeu. Corriger toute anomalie visible et rejouer le passage avant de clôturer.

@@ -24,6 +24,5 @@ Lire le [GDD §5.1](../../../references/docs/GDD.md) et les concept arts approuv
 
 ## Contrôle multimodal en jeu
 
-- Exécuter `node scripts/project/Inspect-Visuals.mjs --mode showroom` (lineup face/dos, gros plans matériaux/visage/selle et vidéo multi-angles `showroom-motion.webm`) puis `--mode playthrough` pour contrôler l’asset dans son éclairage et son cadrage réels.
-- Ouvrir les captures PNG et la vidéo `.webm` (< 16 Mo, une seule vidéo par tour) via `read_file` pour vérifier : absence de fantômes d’outline, lisibilité des normal maps et des ombres faciales, appuis au sol, transitions et absence d’erreur console/404.
-- Suivre la [boucle multimodale de revue du mouvement](../djinns-animation-retargeting/SKILL.md#boucle-multimodale-de-revue-du-mouvement) dès qu’un clip change.
+- Contrôler l’asset dans son éclairage et son cadrage réels. Vérifier les contours, les normal maps, les ombres faciales, les appuis et les transitions pertinentes. Vérifier les erreurs console et HTTP. Le showroom peut isoler les détails de matériaux, du visage et des attaches.
+- Suivre la [revue du mouvement](../djinns-animation-retargeting/SKILL.md#revue-du-mouvement) dès qu’un clip, une déformation ou son pilotage en jeu change.

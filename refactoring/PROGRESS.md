@@ -1,10 +1,10 @@
 # Journal d’Avancement — Refonte Visuelle & Animation de Djinns
 
-> **Phase en cours** — Phase 5, marche jouable, menus, combat et mise en scène.
+> **Validation prioritaire** — Phase 4, moteur d’animation intégré. Revue du mouvement continu en attente.
 >
 > **Dernière étape achevée** — Phase 4.1 à 4.3, moteur d’animation intégré, 177 tests réussis, build et parcours de production vérifiés. La revue visuelle porte sur les poses et des images extraites des vidéos.
 >
-> **Prochaine étape exacte à exécuter** — Phase 5.1. Lire le GDD §5.2 et les deux concepts de menus, puis créer le modèle de gestion et ses tests dans `src/core/party/` et le menu `PauseMenu` dans `src/ui/`.
+> **Prochaine étape exacte à exécuter** — Phase 4.4. Rejouer à vitesse normale les transitions de Cassim et les passages affectés des scènes 1.1, combat et 1.2. Commencer par le regard de Mahdi dans le plan `ridge` de la scène 1.1. Suivre la [procédure QA](../.agents/skills/djinns-qa-playtesting/SKILL.md#revue-du-mouvement-continu).
 
 ---
 
@@ -16,10 +16,10 @@
 | **Phase 0** | Hygiène assets, Inspecteur Multimodal (`Inspect-Visuals.mjs`) & Skills | Terminé | `100 %` |
 | **Phase 1** | Rendu Cel-Shading moderne (`DjinnsCelMaterial`, `SkinnedOutline`, `DjinnsPostPipeline`) | Terminé | `100 %` |
 | **Phase 2** | Environnement Route de Bala v3, Cimeterre Mahdi, Dromadaire (`CrouchDown`) & Ciel/Horizon | Terminé | `100 %` |
-| **Phase 3** | **PRIORITÉ #1A** — Rigs standardisés, Twist/Manteau 4-os, Morphs faciaux & Bakes Animations Blender | Terminé | `100 %` |
-| **Phase 4** | **PRIORITÉ #1B** — Moteur d’animation Three.js (`CharacterAnimator`, `FootPlacementIK`, `LookAtController`) | Terminé | `100 %` |
+| **Phase 3** | **PRIORITÉ #1A** — Rigs standardisés, Twist/Manteau 4-os, Morphs faciaux & Bakes Animations Blender | Intégré, couverture de revue à confirmer | 3.1 à 3.4 réalisées, extraits revus |
+| **Phase 4** | **PRIORITÉ #1B** — Moteur d’animation Three.js (`CharacterAnimator`, `FootPlacementIK`, `LookAtController`) | Intégré, revue du mouvement en attente | 4.1 à 4.3 vérifiées |
 | **Phase 5** | Marche jouable, Menus de gestion (`PauseMenu`), Caméra Combat GDD & Refonte Scènes 1.1 / 1.2 | À faire | `0 %` |
-| **Clôture** | Suite complète Vitest, Build de production & Revue vidéo multimodale finale | À faire | `0 %` |
+| **Clôture** | Suite complète Vitest, build de production et revue finale du mouvement | À faire | `0 %` |
 
 ---
 
@@ -36,26 +36,27 @@
 - [x] **1.2** Créer `src/engine/rendering/SkinnedOutline.ts` (`computeSmoothNormals` → `aSmoothNormal`, coque `SkinnedMesh` liée au même `skeleton` extrudée en vertex shader compensé écran, zéro `scale()` uniforme).
 - [x] **1.3** Créer `src/engine/rendering/DjinnsPostPipeline.ts` (`EffectComposer`, passe Depth/Normal Crease Outlines décor + Contact AO, `UnrealBloomPass` sélectif HDR, color grading chaud, mode mobile `compactRendering`).
 - [x] **1.4** Intégrer dans `src/engine/modelLoader.ts`, `src/engine/celShader.ts` et `src/engine/DesertScene.ts` ; ajouter `src/engine/rendering/rendering.test.ts`.
-- [x] **1.5** Contrôle visuel Phase 1 : capture showroom + jeu via `Inspect-Visuals.mjs` et inspection `read_file` (vérifier disparition des fantômes noirs des selles, apparition des outlines sur personnages, absence de double pointe sur les armes).
+- [x] **1.5** Contrôle visuel de la phase 1 au showroom et en jeu. Vérifier les selles, les contours des personnages et les pointes des armes.
 
 ### Phase 2 — Environnement Route de Bala v3, Armes & Dromadaire
 - [x] **2.1** Créer `scripts/blender/build_mahdi_scimitar.py` (`sources/3d/mahdi-scimitar.glb` ~42 cm courbe) + décimation propre avec normal maps de `Calame` (~2,6k tris) et `Cassim-sword` (~3k tris).
 - [x] **2.2** Mettre à jour `scripts/blender/build_bala_camel.py` → `public/models/bala-camel.glb` (couleurs cuir/laine cel-friendly, paquetages caravaniers, clips `CrouchDown` / `CrouchIdle` / `StandUp` cuits dans Blender).
 - [x] **2.3** Refondre `scripts/blender/build_bala_road.py` → `public/models/bala-road.glb` + manifeste `src/core/exploration/desertColliders.ts` (piste 120 m en 3 zones, textures `1024×1024` sable/piste/grès + normal maps, alcôve rocheuse, végétation aride, borne de Bala, couloir d’embuscade garanti hors collision).
 - [x] **2.4** Mettre à jour ciel azur/or, éclairage contrasté, `BalaVistaTerrain.ts` et `BalaSkyline.ts`.
-- [x] **2.5** Contrôle visuel Phase 2 : capture décor + dromadaire + cimeterre Mahdi et inspection `read_file`.
+- [x] **2.5** Contrôle visuel de la phase 2 sur le décor, le dromadaire et le cimeterre de Mahdi.
 
 ### Phase 3 (PRIORITÉ #1A) — Rigs Standardisés, Morphs Faciaux & Bakes Animations Blender
 - [x] **3.1** Mettre à jour `scripts/blender/opening_export.py` (conserver `Normal`, `Metallic`, `Roughness`, cap 1024px) et créer `scripts/blender/djinns_rig_pipeline.py` (re-liaison textures Meshy, `ForeArmTwist.L/R`, manteau 4-os `CoatFront/Back.L/R` sur Cassim, shape keys faciaux `blink`/`mouth_talk`/`expr_serious`/`expr_pain`/`expr_smile`, calibration 3-axes T/A-pose, lissage bassin + Foot-Lock IK).
 - [x] **3.2** Créer et exécuter `scripts/blender/bake_cassim.py` → `public/models/cassim-mixamo.glb` (catalogue complet locomotion, transitions, dialogues Rokoko, combat avec `LeapBack`/`Dodge`/`FocusLoop`, monte/soutien/protection).
 - [x] **3.3** Créer et exécuter `scripts/blender/bake_mahdi.py` → `public/models/mahdi-mixamo.glb` (cimeterre court courbe, `BattleWound` lisible, expressions faciales, catalogue complet locomotion/dialogues/combat/blessure/monte).
 - [x] **3.4** Créer et exécuter `scripts/blender/bake_al_ras_leader.py` et `scripts/blender/bake_al_ras_axe.py` → `public/models/al-ras-leader-mixamo.glb` & `al-ras-axe-mixamo.glb` (100 % mocap dynamique, hache lourde 42 frames, `DrawGreatSword` lissé, fuite & monte).
-- [x] **3.5** **Revue vidéo multimodale Phase 3** (`Inspect-Visuals.mjs --mode showroom`, inspection `.webm` via `read_file`) : valider fluidité, poids, appuis, zéro explosion de manteau, morphs faciaux ; corriger tout défaut avant Phase 4.
+- [ ] **3.5** Confirmer la couverture de la revue intégrale des clips produits. La session 5 documente l’inspection d’extraits et de parcours en jeu.
 
 ### Phase 4 (PRIORITÉ #1B) — Moteur d’Animation Three.js
 - [x] **4.1** Créer `src/engine/animation/CharacterAnimator.ts` (machine à états, crossfades S-curve, sync `Walk↔Run`, `TurnLeft90/TurnRight90`, banking, blink/lip-sync/expressions faciales, hit-stop, événements de phase).
 - [x] **4.2** Créer `src/engine/animation/FootPlacementIK.ts` & `src/engine/animation/LookAtController.ts`.
 - [x] **4.3** Ajouter `src/engine/animation/CharacterAnimator.test.ts` et vérifier `npm.cmd test`.
+- [ ] **4.4** Vérifier le mouvement continu du moteur intégré à vitesse normale, en jouant avec une vue continue ou en examinant une vidéo du jeu. Couvrir locomotion, pivots, regard et les mouvements affectés dans les scènes 1.1, combat et 1.2. Rejouer les passages corrigés et consigner les cas effectivement vérifiés.
 
 ### Phase 5 — Marche Jouable, Menus de Gestion, Combat GDD & Refonte Scènes 1.1 / 1.2
 - [ ] **5.1** Créer le modèle de gestion & l’UI (`src/core/party/management.ts`, `management.test.ts`, `src/ui/PauseMenu.tsx`, `src/ui/pauseMenu.css`) fidèles à `Menu - principal.jpeg`, `Menu - lien d'âme.jpeg` et `GDD.md §5.2` (repli de colonne gauche, navigation clavier/manette/souris, mode Aperçu Prototype Ch. 3 pour Lien d’âme & Djinns).
@@ -63,7 +64,7 @@
 - [ ] **5.3** Refondre `src/engine/BalaBattleCamera.ts` (caméra derrière l’épaule du combattant actif selon `GDD §5.3` & `Combat - Commandes.jpeg`, anti-occlusion premier plan), `src/engine/BalaBattleScene.ts` (`DashIn`, `LeapBack`, hit-stop, `SlashTrail.ts`, `DefeatLoop`) et `src/ui/BattleSmoke.tsx`.
 - [ ] **5.4** Refondre la mise en scène de Scène 1.1 (`BalaOpeningScene.ts`, `BalaOpeningCamera.ts`) et Scène 1.2 (`BalaWoundScene.ts`, `BalaWoundCamera.ts`) avec zéro collision rocher, focales cinématographiques, gros plan `entaille` lisible, et clips Blender dédiés.
 - [ ] **5.5** Mettre à jour la suite de tests (`opening.test.ts`, `BalaBattleCamera.test.ts`, `BalaBattleScene.test.ts`, `BalaCinematicProps.test.mjs`, `balaRigs.test.mjs`, remplacement des tests legacy `cassimRun.test.mjs` / `cassimRetargeted.test.mjs`) → `npm.cmd test` 100 % verts & `npm.cmd run build` réussi (6 GLB seulement dans `dist/models/`).
-- [ ] **5.6** **Revue vidéo multimodale finale complète** (`Inspect-Visuals.mjs --mode playthrough` : `scene11.webm`, `exploration-menu.webm`, `battle.webm`, `scene12.webm` + PNGs inspectés via `read_file`) et boucle de correction jusqu’à zéro anomalie visible.
+- [ ] **5.6** **Revue finale du mouvement à vitesse normale** dans les scènes 1.1 et 1.2, l’exploration avec les menus et le combat. Observer le build en direct ou par vidéo, puis rejouer les corrections et consigner la couverture effective.
 
 ---
 

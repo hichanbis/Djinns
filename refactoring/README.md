@@ -7,19 +7,19 @@ Il est conçu pour permettre de **reprendre le travail proprement dans une nouve
 ## Fichiers du dossier
 
 - [AUDIT.md](AUDIT.md) — Diagnostic technique, artistique et vidéo complet des 8 domaines (causes racines, défauts visuels observés, inventaire des assets, ressources locales disponibles).
-- [PLAN.md](PLAN.md) — Plan directeur priorisé en 6 phases (`0` à `5`), décisions utilisateur confirmées, pièges techniques (Blender 5.3, Three.js, PowerShell 5.1, capture vidéo sans `ffmpeg`) et critères de validation multimodale.
-- [PROGRESS.md](PROGRESS.md) — Journal d’avancement vivant : tâches cochées, dernière étape terminée, prochaine étape exacte à exécuter, résultats des tests, inspections statiques et revues vidéo.
+- [PLAN.md](PLAN.md) — Plan directeur priorisé en 6 phases (`0` à `5`), décisions utilisateur confirmées, contraintes techniques et critères de revue visuelle.
+- [PROGRESS.md](PROGRESS.md) — Journal d’avancement avec l’étape à reprendre, les résultats des tests, les inspections des poses et les revues du mouvement.
 
 ## Comment reprendre dans une nouvelle session
 
 Il suffit de donner une consigne courte :
 
-> « Lis `refactoring/README.md` et exécute la prochaine phase. »
+> « Lis `refactoring/README.md` et reprends à la prochaine étape. »
 
 ## Protocole d’exécution pour l’agent
 
 1. Lire [AGENTS.md](../AGENTS.md), [PROGRESS.md](PROGRESS.md) et la phase active dans [PLAN.md](PLAN.md) (consulter [AUDIT.md](AUDIT.md) seulement si besoin d’un détail sur les causes racines ou les ressources locales).
-2. Exécuter **une phase** (celle indiquée dans « Prochaine étape exacte » de [PROGRESS.md](PROGRESS.md)), en respectant strictement les décisions confirmées et contraintes techniques de [PLAN.md](PLAN.md).
+2. Reprendre à la **prochaine étape exacte** indiquée dans [PROGRESS.md](PROGRESS.md). Respecter les décisions confirmées et contraintes techniques de [PLAN.md](PLAN.md).
 3. Déléguer les sous-tâches indépendantes sur des fichiers disjoints à des sous-agents lorsque c’est pertinent.
-4. Vérifier la phase avant de la clôturer : tests (`npm.cmd test`), build si pertinent, et contrôle visuel/vidéo multimodal via `read_file` dès que des assets, shaders ou animations sont modifiés ; corriger tout défaut visible.
-5. Mettre à jour [PROGRESS.md](PROGRESS.md) (cases cochées, tableau de bord, journal de session distinguant **Tests automatisés**, **Inspection statique** et **Revue vidéo**, fichiers modifiés, et prochaine étape exacte), puis présenter un bilan concis.
+4. Vérifier la phase avant de la clôturer. Exécuter `npm.cmd test`, construire le build si pertinent et inspecter les modifications visuelles en jeu. Si le changement affecte le mouvement, effectuer la [revue à vitesse normale](../.agents/skills/djinns-qa-playtesting/SKILL.md#revue-du-mouvement-continu) en jouant avec une vue continue ou en examinant une vidéo du jeu. Corriger puis rejouer les passages concernés.
+5. Mettre à jour [PROGRESS.md](PROGRESS.md) avec les fichiers modifiés, la prochaine étape et les résultats des **tests automatisés**, de l’**inspection des poses** et de la **revue du mouvement**. Cocher uniquement les vérifications effectuées. Si une revue nécessaire reste en attente, indiquer ce qui manque et laisser la phase ouverte.

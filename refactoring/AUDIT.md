@@ -112,7 +112,7 @@ Malgré 139 tests Vitest verts, l’inspection vidéo et visuelle en jeu révèl
 
 ## 8. Audit des skills `.agents/skills/`
 
-- `djinns-animation-retargeting/SKILL.md` (ligne 17) limite explicitement l’agent aux images fixes (*« revue du mouvement en attente »*), empêchant la validation vidéo autonome.
+- Au moment de cet audit, `djinns-animation-retargeting/SKILL.md` demandait de confier la revue continue à un outil ou à une personne lorsque l’agent recevait uniquement des images fixes. La [procédure actuelle](../.agents/skills/djinns-qa-playtesting/SKILL.md#revue-du-mouvement-continu) définit les deux voies de revue selon les capacités disponibles.
 - Absence d’outil de capture vidéo multi-angles et de comparaison concept art dans les procédures.
 - `djinns-blender-threejs/SKILL.md` ne formalise pas le cel-shading moderne (préservation des normal maps, outlines skinnés par normales lissées, normales faciales adoucies).
 - `djinns-game-design/SKILL.md` (lignes 13–17) conserve une procédure manuelle obsolète de synchronisation Google Drive contredite par `AGENTS.md §2.1`.

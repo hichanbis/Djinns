@@ -35,7 +35,6 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(SCRIPT_DIR, '../..');
 const ALL_ACTORS = ['cassim', 'mahdi', 'leader', 'axe', 'camel'];
 const ALL_SEQUENCES = ['exploration-menu', 'scene11', 'battle', 'scene12'];
-const MAX_WEBM_BYTES = 16 * 1024 * 1024;
 
 function parseArgs(argv) {
   const options = {
@@ -946,7 +945,6 @@ async function saveRecordedVideo(outputDir, fileName, videoPayload, report) {
     durationMs: videoPayload.durationMs,
     frames: videoPayload.frames,
     mimeType: videoPayload.mimeType,
-    under16MB: buffer.length < MAX_WEBM_BYTES,
   };
   report.videos.push(entry);
   console.log(`  [VIDEO] ${fileName} (${sizeMB} Mo, ${(videoPayload.durationMs / 1000).toFixed(1)}s, ${videoPayload.frames} frames)`);
@@ -1478,13 +1476,11 @@ async function main() {
     await viteServer.close();
   }
 
-  const oversizedVideos = report.videos.filter((v) => !v.under16MB);
   const collisionFail = options.failOnCollision && (report.rockCollisions?.penetrations?.length ?? 0) > 0;
   report.ok =
     report.consoleErrors.length === 0
     && report.pageErrors.length === 0
     && report.httpErrors.length === 0
-    && oversizedVideos.length === 0
     && !collisionFail;
 
   const reportPath = path.join(options.out, 'report.json');
