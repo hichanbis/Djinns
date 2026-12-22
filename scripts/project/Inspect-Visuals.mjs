@@ -151,7 +151,7 @@ const SHOWROOM_HTML = `<!doctype html>
         lineupYaw: 0.14,
         closeupHeight: 1.12,
         closeupDist: 2.15,
-        defaultClips: ['Idle', 'PilotWalk', 'Walk', 'PilotRun', 'Run', 'PilotSwordAttack', 'Attack', 'RokokoCalame', 'Ability'],
+        defaultClips: ['Idle', 'Walk', 'Run', 'TalkCalm', 'BattleIdle', 'Attack', 'RokokoCalame', 'LeapBack', 'Dodge', 'ProtectMahdi', 'RideIdle'],
         maxDefaultClips: 4,
       },
       mahdi: {
@@ -162,7 +162,7 @@ const SHOWROOM_HTML = `<!doctype html>
         lineupYaw: 0.1,
         closeupHeight: 1.02,
         closeupDist: 1.95,
-        defaultClips: ['Idle', 'Walk', 'BattleIdle', 'Attack'],
+        defaultClips: ['Idle', 'Walk', 'TalkShrug', 'BattleIdle', 'Attack', 'LeapBack', 'WoundStumbleKneel', 'RideIdle'],
         maxDefaultClips: 3,
       },
       leader: {
@@ -173,7 +173,7 @@ const SHOWROOM_HTML = `<!doctype html>
         lineupYaw: -0.1,
         closeupHeight: 1.18,
         closeupDist: 2.35,
-        defaultClips: ['ApproachSheathed', 'DrawGreatSword', 'BattleIdle', 'Attack'],
+        defaultClips: ['ApproachSheathed', 'DrawGreatSword', 'BattleIdle', 'Attack', 'LeapBack', 'Defeat'],
         maxDefaultClips: 3,
       },
       axe: {
@@ -184,7 +184,7 @@ const SHOWROOM_HTML = `<!doctype html>
         lineupYaw: -0.16,
         closeupHeight: 1.12,
         closeupDist: 2.3,
-        defaultClips: ['BattleIdle', 'Walk', 'Attack'],
+        defaultClips: ['BattleIdle', 'Walk', 'Attack', 'LeapBack', 'Hit', 'Defeat'],
         maxDefaultClips: 3,
       },
       camel: {
@@ -285,7 +285,16 @@ const SHOWROOM_HTML = `<!doctype html>
 
     const loaded = new Map();
 
-    function configureProps(id, root, showWeapons, sheathed = false) {
+    function setFacialMorphs(root, weights = {}) {
+      root.traverse((obj) => {
+        if (!obj.isMesh || !obj.morphTargetDictionary || !obj.morphTargetInfluences) return;
+        for (const [name, index] of Object.entries(obj.morphTargetDictionary)) {
+          obj.morphTargetInfluences[index] = weights[name] ?? 0;
+        }
+      });
+    }
+
+    function configureProps(id, root, showWeapons, sheathed = false, showWound = false) {
       if (id === 'cassim') {
         const sword = root.getObjectByName('BattleSword');
         const calame = root.getObjectByName('BattleCalame');
@@ -295,7 +304,7 @@ const SHOWROOM_HTML = `<!doctype html>
         const sword = root.getObjectByName('BattleSword');
         const wound = root.getObjectByName('BattleWound');
         if (sword) sword.visible = showWeapons;
-        if (wound) wound.visible = false;
+        if (wound) wound.visible = showWound;
         for (const detailName of ['MahdiEyes', 'MahdiGlassRims']) {
           const detail = root.getObjectByName(detailName);
           if (detail) detail.frustumCulled = false;
@@ -472,6 +481,63 @@ const SHOWROOM_HTML = `<!doctype html>
         return true;
       },
 
+      renderFacesShowcase() {
+        for (const entry of loaded.values()) {
+          entry.root.visible = false;
+          setFacialMorphs(entry.root, {});
+        }
+        const slots = [
+          { id: 'cassim', x: -0.46, yOff: 0.0, morphs: { expr_serious: 0.9 } },
+          { id: 'mahdi', x: 0.0, yOff: 0.09, morphs: { expr_pain: 1.0 } },
+          { id: 'leader', x: 0.46, yOff: -0.14, morphs: { expr_serious: 0.85, mouth_talk: 0.35 } },
+        ].filter((slot) => loaded.has(slot.id));
+        if (slots.length === 0) return false;
+        const centerX = slots.reduce((s, a) => s + a.x, 0) / slots.length;
+        for (const slot of slots) {
+          const entry = loaded.get(slot.id);
+          entry.root.visible = true;
+          entry.root.position.set(slot.x - centerX, slot.yOff, 0);
+          entry.root.rotation.set(0, 0.08, 0);
+          configureProps(slot.id, entry.root, false, false, false);
+          setClip(entry, 'Idle', 0.1);
+          setFacialMorphs(entry.root, slot.morphs);
+        }
+        mainCamera.position.set(0, 1.54, 1.42);
+        mainCamera.lookAt(0, 1.49, 0);
+        renderSingle(mainCamera);
+        for (const slot of slots) {
+          const entry = loaded.get(slot.id);
+          entry.root.position.set(0, 0, 0);
+          setFacialMorphs(entry.root, {});
+        }
+        return true;
+      },
+
+      renderMountedShowcase() {
+        const cassim = loaded.get('cassim');
+        const camel = loaded.get('camel');
+        if (!cassim || !camel) return false;
+        for (const entry of loaded.values()) entry.root.visible = false;
+        camel.root.visible = true;
+        camel.root.position.set(0, 0, 0);
+        camel.root.rotation.set(0, -0.75, 0);
+        setClip(camel, 'Idle', 0.15);
+        const saddle = camel.root.getObjectByName('RiderSocket');
+        if (!saddle) return false;
+        cassim.root.visible = true;
+        saddle.add(cassim.root);
+        cassim.root.position.set(0, 0, 0);
+        cassim.root.rotation.set(0, 0, 0);
+        configureProps('cassim', cassim.root, false, false, false);
+        setClip(cassim, cassim.clips.has('RideIdle') ? 'RideIdle' : 'Ride', 0.2);
+        mainCamera.position.set(0.35, 2.08, 2.85);
+        mainCamera.lookAt(0, 1.55, 0);
+        renderSingle(mainCamera);
+        scene.add(cassim.root);
+        cassim.root.position.set(0, 0, 0);
+        return true;
+      },
+
       async renderWeaponsShowcase() {
         for (const entry of loaded.values()) entry.root.visible = false;
         const specs = [
@@ -548,8 +614,10 @@ const SHOWROOM_HTML = `<!doctype html>
           entry.root.rotation.set(0, 0, 0);
 
           const isSheathed = clipName.includes('Sheathed') || clipName === 'DrawGreatSword';
-          const isCombat = /Battle|Attack|Sword|Calame|Ability|Guard|Draw|Dodge|Hit|Defeat|Focus/i.test(clipName);
-          configureProps(id, entry.root, isCombat, isSheathed);
+          const isCombat = /Battle|Attack|Sword|Calame|Ability|Guard|Draw|Dodge|Hit|Defeat|Focus|Dash|Leap|Protect|Victory/i.test(clipName);
+          const isWound = /Wound|Poisoned/i.test(clipName);
+          configureProps(id, entry.root, isCombat, isSheathed, isWound);
+          setFacialMorphs(entry.root, {});
           const leaderSheathed = id === 'leader' ? entry.root.getObjectByName('AlRasSheathedWeapon') : null;
           const leaderDraw = id === 'leader' ? entry.root.getObjectByName('AlRasDrawWeapon') : null;
           const leaderDrawn = id === 'leader' ? entry.root.getObjectByName('AlRasWeapon') : null;
@@ -577,6 +645,16 @@ const SHOWROOM_HTML = `<!doctype html>
             lastMs = now;
             const elapsed = (now - startMs) / 1000;
             entry.mixer.update(dt);
+            const blinkPulse = Math.max(0, Math.sin(elapsed * 2.1) - 0.92) / 0.08;
+            const morphs = { blink: blinkPulse };
+            if (/Talk/i.test(clipName)) {
+              morphs.mouth_talk = 0.45 + 0.45 * Math.sin(elapsed * 11.0);
+            } else if (/Wound|Poisoned|Hit|Defeat/i.test(clipName)) {
+              morphs.expr_pain = 0.92;
+            } else if (isCombat) {
+              morphs.expr_serious = 0.85;
+            }
+            setFacialMorphs(entry.root, morphs);
             if (id === 'leader' && clipName === 'DrawGreatSword' && leaderSheathed && leaderDraw && leaderDrawn) {
               const phase = (elapsed % Math.max(clip.duration, 0.001)) / Math.max(clip.duration, 0.001);
               leaderSheathed.visible = phase < 10 / 48;
@@ -877,6 +955,18 @@ async function runShowroom(browser, baseUrl, options, report) {
         await page.waitForTimeout(80);
         await saveScreenshot(page, options.out, shot.file, report);
       }
+    }
+
+    const renderedFaces = await page.evaluate(() => window.__showroom.renderFacesShowcase());
+    if (renderedFaces) {
+      await page.waitForTimeout(80);
+      await saveScreenshot(page, options.out, 'showroom-closeup-faces.png', report);
+    }
+
+    const renderedMounted = await page.evaluate(() => window.__showroom.renderMountedShowcase());
+    if (renderedMounted) {
+      await page.waitForTimeout(80);
+      await saveScreenshot(page, options.out, 'showroom-closeup-mounted.png', report);
     }
 
     if (existsSync(path.join(PROJECT_ROOT, 'sources/3d/mahdi-scimitar.glb'))) {

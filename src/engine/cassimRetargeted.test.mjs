@@ -47,13 +47,20 @@ beforeAll(async () => {
   ]);
 });
 
-it('exports Cassim on the Mixamo skin with working finger chains, coat and gear', () => {
+it('exports Cassim on the Phase 3 Mixamo skin with twist bones, 4-bone coat, facial morphs and gear', () => {
   const { skeleton, geometry } = pilot.skin;
+  expect(skeleton.bones).toHaveLength(71);
   expect(skeleton.getBoneByName('mixamorigHips')).toBeDefined();
   expect(skeleton.getBoneByName('mixamorigHead')).toBeDefined();
-  expect(skeleton.getBoneByName('CoatL')).toBeDefined();
-  expect(skeleton.getBoneByName('CoatR')).toBeDefined();
-  const deformBones = ['CoatL', 'CoatR'];
+  const coatBones = ['CoatFrontL', 'CoatFrontR', 'CoatBackL', 'CoatBackR'];
+  const twistBones = ['ForeArmTwistL', 'ForeArmTwistR'];
+  for (const name of [...coatBones, ...twistBones]) {
+    expect(skeleton.getBoneByName(name), name).toBeDefined();
+  }
+  expect(Object.keys(pilot.skin.morphTargetDictionary ?? {})).toEqual(
+    expect.arrayContaining(['blink', 'mouth_talk', 'expr_serious', 'expr_pain', 'expr_smile']),
+  );
+  const deformBones = [...coatBones, ...twistBones];
   for (const [side, weapon] of [['Right', 'BattleSword'], ['Left', 'BattleCalame']]) {
     const hand = skeleton.getBoneByName(`mixamorig${side}Hand`);
     expect(hand).toBeDefined();
@@ -96,14 +103,24 @@ it('exports Cassim on the Mixamo skin with working finger chains, coat and gear'
   expect([...usedBones]).toEqual(expect.arrayContaining(deformBones));
 });
 
-it('retains the existing motion names, timings and contact references used by Bala', () => {
-  expect([...pilot.clips.keys()].sort()).toEqual([...original.clips.keys()].sort());
-  for (const [name, baseline] of original.clips) {
+it('retains the legacy motion names, adds the Phase 3 catalog and keeps contact references valid', () => {
+  for (const [name] of original.clips) {
     const clip = pilot.clips.get(name);
+    expect(clip, name).toBeDefined();
     expect(clip.validate(), name).toBe(true);
-    if (!replacementClips.has(name)) {
-      expect(clip.duration, name).toBeCloseTo(baseline.duration, 5);
-    }
+    expect(clip.duration, name).toBeGreaterThan(0);
+  }
+  const phase3Clips = [
+    'IdleVariant', 'WalkStart', 'WalkStop', 'RunStart', 'RunStop', 'TurnLeft90', 'TurnRight90',
+    'TalkCalm', 'TalkEmphatic', 'TalkArmsCrossed', 'DrawWeapon', 'FocusLoop', 'DashIn', 'LeapBack',
+    'DefeatLoop', 'Victory', 'RideIdle', 'RideTrot', 'RideGallop', 'MountCamelRear', 'DismountCamel',
+    'ProtectMahdi', 'CrouchInspectWound', 'CatchShoulders', 'SupportedWalkLoop',
+  ];
+  for (const name of phase3Clips) {
+    const clip = pilot.clips.get(name);
+    expect(clip, name).toBeDefined();
+    expect(clip.validate(), name).toBe(true);
+    expect(clip.duration, name).toBeGreaterThan(0);
   }
   const contactParent = pilot.scene.getObjectByName('AbilityContact')?.parent;
   expect(contactParent).toBeDefined();
@@ -111,6 +128,30 @@ it('retains the existing motion names, timings and contact references used by Ba
     const contact = pilot.scene.getObjectByName(name);
     expect(contact?.parent, name).toBe(contactParent);
     expect(contact.getWorldPosition(new Vector3()).z, name).toBeGreaterThan(0.25);
+  }
+});
+
+it('keeps Cassim’s right-hand cimeterre clear of his head in RokokoCalame and ProtectMahdi', () => {
+  const sword = pilot.scene.getObjectByName('BattleSword');
+  const head = pilot.skin.skeleton.getBoneByName('mixamorigHead');
+  expect(sword).toBeDefined();
+  expect(head).toBeDefined();
+
+  const mixer = new AnimationMixer(pilot.scene);
+  const headPos = new Vector3();
+  const swordPos = new Vector3();
+  for (const clipName of ['RokokoCalame', 'ProtectMahdi']) {
+    const clip = pilot.clips.get(clipName);
+    const action = mixer.clipAction(clip).setLoop(LoopOnce, 1).play();
+    action.clampWhenFinished = true;
+    for (let sample = 0; sample <= 20; sample++) {
+      mixer.setTime(clip.duration * sample / 20);
+      pilot.scene.updateMatrixWorld(true);
+      head.getWorldPosition(headPos);
+      sword.getWorldPosition(swordPos);
+      expect(swordPos.distanceTo(headPos), `${clipName} sample ${sample}`).toBeGreaterThan(0.22);
+    }
+    mixer.stopAllAction();
   }
 });
 

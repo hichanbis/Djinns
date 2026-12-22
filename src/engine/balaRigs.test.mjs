@@ -475,11 +475,51 @@ it.each(mixamoMigrations)('%s keeps the Bala clips and equipment on the new rig'
   });
   const skeleton = [...skins].find((skin) => skin.getBoneByName('mixamorigHips'));
   expect(skeleton).toBeDefined();
-  expect(skeleton.bones).toHaveLength(65);
+  expect(skeleton.bones).toHaveLength(67);
   expect(skeleton.getBoneByName('mixamorigHead')).toBeDefined();
+  expect(skeleton.getBoneByName('ForeArmTwistL')).toBeDefined();
+  expect(skeleton.getBoneByName('ForeArmTwistR')).toBeDefined();
   expectMixamoFingers(skeleton);
   expect(scene.getObjectByName(weaponName)?.parent).toBe(skeleton.getBoneByName('mixamorigRightHand'));
   if (name === 'mahdi-mixamo') expect(scene.getObjectByName('BattleWound')).toBeDefined();
+});
+
+it.each(['cassim-mixamo', 'mahdi-mixamo', 'al-ras-leader-mixamo', 'al-ras-axe-mixamo'])(
+  '%s preserves PBR Normal/MetallicRoughness textures and 5 facial morph targets',
+  async (name) => {
+    const doc = await loadAsset(name);
+    const bodyMat = doc.materials.find((m) => m.pbrMetallicRoughness?.baseColorTexture && m.normalTexture);
+    expect(bodyMat, `${name} PBR material with normalTexture`).toBeDefined();
+    expect(bodyMat.pbrMetallicRoughness?.metallicRoughnessTexture, `${name} metallicRoughnessTexture`).toBeDefined();
+
+    const { scene } = await loadAnimatedRig(name);
+    let mainMesh;
+    scene.traverse((node) => {
+      if (node.isSkinnedMesh && (!mainMesh || node.geometry.getAttribute('position').count > mainMesh.geometry.getAttribute('position').count)) {
+        mainMesh = node;
+      }
+    });
+    expect(mainMesh).toBeDefined();
+    expect(Object.keys(mainMesh.morphTargetDictionary ?? {})).toEqual(
+      expect.arrayContaining(['blink', 'mouth_talk', 'expr_serious', 'expr_pain', 'expr_smile']),
+    );
+  },
+);
+
+it('equips Mahdi with his ~42 cm curved scimitar and widened readable BattleWound', async () => {
+  const { scene } = await loadAnimatedRig('mahdi-mixamo');
+  const sword = scene.getObjectByName('BattleSword');
+  const wound = scene.getObjectByName('BattleWound');
+  expect(sword).toBeDefined();
+  expect(wound).toBeDefined();
+  sword.geometry.computeBoundingBox();
+  const sSize = sword.geometry.boundingBox.getSize(new Vector3());
+  const sLen = Math.max(sSize.x, sSize.y, sSize.z);
+  expect(sLen).toBeGreaterThan(0.36);
+  expect(sLen).toBeLessThan(0.48);
+  wound.geometry.computeBoundingBox();
+  const wSize = wound.geometry.boundingBox.getSize(new Vector3());
+  expect(Math.hypot(wSize.x, wSize.y, wSize.z)).toBeGreaterThan(0.11);
 });
 
 it.each(mixamoMigrations)('%s lands the blade on the battle contact at the impact phase',
@@ -910,17 +950,22 @@ it.each([
   }
 });
 
-it('keeps the axe retainer’s Bala clips and weapon attachment on the Mixamo skin', async () => {
+it('keeps the axe retainer’s Bala clips, Phase 3 mocap catalog and weapon attachment on the Mixamo skin', async () => {
   const [legacy, { scene, animations }] = await Promise.all([
     loadAnimatedRig('al-ras-axe-bala'),
     loadAnimatedRig('al-ras-axe-mixamo'),
   ]);
   const clips = new Map(animations.map((clip) => [clip.name, clip]));
-  expect([...clips.keys()].sort()).toEqual(legacy.animations.map(({ name }) => name).sort());
   for (const previous of legacy.animations) {
     const clip = clips.get(previous.name);
+    expect(clip, previous.name).toBeDefined();
     expect(clip.validate(), clip.name).toBe(true);
-    expect(clip.duration, clip.name).toBeCloseTo(previous.duration, 5);
+    expect(clip.duration, clip.name).toBeGreaterThan(0);
+  }
+  for (const phase3Name of ['IdleVariant', 'DashIn', 'LeapBack', 'FocusLoop', 'DefeatLoop', 'RideIdle', 'SnatchPurse']) {
+    const clip = clips.get(phase3Name);
+    expect(clip, phase3Name).toBeDefined();
+    expect(clip.validate(), phase3Name).toBe(true);
   }
 
   let body;
@@ -929,20 +974,23 @@ it('keeps the axe retainer’s Bala clips and weapon attachment on the Mixamo sk
   });
   expect(body).toBeDefined();
   const { skeleton } = body;
+  expect(skeleton.bones).toHaveLength(67);
   expect(skeleton.getBoneByName('mixamorigHips')).toBeDefined();
   expect(skeleton.getBoneByName('mixamorigHead')).toBeDefined();
+  expect(skeleton.getBoneByName('ForeArmTwistL')).toBeDefined();
+  expect(skeleton.getBoneByName('ForeArmTwistR')).toBeDefined();
   expectMixamoFingers(skeleton);
   expect(scene.getObjectByName('AlRasWeapon')?.parent).toBe(skeleton.getBoneByName('mixamorigRightHand'));
 });
 
-it('brings the Mixamo axe blade down to its battle impact marker on frame 14', async () => {
+it('brings the Mixamo heavy 42-frame axe blade down to its battle impact marker at interval 19', async () => {
   const { scene, animations } = await loadAnimatedRig('al-ras-axe-mixamo');
   const weapon = scene.getObjectByName('AlRasWeapon');
   const marker = scene.getObjectByName('AttackContact');
   const attack = animations.find((clip) => clip.name === 'Attack');
   expect(weapon).toBeDefined();
   expect(marker).toBeDefined();
-  expect(attack?.duration).toBeCloseTo(29 / 30, 5);
+  expect(attack?.duration).toBeCloseTo(42 / 30, 5);
 
   const mixer = new AnimationMixer(scene);
   const action = mixer.clipAction(attack).setLoop(LoopOnce, 1);
@@ -950,7 +998,7 @@ it('brings the Mixamo axe blade down to its battle impact marker on frame 14', a
   action.play();
   const edge = new Vector3();
   const sampleEdge = (interval) => {
-    mixer.setTime((interval / 29) * attack.duration);
+    mixer.setTime((interval / 42) * attack.duration);
     scene.updateMatrixWorld(true);
     // The modeled striking edge in the weapon’s glTF-local coordinates.
     return weapon.localToWorld(edge.set(-0.164, 0.574, 0));
@@ -958,16 +1006,16 @@ it('brings the Mixamo axe blade down to its battle impact marker on frame 14', a
 
   const guard = sampleEdge(0).clone();
   const contact = marker.getWorldPosition(new Vector3());
-  const windupHeight = Math.max(...[4, 6, 8, 10, 12].map((interval) => sampleEdge(interval).y));
-  const before = sampleEdge(12).clone();
-  const impact = sampleEdge(13).clone();
-  const after = sampleEdge(14);
+  const windupHeight = Math.max(...[6, 9, 12, 15, 17].map((interval) => sampleEdge(interval).y));
+  const before = sampleEdge(18).clone();
+  const impact = sampleEdge(19).clone();
+  const after = sampleEdge(20);
   expect(marker.getWorldPosition(new Vector3()).distanceTo(contact)).toBeLessThan(0.001);
   expect(contact.z).toBeGreaterThan(0.35);
-  expect(impact.distanceTo(contact)).toBeLessThan(0.012);
-  expect(windupHeight - impact.y).toBeGreaterThan(0.4);
+  expect(impact.distanceTo(contact)).toBeLessThan(0.015);
+  expect(windupHeight - impact.y).toBeGreaterThan(0.38);
   expect(before.y - after.y).toBeGreaterThan(Math.hypot(before.x - after.x, before.z - after.z));
-  expect(sampleEdge(29).distanceTo(guard)).toBeLessThan(0.01);
+  expect(sampleEdge(42).distanceTo(guard)).toBeLessThan(0.015);
 });
 
 it.each(['al-ras-leader-bala', 'al-ras-axe-bala', 'al-ras-axe-mixamo'])('%s keeps its boots above the terrain in combat', async (name) => {

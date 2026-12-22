@@ -253,8 +253,8 @@ export class DesertScene {
   private async loadAssets(): Promise<void> {
     const [environment, cassim, mahdi] = await Promise.allSettled([
       loadEnvironment('./models/bala-road.glb?v=3'),
-      loadCelModel('./models/cassim-mixamo.glb?v=4'),
-      loadCelModel('./models/mahdi-mixamo.glb?v=1'),
+      loadCelModel('./models/cassim-mixamo.glb?v=5'),
+      loadCelModel('./models/mahdi-mixamo.glb?v=2'),
     ]);
 
     if (this.disposed || environment.status === 'rejected' || cassim.status === 'rejected' || mahdi.status === 'rejected') {
@@ -306,8 +306,8 @@ export class DesertScene {
 
   private async loadAmbushActors(): Promise<void> {
     const [captain, henchman, camel] = await Promise.allSettled([
-      loadCelModel('./models/al-ras-leader-mixamo.glb?v=7'),
-      loadCelModel('./models/al-ras-axe-mixamo.glb?v=2'),
+      loadCelModel('./models/al-ras-leader-mixamo.glb?v=8'),
+      loadCelModel('./models/al-ras-axe-mixamo.glb?v=3'),
       loadCelModel('./models/bala-camel.glb?v=4'),
     ]);
 

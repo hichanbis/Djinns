@@ -75,7 +75,7 @@ Sound: coughing, crackling embers, scimitars drawn, chainmail.
 
 ### Clip 06 · 12 s · « Courons. », fuite et galop → fondu au noir
 
-**Fichiers :** [storyboard-scene-1.0-panel-11.png](../../../concept-art/storyboard-scene-1.0-panel-11.png), [storyboard-scene-1.0-panel-12a.jpeg](../../../concept-art/storyboard-scene-1.0-panel-12a.jpeg), [storyboard-scene-1.0-panel-12b.png](../../../concept-art/storyboard-scene-1.0-panel-12b.png), [Character - Art - Cassim.jpeg](<../../../concept-art/Character - Art - Cassim.jpeg>), [Character - Art - Mahdi.jpeg](<../../../concept-art/Character - Art - Mahdi.jpeg>), [storyboard-scene-1.0-panel-03.jpeg](../../../concept-art/storyboard-scene-1.0-panel-03.jpeg)
+**Fichiers :** [storyboard-scene-1.0-panel-11.png](../../../concept-art/storyboard-scene-1.0-panel-11.png), [storyboard-scene-1.0-panel-12a.jpeg](../../../concept-art/storyboard-scene-1.0-panel-12a.jpeg), [storyboard-scene-1.0-panel-12b.jpeg](../../../concept-art/storyboard-scene-1.0-panel-12b.jpeg), [Character - Art - Cassim.jpeg](<../../../concept-art/Character - Art - Cassim.jpeg>), [Character - Art - Mahdi.jpeg](<../../../concept-art/Character - Art - Mahdi.jpeg>), [storyboard-scene-1.0-panel-03.jpeg](../../../concept-art/storyboard-scene-1.0-panel-03.jpeg)
 
 ```text
 2D hand-drawn animated film matching the attached art: ink outlines, painterly cel colors, torchlight and lanterns against a deep-blue night. 16:9. Characters on-model with the references. No text or subtitles. No music.

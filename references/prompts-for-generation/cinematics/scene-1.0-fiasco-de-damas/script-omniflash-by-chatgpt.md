@@ -167,7 +167,7 @@ Transition — Terminer en pleine foulée. Le fondu vers le galop sera posé au 
 
 ## Clip F · 6 s · Vers le désert
 
-À joindre. [Galop, plan 12B](<C:/Djinns/references/concept-art/storyboard-scene-1.0-panel-12b.png>) · [Concept Cassim](<C:/Djinns/references/concept-art/Character - Art - Cassim.jpeg>) · [Concept Mahdi](<C:/Djinns/references/concept-art/Character - Art - Mahdi.jpeg>). [Raccord avec la scène 1.1](<C:/Djinns/references/docs/scenario.md:34>).
+À joindre. [Galop, plan 12B](<C:/Djinns/references/concept-art/storyboard-scene-1.0-panel-12b.jpeg>) · [Concept Cassim](<C:/Djinns/references/concept-art/Character - Art - Cassim.jpeg>) · [Concept Mahdi](<C:/Djinns/references/concept-art/Character - Art - Mahdi.jpeg>). [Raccord avec la scène 1.1](<C:/Djinns/references/docs/scenario.md:34>).
 
 ```text
 Génère un clip de 6 secondes en 16:9. Dessin animé 2D cinématographique en couleur, contours fins et ombres nettes. Même nuit bleue, même croissant, mêmes visages et mêmes tenues pour les deux frères. Format plein cadre, une seule image à l’écran, sans titre ni sous-titres.
