@@ -1,0 +1,74 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { movementTarget } from '../core/exploration/locomotion';
+import type { DesertScene } from '../engine/DesertScene';
+import { TouchMovement } from './TouchMovement';
+
+interface RoadProps {
+  scene: DesertScene;
+  nearby: boolean;
+  onMenu: () => void;
+}
+
+export function RoadHUD({ scene, nearby, onMenu }: RoadProps) {
+  const [reading, setReading] = useState(false);
+  const keys = useRef(new Set<string>()).current;
+  const touch = useRef({ x: 0, z: 0 });
+  const drag = useCallback((x: number, z: number) => { touch.current = { x, z }; }, []);
+  const examine = useCallback(() => setReading(value => !value), []);
+
+  useEffect(() => {
+    if (reading) keys.clear();
+    function down(e: KeyboardEvent) {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      if (e.code === 'Tab' || e.code === 'KeyM' || e.code === 'Escape') {
+        e.preventDefault();
+        if (reading) setReading(false);
+        else onMenu();
+      } else if (e.code === 'KeyE' && nearby) examine();
+      else keys.add(e.code);
+    }
+    const up = (e: KeyboardEvent) => keys.delete(e.code);
+    const clear = () => { keys.clear(); scene.move({ x: 0, z: 0 }); };
+    let frame = 0;
+    let previous = -1;
+    const poll = () => {
+      const pad = navigator.getGamepads?.().find(p => p?.mapping === 'standard');
+      const buttons = (pad?.buttons[9]?.pressed ? 1 : 0) | (pad?.buttons[0]?.pressed ? 2 : 0)
+        | (pad?.buttons[1]?.pressed ? 4 : 0);
+      const pressed = buttons & ~previous;
+      previous = buttons;
+      if (pressed & 1) onMenu();
+      else if ((pressed & 2) && nearby) examine();
+      else if (pressed & 4) setReading(false);
+      const [x = 0, z = 0] = pad?.axes ?? [];
+      const stick = Math.hypot(x, z) > 0.18 ? { x, z } : touch.current;
+      scene.move(reading || document.hidden ? { x: 0, z: 0 } : movementTarget(keys, stick));
+      frame = requestAnimationFrame(poll);
+    };
+    poll();
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', clear);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', clear);
+      scene.move({ x: 0, z: 0 });
+    };
+  }, [keys, nearby, onMenu, reading, scene, examine]);
+
+  return <>
+    <button className="btn-hud road-menu" onClick={onMenu} aria-keyshortcuts="Tab M">Gestion <kbd>Tab</kbd></button>
+    <div className="road-guide">
+      <small>Route de Bala</small>
+      <strong>Rejoindre la halte</strong>
+      <span>Flèches · ZQSD / WASD　 Maj pour marcher</span>
+    </div>
+    {!reading && <TouchMovement onMovement={drag} />}
+    {nearby && <section className="road-marker" aria-live="polite">
+      {reading && <><h2>Borne de Bala</h2><p>La flèche gravée indique Bala, au-delà du défilé. La piste continue jusqu’aux acacias.</p></>}
+      <button className="btn-hud" onClick={examine}>{reading ? 'Reprendre la route' : 'Examiner la borne'} <kbd>E</kbd></button>
+    </section>}
+  </>;
+}

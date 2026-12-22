@@ -118,7 +118,25 @@ body,
   color: var(--ink-muted);
   background: rgba(23, 35, 66, 0.5);
   border: 1px solid rgba(217, 177, 95, 0.22);
-  cursor: not-allowed;
+  cursor: pointer;
+}
+
+.title-actions button { width: min(100%, 19rem); }
+.title-actions .btn-secondary:hover, .title-actions button:focus-visible {
+  border-color: var(--gold-bright);
+  color: white;
+  background: #29416b;
+}
+.chapter-divider {
+  color: var(--gold);
+  font-size: .68rem;
+  text-transform: uppercase;
+  letter-spacing: .22em;
+  margin-top: .6rem;
+}
+.title-screen {
+  background: linear-gradient(90deg, #0d1426a0, #131c2e55, #0d142699),
+    url('../../references/concept-art/storyboard-scene1.1-panel - Chapitre 1 Acte  2.jpeg') center / cover;
 }
 
 .title-version {
@@ -512,4 +530,35 @@ body,
   .opening-dialogue[data-visible]::before {
     inset-block-start: -1.6rem;
   }
+}
+
+.road-menu, .road-guide, .road-marker { position: absolute; z-index: 3; }
+.road-menu { top: var(--hud-top); right: var(--hud-right); }
+.road-menu kbd, .road-marker kbd { color: var(--gold-bright); border: 1px solid var(--border-gold); padding: .12rem .32rem; }
+.road-guide {
+  left: var(--hud-left);
+  bottom: var(--hud-bottom);
+  padding: .7rem 2.4rem .8rem 1rem;
+  background: linear-gradient(100deg,#10182df5 10%,#11192dcb 78%,transparent);
+  border-left: 3px solid var(--gold);
+  pointer-events: none;
+  display: grid;
+  gap: .22rem;
+}
+.road-guide small { font-size: .68rem; text-transform: uppercase; letter-spacing: .18em; color: var(--gold-bright); }
+.road-guide strong { font: 1.28rem Georgia, serif; }
+.road-guide span { font-size: .74rem; margin-top: .2rem; }
+.road-marker { right: var(--hud-right); bottom: var(--hud-bottom); max-width: min(21rem,56vw); text-align: right; }
+.road-marker:has(p) { color: var(--parchment); background: #10182df5; padding: 1rem; border: 1px solid var(--gold); }
+.road-marker h2 { font: 1.3rem Georgia,serif; color: var(--gold-bright); }
+.road-marker p { margin: .75rem 0; font-size: .9rem; }
+.game-viewport:is([data-phase="exploration"],[data-beat="return"]) .canvas-host { animation: road-fade .48s ease-out; }
+@keyframes road-fade { from { opacity: 0; } }
+@media (any-pointer: coarse), (max-width: 650px) {
+  .road-guide { top: calc(var(--hud-top) + 3.4rem); bottom: auto; padding: .4rem 1.8rem .4rem .65rem; }
+  .road-guide strong { font-size: 1rem; }
+  .road-guide span, .road-menu kbd, .road-marker kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-viewport:is([data-phase="exploration"],[data-beat="return"]) .canvas-host { animation: none; }
 }

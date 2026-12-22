@@ -52,9 +52,9 @@ it('reuses the desert and dromedary rig while keeping the halter, the lead and t
   const ring = first.getObjectByName('Right_halter_ring');
   const positions = leads[0].geometry.getAttribute('position');
   const begin = new Vector3().fromBufferAttribute(positions, 0);
-  expect(begin.distanceTo(ring.localToWorld(ring.geometry.boundingBox.getCenter(new Vector3())))).toBeCloseTo(0.012, 3);
+  expect(begin.distanceTo(ring.localToWorld(ring.geometry.boundingBox.getCenter(new Vector3())))).toBeCloseTo(0.0065, 4);
   const ropeEnd = positions.count - 1;
-  expect(new Vector3().fromBufferAttribute(positions, ropeEnd).distanceTo(hand)).toBeCloseTo(0.012, 3);
+  expect(new Vector3().fromBufferAttribute(positions, ropeEnd).distanceTo(hand)).toBeCloseTo(0.0065, 4);
 
   const ear = first.getObjectByName('head_06');
   const earAtEase = ear.quaternion.clone();

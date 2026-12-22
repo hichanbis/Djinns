@@ -4,7 +4,7 @@ Reference concept arts:
   - references/concept-art/Character - Art - Mahdi.jpeg
   - references/concept-art/Menu - principal.jpeg
   - references/concept-art/storyboard-scene1.1-panel - Chapitre 1 Acte  2.jpeg
-  - references/docs/GDD.md §4 (Mahdi: short curved scimitar)
+  - references/docs/GDD.md §2.6.2 (Mahdi: short curved scimitar)
 
 Outputs (kept strictly in sources/3d/, never in public/models/):
   - sources/3d/mahdi-scimitar.glb (~0.42 m, ~1,200 tris, packed 1024px Albedo/ORM/Normal)

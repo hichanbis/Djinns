@@ -10,12 +10,7 @@ import { BalaWoundActing } from './BalaWoundActing';
 import { BalaWoundRetreat } from './BalaWoundRetreat';
 
 async function readAsset(name) {
-  try {
-    return await readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
-    return readFile(new URL(`../../sources/3d/archives/${name}.glb`, import.meta.url));
-  }
+  return readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
 }
 
 function assetDocument(asset) {
@@ -97,7 +92,8 @@ it('keeps Cassim’s grip in front as he turns and passes a lead to Mahdi', asyn
     return { root, terrainPivot, clips, animator: new CharacterAnimator(scene, clips, root) };
   }));
   let leadEnds;
-  const opening = new BalaOpeningScene(new PerspectiveCamera(), {
+  const camera = new PerspectiveCamera(50, 16 / 9);
+  const opening = new BalaOpeningScene(camera, {
     mounts: [new Group(), new Group()],
     attachPurse(actor) {
       const purse = new Object3D();
@@ -133,6 +129,13 @@ it('keeps Cassim’s grip in front as he turns and passes a lead to Mahdi', asyn
   expect(palm(cassim, 'Right').distanceTo(palm(mahdi, 'Right'))).toBeLessThan(0.14);
   for (let frame = 0; frame < 60; frame++) opening.update(1 / 60);
   expect(leadEnds[1].distanceTo(palm(mahdi, 'Right'))).toBeLessThan(0.02);
+  for (const beat of ['fresh-start', 'offscreen']) {
+    playBeat(beat, 45);
+    camera.updateMatrixWorld(true);
+    const head = pose(mahdi, 'Head').project(camera);
+    expect(Math.abs(head.x), beat).toBeLessThan(0.35);
+    expect(Math.abs(head.y), beat).toBeLessThan(0.45);
+  }
   playBeat('demand', 60);
   expectFront(leadEnds[0], 'Cassim’s remaining lead under tension');
 });
@@ -427,20 +430,20 @@ function expectMixamoFingers(skeleton) {
 }
 
 it.each([
-  ['cassim-retargeted', [['BattleSword', 'Hand.R'], ['BattleCalame', 'Hand.L']]],
-  ['mahdi-opening', [['BattleSword', 'Hand.R']]],
-  ['al-ras-leader-bala', [['AlRasWeapon', 'Hand.R']]],
-  ['al-ras-axe-bala', [['AlRasWeapon', 'Hand.R']]],
+  ['cassim-mixamo', [['BattleSword', 'mixamorig:RightHand'], ['BattleCalame', 'mixamorig:LeftHand']]],
+  ['mahdi-mixamo', [['BattleSword', 'mixamorig:RightHand']]],
+  ['al-ras-leader-mixamo', [['AlRasWeapon', 'mixamorig:RightHand']]],
+  ['al-ras-axe-mixamo', [['AlRasWeapon', 'mixamorig:RightHand']]],
 ])('%s exports separate finger chains and keeps each weapon attached to its gripping hand', async (name, grips) => {
   const { nodes, skins } = await loadAsset(name);
   const joints = new Set(skins[0].joints);
-  const digitNames = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'];
-  for (const side of ['L', 'R']) {
+  const digitNames = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'];
+  for (const side of ['Left', 'Right']) {
     for (const digit of digitNames) {
-      let parent = nodes.find(({ name }) => name === `Hand.${side}`);
+      let parent = nodes.find(({ name }) => name === `mixamorig:${side}Hand`);
       for (let segment = 1; segment <= 3; segment++) {
         const index = parent.children.find((index) =>
-          [`${digit}.0${segment}.${side}`, `${digit}${segment}.${side}`].includes(nodes[index].name),
+          nodes[index].name === `mixamorig:${side}Hand${digit}${segment}`,
         );
         expect(joints.has(index), `${side} ${digit} ${segment}`).toBe(true);
         parent = nodes[index];
@@ -455,7 +458,7 @@ it.each([
   expect(nodes.find(({ name }) => name === 'AttackContact')?.translation[2]).toBeGreaterThan(0.35);
 });
 
-it.each(['mahdi-opening', 'mahdi-mixamo'])('%s keeps Mahdi’s eye geometry behind the wire rims', async (name) => {
+it.each(['mahdi-mixamo'])('%s keeps Mahdi’s eye geometry behind the wire rims', async (name) => {
   const { nodes, meshes, accessors } = await loadAsset(name);
   const eyes = nodes.find(({ name }) => name === 'MahdiEyes');
   const rims = nodes.find(({ name }) => name === 'MahdiGlassRims');
@@ -467,15 +470,19 @@ it.each(['mahdi-opening', 'mahdi-mixamo'])('%s keeps Mahdi’s eye geometry behi
   expect(backOfRims - eyeFront).toBeGreaterThan(0.003);
 });
 
-const mixamoMigrations = [
-  ['mahdi-mixamo', 'mahdi-opening', 'BattleSword', 14 / 29],
-  ['al-ras-leader-mixamo', 'al-ras-leader-bala', 'AlRasWeapon', 13 / 29],
+const combatClips = ['Idle', 'Talk', 'Walk', 'BattleIdle', 'BattleAdvance', 'BattleRetreat',
+  'Attack', 'Guard', 'Brace', 'Hit', 'Dodge', 'Defeat', 'DashIn', 'LeapBack', 'DefeatLoop', 'FocusLoop'];
+const swordRigs = [
+  ['mahdi-mixamo', 'BattleSword', 14 / 29],
+  ['al-ras-leader-mixamo', 'AlRasWeapon', 13 / 29],
 ];
 
-it.each(mixamoMigrations)('%s keeps the Bala clips and equipment on the new rig', async (name, previous, weaponName) => {
-  const [legacy, { scene, animations }] = await Promise.all([loadAsset(previous), loadAnimatedRig(name)]);
+it.each(swordRigs)('%s keeps the Bala clips and equipment on the playable rig', async (name, weaponName) => {
+  const { scene, animations } = await loadAnimatedRig(name);
   const clips = new Map(animations.map((clip) => [clip.name, clip]));
-  for (const { name: clipName } of legacy.animations) {
+  const extra = name === 'mahdi-mixamo' ? ['Block', 'Item', 'Cover', 'Wound', 'Poisoned', 'ProtectedStepBack',
+    'WoundStumbleKneel', 'WoundRevealFlank', 'WoundArmGiveOut', 'SupportedWalkLoop', 'MountCamelFront', 'RideWoundedLoop'] : ['Ride'];
+  for (const clipName of [...combatClips, ...extra]) {
     expect(clips.get(clipName)?.validate(), clipName).toBe(true);
     expect(clips.get(clipName)?.duration, clipName).toBeGreaterThan(0);
   }
@@ -533,8 +540,8 @@ it('equips Mahdi with his ~42 cm curved scimitar and widened readable BattleWoun
   expect(Math.hypot(wSize.x, wSize.y, wSize.z)).toBeGreaterThan(0.11);
 });
 
-it.each(mixamoMigrations)('%s lands the blade on the battle contact at the impact phase',
-  async (name, _previous, weaponName, phase) => {
+it.each(swordRigs)('%s lands the blade on the battle contact at the impact phase',
+  async (name, weaponName, phase) => {
     const { scene, animations } = await loadAnimatedRig(name);
     const weapon = scene.getObjectByName(weaponName);
     const marker = scene.getObjectByName('AttackContact');
@@ -962,21 +969,13 @@ it.each([
 });
 
 it('keeps the axe retainer’s Bala clips, Phase 3 mocap catalog and weapon attachment on the Mixamo skin', async () => {
-  const [legacy, { scene, animations }] = await Promise.all([
-    loadAnimatedRig('al-ras-axe-bala'),
-    loadAnimatedRig('al-ras-axe-mixamo'),
-  ]);
+  const { scene, animations } = await loadAnimatedRig('al-ras-axe-mixamo');
   const clips = new Map(animations.map((clip) => [clip.name, clip]));
-  for (const previous of legacy.animations) {
-    const clip = clips.get(previous.name);
-    expect(clip, previous.name).toBeDefined();
-    expect(clip.validate(), clip.name).toBe(true);
-    expect(clip.duration, clip.name).toBeGreaterThan(0);
-  }
-  for (const phase3Name of ['IdleVariant', 'DashIn', 'LeapBack', 'FocusLoop', 'DefeatLoop', 'RideIdle', 'SnatchPurse']) {
-    const clip = clips.get(phase3Name);
-    expect(clip, phase3Name).toBeDefined();
-    expect(clip.validate(), phase3Name).toBe(true);
+  for (const name of [...combatClips, 'Ride', 'IdleVariant', 'RideIdle', 'SnatchPurse']) {
+    const clip = clips.get(name);
+    expect(clip, name).toBeDefined();
+    expect(clip.validate(), name).toBe(true);
+    expect(clip.duration, name).toBeGreaterThan(0);
   }
 
   let body;
@@ -1029,7 +1028,7 @@ it('brings the Mixamo heavy 42-frame axe blade down to its battle impact marker 
   expect(sampleEdge(42).distanceTo(guard)).toBeLessThan(0.015);
 });
 
-it.each(['al-ras-leader-bala', 'al-ras-axe-bala', 'al-ras-axe-mixamo'])('%s keeps its boots above the terrain in combat', async (name) => {
+it.each(['al-ras-leader-mixamo', 'al-ras-axe-mixamo'])('%s keeps its boots above the terrain in combat', async (name) => {
   const { scene, animations } = await loadAnimatedRig(name);
   const mixer = new AnimationMixer(scene);
   let body;
@@ -1061,8 +1060,6 @@ it.each(['al-ras-leader-bala', 'al-ras-axe-bala', 'al-ras-axe-mixamo'])('%s keep
 });
 
 it.each([
-  ['al-ras-leader-bala', ['ShinR', 'ShinL', 'FootL']],
-  ['al-ras-axe-bala', ['ShinR', 'ShinL', 'FootL']],
   ['al-ras-axe-mixamo', ['mixamorigRightLeg', 'mixamorigLeftLeg', 'mixamorigLeftFoot']],
   ['al-ras-leader-mixamo', ['mixamorigRightLeg', 'mixamorigLeftLeg', 'mixamorigLeftFoot']],
 ])('%s settles its Defeat clip on one knee and one boot', async (name, joints) => {

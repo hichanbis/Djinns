@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getBattleTargets, type AmbushBattleState } from '../core/battle/ambush';
 import { BalaBattleCamera, type BattleCameraBeat } from './BalaBattleCamera';
 import type { Actor } from './DesertScene';
+import { SlashTrail } from './SlashTrail';
 import { SandDust } from './SandDust';
 
 export const cassimAttackContactPhase = 11 / 29;
@@ -100,6 +101,7 @@ export class BalaBattleScene {
   private reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly shot: BalaBattleCamera;
   private readonly dust: SandDust;
+  private readonly trail: SlashTrail;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
@@ -109,6 +111,7 @@ export class BalaBattleScene {
   ) {
     this.shot = new BalaBattleCamera(camera, this.reduceMotion);
     this.dust = new SandDust(scene);
+    this.trail = new SlashTrail(scene);
     this.sparks.frustumCulled = false;
     this.sparks.visible = false;
     scene.add(this.sparks, this.activeRing, this.targetRing);
@@ -218,11 +221,13 @@ export class BalaBattleScene {
       lastLateral = lateral;
     }
     const arrivesAt = THREE.MathUtils.clamp(pathLength * 0.18, 0.35, 0.72);
-    const contactHold = this.reduceMotion ? 0 : ability ? 0.052 : 0.033;
+    const contactHold = this.reduceMotion || action.kind === 'miss' ? 0
+      : ability ? 0.078 : action.actorId === 'al-ras-left' ? 0.066 : 0.048;
     const strikeDuration = clips.get(clip)?.duration || (ability ? 0.83 : 0.66);
     const returnsAt = arrivesAt + strikeDuration + contactHold;
     const contactPhase = contact?.phase ?? (action.actorId === 'cassim'
-      ? (clip === 'Ability' ? 19 / 31 : cassimAttackContactPhase) : action.actorId === 'mahdi' ? 14 / 29 : 13 / 29);
+      ? (clip === 'Ability' ? 19 / 31 : cassimAttackContactPhase) : action.actorId === 'mahdi' ? 14 / 29
+        : action.actorId === 'al-ras-left' ? 19 / 42 : 13 / 29);
     return {
       forward, distance, pathLength, pathSamples, sidestep, arrivesAt, returnsAt, clip, marker,
       contactPhase, contactHold, yawOffset,
@@ -260,7 +265,7 @@ export class BalaBattleScene {
     fighter.motion = actor.animator.play('combat', clip.name, {
       fade: blend, once, restart: once, rate: duration ? clip.duration / duration : 1,
     });
-    actor.animator.setExpression(name === 'Hit' || name === 'Defeat' ? 'pain' : 'serious');
+    actor.animator.setExpression(name === 'Hit' || name === 'Defeat' || name === 'DefeatLoop' ? 'pain' : 'serious');
   }
 
   private setGear(actor: Actor, visible: boolean): void {
@@ -274,6 +279,7 @@ export class BalaBattleScene {
     this.beat = null;
     this.sparks.visible = false;
     this.dust.clear();
+    this.trail.clear();
     for (const [index, id] of combatantIds.entries()) {
       const fighter = this.fighters.get(id);
       if (!fighter) continue;
@@ -305,12 +311,9 @@ export class BalaBattleScene {
   }
 
   private projectHudPoint(fighter: Fighter, headOffset: number): HudPoint {
-    if (fighter.head) fighter.head.getWorldPosition(this.hudPoint);
-    else {
-      this.hudPoint.copy(fighter.actor.root.position);
-      this.hudPoint.y += 1.53;
-    }
-    this.hudPoint.y += headOffset;
+    // Buttons must stay still during breathing and gaze animation.
+    this.hudPoint.copy(fighter.actor.root.position);
+    this.hudPoint.y += 1.53 + headOffset;
     this.hudPoint.project(this.camera);
     return { x: 50 + 50 * this.hudPoint.x, y: 50 - 50 * this.hudPoint.y };
   }
@@ -349,19 +352,23 @@ export class BalaBattleScene {
       }
       approach.phase = phase;
       approach.step = 0;
-      const motion = striking ? approach.clip : advancing ? 'BattleAdvance' : 'BattleRetreat';
-      const fallback = striking ? 'Attack' : 'Walk';
-      this.play(attacker, attacker.actor.clips.has(motion) ? motion : fallback, 0.075, undefined, striking);
+      const motion = striking ? approach.clip : advancing ? 'DashIn' : 'LeapBack';
+      const legacy = advancing ? 'BattleAdvance' : 'BattleRetreat';
+      const fallback = striking ? 'Attack' : attacker.actor.clips.has(legacy) ? legacy : 'Walk';
+      this.play(attacker, attacker.actor.clips.has(motion) ? motion : fallback, 0.075, undefined, !advancing);
       if (attacker.motion) attacker.motion.paused = true;
     }
     if (attacker.motion) {
       const stride = action.actorId === 'al-ras-leader' ? leaderStride : defaultStride;
       const phaseDistance = approach.pathLength * (advancing ? groundFraction : 1 - groundFraction);
       const cycle = phaseDistance / (advancing ? stride.advance : stride.retreat);
-      const clipTime = striking ? fraction : (cycle + 0.10) % 1;
+      // LeapBack contains the entire launch, flight and landing, not a looping stride.
+      const leap = attacker.motion.getClip().name === 'LeapBack';
+      const clipTime = striking || leap ? fraction : (cycle + 0.10) % 1;
       attacker.motion.time = clipTime * attacker.motion.getClip().duration;
-      if (!striking && Math.floor(cycle * 2) > approach.step) {
-        approach.step = Math.floor(cycle * 2);
+      const step = leap ? Number(fraction >= 0.82) : Math.floor(cycle * 2);
+      if (!striking && step > approach.step) {
+        approach.step = step;
         this.events.onFootstep(advancing ? 0.72 : 0.47);
         if (!this.reduceMotion) {
           const drift = advancing ? -0.75 : 0.55;
@@ -393,6 +400,11 @@ export class BalaBattleScene {
       if (approach && !beat.earlyReaction) {
         const recoil = action.defeated ? 'Defeat' : action.kind === 'miss' ? 'Dodge' : 'Hit';
         this.play(target, target.actor.clips.has(recoil) ? recoil : 'Hit', 0.045, action.defeated ? 0.67 : 0.38, true);
+      }
+      // Traversal already holds the attacker's exact authored contact frame.
+      // Delay the reaction on the same clock, including on slow frames.
+      if (approach?.contactHold) {
+        target.actor.animator.freeze(Math.max(0, timing.impact + approach.contactHold - elapsed));
       }
       if (approach?.marker) {
         approach.marker.getWorldPosition(this.sparkOrigin);
@@ -446,7 +458,14 @@ export class BalaBattleScene {
     const target = this.highlightedTarget ? this.fighters.get(this.highlightedTarget) : undefined;
     const command = !beat && active && cameraTarget;
     if (command) this.faceTarget(active, cameraTarget, dt);
-    this.shot.update(dt, beat, command ? cameraTarget.actor.root.position : undefined);
+    this.shot.update(dt, beat, command ? cameraTarget.actor.root.position : undefined, active?.actor.root.position);
+    const subject = beat?.actor ?? (command ? active.actor.root.position : undefined);
+    const focus = beat?.target ?? (command ? cameraTarget.actor.root.position : undefined);
+    for (const { actor } of this.fighters.values()) {
+      const point = actor.root.position;
+      actor.root.visible = !subject || !focus || point === subject || point === focus
+        || !(this.shot.obscures(point, subject) || this.shot.obscures(point, focus));
+    }
     this.dust.update(dt, viewportHeight);
     this.updateRing(this.activeRing, this.battle?.activeId);
     this.updateRing(this.targetRing, this.highlightedTarget);
@@ -457,11 +476,27 @@ export class BalaBattleScene {
       if (combatant.hp > 0 && fighter !== this.beat?.attacker && fighter !== this.beat?.target) {
         this.play(fighter, combatant.isGuarding ? 'Guard' : 'BattleIdle');
       }
+      if (combatant.hp <= 0 && fighter.motion?.getClip().name === 'Defeat'
+        && fighter.motion.paused && fighter.actor.clips.has('DefeatLoop')) {
+        this.play(fighter, 'DefeatLoop');
+      }
       const gaze = command && fighter === active && cameraTarget.head
         ? cameraTarget.head.getWorldPosition(this.gazePoint) : undefined;
       fighter.actor.animator.lookAt(gaze);
       fighter.actor.animator.update(dt);
     }
+
+    const attack = this.beat;
+    let blade: THREE.Object3D | undefined;
+    if (!this.reduceMotion && attack?.approach?.phase === 'strike' && beat) {
+      const age = (beat.progress - beat.impact) * attack.timing.duration;
+      if (age >= -0.16 && age <= 0.11 + attack.approach.contactHold) {
+        const root = attack.attacker.actor.root;
+        blade = root.getObjectByName(attack.approach.clip === 'Ability' ? 'BattleCalame' : 'BattleSword')
+          ?? root.getObjectByName('AlRasWeapon');
+      }
+    }
+    this.trail.update(dt, blade);
 
     if (this.events.onHudAnchors && command && target) {
       this.camera.updateMatrixWorld();
@@ -484,6 +519,7 @@ export class BalaBattleScene {
     this.beat = null;
     this.sequence = 0;
     this.dust.clear();
+    this.trail.clear();
     this.sparks.visible = this.activeRing.visible = this.targetRing.visible = false;
     this.events.onHudAnchors?.(null);
   }
@@ -493,6 +529,12 @@ export class BalaBattleScene {
     this.sparks.removeFromParent();
     this.sparkGeometry.dispose();
     this.sparks.material.dispose();
+    this.trail.dispose();
     this.dust.dispose();
+    for (const ring of [this.activeRing, this.targetRing]) {
+      ring.removeFromParent();
+      ring.geometry.dispose();
+      ring.material.dispose();
+    }
   }
 }

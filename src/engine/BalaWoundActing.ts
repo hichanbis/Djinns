@@ -73,7 +73,7 @@ export class BalaWoundActing {
     this.mahdiPose = new BalaCinematicActing(mahdi.terrainPivot.children[0]);
     this.wound = mahdi.root.getObjectByName('BattleWound');
     if (this.wound) this.wound.frustumCulled = false;
-    if (this.wound instanceof THREE.Mesh && this.wound.material instanceof THREE.MeshToonMaterial) {
+    if (this.wound instanceof THREE.Mesh && this.wound.material instanceof THREE.MeshStandardMaterial) {
       this.wound.material.color.setHex(0x922c24);
     }
     this.spine = mahdi.root.getObjectByName('mixamorigSpine');
@@ -196,21 +196,30 @@ export class BalaWoundActing {
       this.mahdi.animator.sample([['Idle', breath]], dt);
       this.cassim.animator.sample([['Idle', breath]], dt);
     } else if (stumble) {
-      const buckle = smoothstep(p, 0.13, 0.39);
-      const contact = smoothstep(p, 0.35, 0.68);
-      this.mahdi.animator.sample([['Idle', breath, 1 - buckle],
-        ['Wound', lerp(0, 0.52, buckle), buckle * (1 - contact)], ['Defeat', lerp(0.4, 0.9, contact), contact]], dt);
+      this.mahdi.animator.sample([['WoundStumbleKneel', smoothstep(p, 0, 0.91)]], dt);
       const stepWeight = (smoothstep(p, 0, 0.07) - smoothstep(p, 0.24, 0.36))
         + (smoothstep(p, 0.53, 0.62) - smoothstep(p, 0.88, 1));
       const step = p < 0.43 ? 0.41 + chase * 0.5 : 0.39 + back * 0.58;
       this.cassim.animator.sample([['Idle', breath, 1 - stepWeight], ['Walk', step, stepWeight]], dt);
     } else {
       const gait = smoothstep(walk, 0, 0.13) * (1 - smoothstep(walk, 0.88, 1));
-      const breathing = 0.08 + 0.04 * Math.sin(elapsed * 4.5);
-      const kneel = (1 - standing) * (1 - breathing);
-      this.mahdi.animator.sample([['Poisoned', breath, (1 - standing) * breathing],
-        ['Defeat', 0.89, kneel], ['Idle', breath, standing * (1 - gait)], ['Walk', (0.25 + walk * 3.5) % 1, standing * gait]], dt);
-      this.cassim.animator.sample([['Idle', breath, 1 - gait], ['Walk', (0.75 + walk * 3.5) % 1, gait]], dt);
+      const collapse = catchBeat ? smoothstep(p, 0, 0.40) * (1 - smoothstep(p, 0.47, 1)) : 0;
+      const inspect = reveal ? smoothstep(p, 0, 0.49) : 1;
+      const catchWeight = catchBeat ? smoothstep(p, 0.03, 0.55) : beat === 'venom' ? 1
+        : beat === 'cord' ? 1 - smoothstep(p, 0, 0.52) : 0;
+      const kneel = 1 - standing;
+      this.mahdi.animator.sample([
+        ['WoundRevealFlank', expose, kneel * (1 - collapse)],
+        ['WoundArmGiveOut', collapse, kneel * collapse],
+        ['Idle', breath, standing * (1 - gait)],
+        ['SupportedWalkLoop', (0.25 + walk * 3.5) % 1, standing * gait],
+      ], dt);
+      this.cassim.animator.sample([
+        ['Idle', breath, 1 - inspect * kneel - gait],
+        ['CrouchInspectWound', inspect, inspect * kneel * (1 - catchWeight)],
+        ['CatchShoulders', catchWeight, kneel * catchWeight],
+        ['SupportedWalkLoop', (0.75 + walk * 3.5) % 1, gait],
+      ], dt);
     }
 
     if (lean > 0) this.bendOverPlantedHand(lean);
@@ -219,7 +228,7 @@ export class BalaWoundActing {
     if (stumble) this.anchorToFloor(this.cassim, this.ground[0]);
     if (!beforeWound && !stumble) {
       const crouch = (reveal ? smoothstep(p, 0, 0.42) : 1) * (1 - standing);
-      this.cassim.root.position.y -= 0.285 * crouch;
+      this.anchorToFloor(this.cassim, this.ground[0]);
       this.plantStand(reachSide, crouch);
       if (walk <= 0.03) {
         this.facingForward.copy(ahead).applyAxisAngle(up, this.mahdi.root.rotation.y);
@@ -271,7 +280,7 @@ export class BalaWoundActing {
       const lift = beat === 'cord' ? smoothstep(p, 0.08, 0.76) : 1;
       this.position.set(lerp(0.02, 0.24, lift), lerp(-0.04, 0.25, lift), lerp(0.13, 0.30, lift))
         .applyAxisAngle(up, this.mahdi.root.rotation.y);
-      this.position.y += Math.sin(elapsed * 19) * 0.007 * lift;
+      this.position.y += Math.sin(elapsed * 3.4) * 0.003 * lift;
     }
     freeHand.add(this.position);
     if (catchBeat) {
@@ -405,10 +414,10 @@ export class BalaWoundActing {
     // the lower back and keep the planted foot and knee in the authored clip.
     spine.parent.getWorldQuaternion(this.hinge).invert();
     this.hingeAxis.set(1, 0, 0).applyAxisAngle(up, this.mahdi.root.rotation.y).applyQuaternion(this.hinge);
-    spine.quaternion.premultiply(this.hinge.setFromAxisAngle(this.hingeAxis, weight * 1.58));
+    spine.quaternion.premultiply(this.hinge.setFromAxisAngle(this.hingeAxis, weight * 0.63));
     spine.parent.getWorldQuaternion(this.hinge).invert();
     this.hingeAxis.copy(ahead).applyAxisAngle(up, this.mahdi.root.rotation.y).applyQuaternion(this.hinge);
-    spine.quaternion.premultiply(this.hinge.setFromAxisAngle(this.hingeAxis, -weight * 0.30));
+    spine.quaternion.premultiply(this.hinge.setFromAxisAngle(this.hingeAxis, -weight * 0.12));
   }
 
   private groundSamples(actor: Actor): GroundSamples | undefined {

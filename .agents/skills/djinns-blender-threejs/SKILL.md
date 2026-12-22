@@ -5,7 +5,7 @@ description: Préparer, exporter, réimporter et intégrer un GLB animé de Djin
 
 # Préparer et intégrer un GLB cel-shadé pour Djinns
 
-Lire le [GDD §5.1](../../../references/docs/GDD.md) et les concept arts approuvés concernés. Suivre les conventions de [AGENTS.md](../../../AGENTS.md). Pour le rig, le skinning ou les animations, utiliser [Rigging et animation](../djinns-rigging-animation/SKILL.md).
+Lire le [GDD §3.1](../../../references/docs/GDD.md) et les concept arts approuvés concernés. Suivre les conventions de [AGENTS.md](../../../AGENTS.md). Pour le rig, le skinning ou les animations, utiliser [Rigging et animation](../djinns-rigging-animation/SKILL.md).
 
 ## Hygiène des GLB et export Blender 5.3
 

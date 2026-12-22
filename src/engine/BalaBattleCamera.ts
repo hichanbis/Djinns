@@ -18,6 +18,10 @@ export class BalaBattleCamera {
   private readonly positionGoal = new THREE.Vector3();
   private readonly aimGoal = new THREE.Vector3();
   private readonly contact = new THREE.Vector3();
+  private readonly axis = new THREE.Vector3();
+  private readonly right = new THREE.Vector3();
+  private readonly sight = new THREE.Vector3();
+  private readonly obstruction = new THREE.Vector3();
   private aspect = 0;
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly reducedMotion: boolean) {}
@@ -28,7 +32,7 @@ export class BalaBattleCamera {
     this.update(0, null);
   }
 
-  public update(dt: number, beat: BattleCameraBeat | null, commandTarget?: THREE.Vector3): void {
+  public update(dt: number, beat: BattleCameraBeat | null, commandTarget?: THREE.Vector3, active?: THREE.Vector3): void {
     const aspect = this.camera.aspect;
     const portrait = 1 - smoothstep(aspect, 0.52, 1.42);
     const wide = 1 - portrait;
@@ -39,11 +43,16 @@ export class BalaBattleCamera {
     }
     const horizontalFrustum = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * aspect;
     this.frameAction(beat, portrait, wide, horizontalFrustum);
-    if (!beat && commandTarget) {
-      // Follow the target along its line without losing the other fighters.
-      const lead = (commandTarget.z - this.center.z) * lerp(0.13, 0.08, portrait);
-      this.aimGoal.z += lead;
-      this.positionGoal.z += lead;
+    if (!beat && commandTarget && active) {
+      // The active shoulder sits left of the sight line, the chosen target to the right.
+      this.axis.subVectors(commandTarget, active).setY(0).normalize();
+      this.right.crossVectors(this.axis, THREE.Object3D.DEFAULT_UP);
+      const back = lerp(1.74, 3.05, portrait);
+      const side = lerp(1.62, 0.88, portrait);
+      this.positionGoal.copy(active).addScaledVector(this.axis, -back).addScaledVector(this.right, side);
+      this.positionGoal.y += lerp(1.54, 2.15, portrait);
+      this.aimGoal.copy(active).lerp(commandTarget, 0.38);
+      this.aimGoal.y += 1.06;
     }
 
     const resized = aspect !== this.aspect;
@@ -53,10 +62,29 @@ export class BalaBattleCamera {
     this.camera.position.lerp(this.positionGoal, blend);
     this.aim.lerp(this.aimGoal, blend);
     this.camera.lookAt(this.aim);
+    if (beat && !this.reducedMotion && (beat.kind === 'attack' || beat.kind === 'ability')) {
+      const age = beat.progress - beat.impact;
+      if (age >= 0 && age < 0.083) {
+        const envelope = (1 - age / 0.083) ** 2;
+        this.camera.rotateZ(0.009 * envelope * Math.cos(age * 156));
+        this.camera.rotateX(0.006 * envelope * Math.sin(age * 185));
+      }
+    }
+  }
+
+  /** A nonparticipant only obstructs a shot when in front of its subject. */
+  public obscures(extra: THREE.Vector3, subject: THREE.Vector3): boolean {
+    this.sight.subVectors(subject, this.camera.position).setY(0);
+    this.obstruction.subVectors(extra, this.camera.position).setY(0);
+    const depth = this.obstruction.dot(this.sight) / Math.max(this.sight.lengthSq(), 0.001);
+    if (depth <= 0 || depth >= 1) return false;
+    const clearance = this.obstruction.addScaledVector(this.sight, -depth).length();
+    return clearance < 0.72 + 0.30 * (1 - depth);
+
   }
 
   private frameAction(beat: BattleCameraBeat | null, portrait: number, wide: number, horizontalFrustum: number): void {
-    // Keep an oblique view across the two rows for the entire command phase.
+    // Overview between beats and for reduced-motion action shots.
     let angle = -0.60;
     let distance = (5.7 + 4.8 * portrait) * Math.max(1, (0.54 / this.camera.aspect) ** 0.82);
     let height = lerp(2.44, 3.64, portrait);

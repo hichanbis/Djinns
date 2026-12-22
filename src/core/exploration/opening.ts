@@ -81,19 +81,30 @@ export type Scene11Beat = keyof typeof script;
 export const scene11Timeline: Readonly<Record<Scene11Beat, CinematicEntry>> = script;
 const scene11Order = Object.keys(script) as Scene11Beat[];
 
+export type StartMode = 'story' | 'exploration' | 'battle' | 'cinematics';
+
 export type OpeningState =
+  | { phase: 'intro' | 'exploration' }
   | { phase: 'cinematic'; beat: Scene11Beat }
   | { phase: 'battle' }
   | { phase: 'aftermath'; beat: Scene12Beat }
   | { phase: 'complete' };
 
 export type OpeningAction =
+  | 'intro-finished'
+  | 'camp-reached'
+  | 'skip-battle'
   | 'advance'
   | 'battle-won'
   | { type: 'cinematic-beat-finished'; beat: Scene11Beat }
   | { type: 'aftermath-beat-finished'; beat: Scene12Beat };
 
-export const initialOpeningState: OpeningState = { phase: 'cinematic', beat: 'arrival' };
+export function startOpening(mode: StartMode): OpeningState {
+  if (mode === 'cinematics') return { phase: 'cinematic', beat: 'arrival' };
+  return { phase: mode === 'story' ? 'intro' : mode };
+}
+
+export const initialOpeningState = startOpening('story');
 
 // Scène 1.2 — La lame empoisonnée.
 const woundScript = {
@@ -136,7 +147,10 @@ export function getOpeningLine(state: OpeningState): OpeningLine | null {
 }
 
 export function advanceOpening(state: OpeningState, action: OpeningAction = 'advance'): OpeningState {
+  if (state.phase === 'intro' && action === 'intro-finished') return { phase: 'exploration' };
+  if (state.phase === 'exploration' && action === 'camp-reached') return { phase: 'cinematic', beat: 'return' };
   if (state.phase === 'cinematic') {
+    if (action === 'skip-battle' && state.beat === 'battle-reframe') return { phase: 'aftermath', beat: 'retreat' };
     const beat = scene11Timeline[state.beat];
     const advanceLine = action === 'advance' && beat.line !== undefined;
     const finishTimedBeat = typeof action === 'object' && action.type === 'cinematic-beat-finished'

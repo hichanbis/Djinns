@@ -61,13 +61,13 @@ it('places both teams in facing rows and restores that formation on retry', () =
 });
 
 it.each([
-  { actorId: 'cassim', commandId: 'attack', hasAbility: true, swordMarker: false, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.033 },
-  { actorId: 'cassim', commandId: 'attack', hasAbility: true, swordMarker: true, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.033 },
-  { actorId: 'cassim', commandId: 'ability', hasAbility: true, swordMarker: true, clipName: 'Ability', contactPhase: 19 / 31, contactHold: 0.052 },
-  { actorId: 'cassim', commandId: 'ability', hasAbility: false, swordMarker: false, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.052 },
-  { actorId: 'mahdi', commandId: 'attack', hasAbility: false, swordMarker: false, clipName: 'Attack', contactPhase: 14 / 29, contactHold: 0.033 },
-  { actorId: 'al-ras-leader', commandId: 'attack', hasAbility: false, swordMarker: false, clipName: 'Attack', contactPhase: 13 / 29, contactHold: 0.033 },
-  { actorId: 'al-ras-left', commandId: 'attack', hasAbility: false, swordMarker: false, clipName: 'Attack', contactPhase: 13 / 29, contactHold: 0.033 },
+  { actorId: 'cassim', commandId: 'attack', hasAbility: true, swordMarker: false, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.048 },
+  { actorId: 'cassim', commandId: 'attack', hasAbility: true, swordMarker: true, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.048 },
+  { actorId: 'cassim', commandId: 'ability', hasAbility: true, swordMarker: true, clipName: 'Ability', contactPhase: 19 / 31, contactHold: 0.078 },
+  { actorId: 'cassim', commandId: 'ability', hasAbility: false, swordMarker: false, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.078 },
+  { actorId: 'mahdi', commandId: 'attack', hasAbility: false, swordMarker: false, clipName: 'Attack', contactPhase: 14 / 29, contactHold: 0.048 },
+  { actorId: 'al-ras-leader', commandId: 'attack', hasAbility: false, swordMarker: false, clipName: 'Attack', contactPhase: 13 / 29, contactHold: 0.048 },
+  { actorId: 'al-ras-left', commandId: 'attack', hasAbility: false, swordMarker: false, clipName: 'Attack', contactPhase: 19 / 42, contactHold: 0.066 },
 ] as const)('plays $actorId $clipName at its authored cadence for $commandId (ability: $hasAbility, sword marker: $swordMarker)', ({
   actorId, commandId, hasAbility, swordMarker, clipName, contactPhase, contactHold,
 }) => {
@@ -80,8 +80,8 @@ it.each([
 
   const attack = new AnimationClip('Attack', 29 / 30);
   const ability = new AnimationClip('Ability', 31 / 30);
-  const advance = new AnimationClip('BattleAdvance', 0.6);
-  const retreat = new AnimationClip('BattleRetreat', 2 / 3);
+  const advance = new AnimationClip('DashIn', 0.6);
+  const retreat = new AnimationClip('LeapBack', 2 / 3);
   const attacker = fighter([attack, advance, retreat, ...(hasAbility ? [ability] : [])]);
   const marker = new Object3D();
   marker.name = 'AttackContact';
@@ -147,6 +147,9 @@ it.each([
   expect(strikeAction?.time).toBeCloseTo(strike.duration, 6);
   expect(attacker.animator.mixer.existingAction(retreat)?.isScheduled()).toBe(true);
   expect(onComplete).not.toHaveBeenCalled();
+
+  updateAt((recovery + completion) / 2);
+  expect(attacker.animator.action?.time).toBeCloseTo(retreat.duration / 2);
 
   updateAt(completion + 0.001);
   expect(attacker.root.position).toEqual(home);

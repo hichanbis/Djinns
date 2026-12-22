@@ -1,0 +1,138 @@
+.pm {
+  position: fixed; inset: 0; z-index: 120; display: grid; place-items: center;
+  background: #080f1ef5; color: #ffe8b6; touch-action: manipulation;
+  --pm-gold: #dfc182; --pm-line: 1px solid #d5b576;
+  --pm-blue: linear-gradient(110deg, #0d1a2cfa, #223e54f5 65%, #102035f7);
+  --pm-shine: linear-gradient(120deg, #113143, #23606b, #164258);
+  font-family: Georgia, 'Times New Roman', serif;
+}
+.pm-stage {
+  width: min(100vw, 177.7778dvh); aspect-ratio: 16/9; overflow: hidden;
+  position: relative; container-type: size; background: #142136;
+}
+.pm button {
+  background: transparent; color: inherit; border: 0; font: inherit;
+  text-shadow: 0 1px 3px #000; cursor: pointer; touch-action: manipulation;
+}
+.pm button:hover { color: white; filter: brightness(1.2) }
+.pm button:focus-visible { outline: 2px solid #fbe0a4; outline-offset: -3px }
+.pm-party,.pm-art {
+  position: absolute; inset: 0; background-position: center; background-size: cover;
+  background-image: radial-gradient(ellipse at 63% 45%, #93613b, #101d32 72%);
+}
+.pm-party::before {
+  content: ''; position: absolute; inset: 0 0 0 27%;
+  background: url('../../references/concept-art/Menu - principal.jpeg') 58% 64% / 172% auto no-repeat;
+  mask-image: linear-gradient(90deg, transparent 14%, black 19% 83%, transparent 90%);
+}
+.pm-party::after, .pm-art::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(#0b152caa, transparent 20% 77%, #08101f 86%);
+}
+.pm-nav {
+  position: absolute; inset: 0 auto 0 5%; width: 23%; padding-top: 21cqh;
+  background: linear-gradient(#0a152515, #211d1bf5 21%, #231b19 86%, #171a24), url('../../references/concept-art/Menu - principal.jpeg') 6.8% 0 / 470% auto;
+  border-inline: 5px double var(--pm-gold); box-shadow: 0 0 2cqw #0009;
+  display: flex; flex-direction: column; gap: 2.5cqh;
+}
+.pm-nav::before,.pm-nav::after { content: '──  ❖  ──'; position: absolute; left: 0; width: 100%; text-align: center; color: var(--pm-gold); font-size: 1.65cqw }
+.pm-nav::before { top: 14cqh }
+.pm-nav::after { bottom: 11cqh }
+.pm-nav button {
+  position: relative; width: 110%; height: 8.3cqh; display: flex; align-items: center;
+  font-size: 2.25cqw; font-weight: bold; text-align: left; background: var(--pm-blue);
+  border: var(--pm-line); border-radius: 0 3cqw 3cqw 0;
+  box-shadow: inset 0 0 0 3px #132238, inset 0 0 0 4px #b69b68, 0 4px 8px #0008;
+}
+.pm-nav button:nth-child(5) { font-size: 1.68cqw }
+.pm-nav span {
+  width: 5cqw; text-align: center; font-size: 2.7cqw; color: var(--pm-gold);
+}
+.pm-nav button::before { content: '◈'; position: absolute; left: -1.65cqw; color: #87d9ce; font-size: 1.7cqw }
+.pm-nav button[data-current=true] {
+  width: 118%; color: #fff1bd; background: var(--pm-shine);
+  box-shadow: inset 0 0 0 2px #ffe4a8, inset 0 0 1.5cqw #70f4da88, 0 0 1.7cqw #ffd47888;
+}
+.pm-nav button[data-current=true] span {
+  margin-left: -2cqw; margin-right: 1cqw; width: 6cqw; height: 6cqw; line-height: 5.3cqw;
+  border-radius: 50%; border: .45cqw double #f1d392; color: #fff9be; font-size: 3.8cqw;
+  background: radial-gradient(#a6fff1, #207078 32%, #12334a 70%);
+  box-shadow: 0 0 1.5cqw #f7bc53; z-index: 1;
+}
+.pm-goal,.pm-status,.pm-details,.pm header,.pm footer {
+  background: var(--pm-blue); border: var(--pm-line); box-shadow: inset 0 0 0 3px #0e1928, inset 0 0 0 4px #a38b5d, 0 .4cqw 1cqw #050b18aa;
+}
+.pm-goal {
+  position: absolute; top: 3%; right: -1%; font-size: 1.65cqw; padding: 1.1cqw 3cqw; border-radius: 3cqw 0 0 3cqw;
+}
+.pm-squad { position: absolute; inset: auto 7% 8.8% 37%; display: flex; justify-content: space-around }
+.pm-status { min-width: 20cqw; padding: .6cqw 1.9cqw; border-radius: 1cqw; font: 1.15cqw 'Segoe UI', sans-serif }
+.pm-status strong { font: bold 1.8cqw Georgia,serif }
+.pm-status div { display: flex; align-items: center; gap: .6cqw; line-height: 1.2 }
+.pm meter { height: 1.15cqw; width: 10cqw }
+.pm meter::-webkit-meter-bar { background: #141d2a; border: 1px solid #ad9c76 }
+.pm meter::-webkit-meter-optimum-value { background: linear-gradient(#ffe69e,#b38e55) }
+.pm-status div:first-of-type meter::-webkit-meter-optimum-value { background: linear-gradient(#b3da84,#4c924d) }
+.pm-status div:last-of-type meter::-webkit-meter-optimum-value { background: linear-gradient(#8ce8fb,#3686ac) }
+.pm header,.pm footer { position: absolute; left: -1%; width: 102%; display: flex; align-items: center; padding-inline: 3%; gap: 1.5cqw }
+.pm header { top: 3%; height: 10%; font-size: 1.85cqw; text-transform: uppercase; }
+.pm header h2 { font-size: 2.3cqw; flex: 1; text-align: center }
+.pm header button { padding: .8cqw 1.1cqw; text-transform: uppercase; border: 1px solid #ac925c; border-radius: .6cqw }
+.pm header small { font: 1.25cqw 'Segoe UI', sans-serif; color: #f9d79c }
+.pm header [aria-pressed=true] { background: var(--pm-shine); box-shadow: 0 0 1cqw #ffd97299; border-color: #ffe4ad }
+.pm footer { bottom: -1%; height: 9%; font: 1.4cqw 'Segoe UI',sans-serif; justify-content: flex-end; padding-bottom: .5cqh }
+.pm footer span { margin-right: auto }
+.pm footer button { padding: .7cqw 1.4cqw; border: 1px solid #c7a670; border-radius: 2cqw }
+.pm-stage > .pm-status { position: absolute; left: 3%; bottom: 10%; }
+.pm-art { background: radial-gradient(ellipse at 30% 45%, #634c30, #10213a 70%) }
+.pm-art::before {
+  content: ''; position: absolute; inset: 7% 40% 4% 0;
+  background: url('../../references/concept-art/Character - Art - Cassim.jpeg') center 4% / cover no-repeat;
+  mask-image: linear-gradient(90deg, transparent, black 15% 80%, transparent);
+}
+.pm-art::after { background: linear-gradient(#061222ee, transparent 22% 73%, #091528ee) }
+.pm-1::before { background-image: url('../../references/concept-art/Character - Art - Mahdi.jpeg') }
+.pm-wind::before { inset: 13% 41% 7% 0; mask-image: linear-gradient(90deg,black 84%,transparent); background: url("../../references/concept-art/Menu - lien d'âme.jpeg") left 73% / 167% auto no-repeat }
+.pm-details { position: absolute; inset: 17% 3% 11% 53%; padding: 1.2cqw 1.65cqw; display: flex; flex-direction: column; gap: .75cqw; border-radius: .7cqw }
+.pm-details h3 { text-align: center; font-size: 1.8cqw; text-transform: uppercase }
+.pm-details h3::before, .pm-details h3::after { content: ' ── ◇ ── '; font-size: 1.1cqw; color: #cdb073 }
+.pm-preview { font: 600 1.35cqw 'Segoe UI',sans-serif; text-align: center; color: #8eebda }
+.pm-list { display: flex; flex-direction: column; gap: .65cqw; overflow: auto; padding: .45cqw }
+.pm-list button { position: relative; border: 1px solid #a68d61; background: #274056aa; padding: .7cqw 1cqw; border-radius: .6cqw; text-align: left; font: 1.35cqw/1.26 'Segoe UI',sans-serif }
+.pm-list strong,.pm-list span { display: block }
+.pm-list strong { font-size: 1.55cqw }
+.pm-list b { float: left; font-size: 2.9cqw; min-width: 3.5cqw; color: #85ecdd }
+.pm-list [data-current=true] { background: var(--pm-shine); border-color: #ffe597; box-shadow: inset 0 0 .85cqw #eec57077, 0 0 .5cqw #ffd478aa }
+.pm-list [aria-disabled=true] { cursor: default }
+.pm-list meter { width: 85%; margin-left: 9% }
+.pm-details [role=status] { font-size: 1.45cqw; text-align: center; color: #acebd2 }
+@media (orientation:portrait) {
+  .pm-stage { width: 100vw; height: 100dvh; aspect-ratio: auto }
+  .pm-party::before { inset: 0 0 44% 0; background-size: 190% auto; background-position: 57% 47% }
+  .pm-party::after { background: linear-gradient(transparent 32%,#0a1427 44%) }
+  .pm-nav { inset: 46% 7% 10%; width: auto; padding: 1cqh 0; background: none; border: none; box-shadow: none; gap: .8cqh }
+  .pm-nav::before,.pm-nav::after,.pm-nav button::before { display:none }
+  .pm-nav button,.pm-nav button[data-current=true] { height: 6.1cqh; width: 100%; border-radius: 5cqw; font-size: 4.7cqw }
+  .pm-nav button:nth-child(5) { font-size: 4.3cqw }
+  .pm-nav span,.pm-nav button[data-current=true] span { width: 12cqw; height: auto; margin: 0; line-height: 1; font-size: 6cqw; box-shadow: none; background: none; border: none }
+  .pm-squad { inset: auto 4% 55% 4% }
+  .pm-status { font-size: 3cqw; padding: 1cqw 3cqw; min-width: 36cqw }
+  .pm-goal { right: 0 }
+  .pm-status strong,.pm-goal { font-size: 4cqw }
+  .pm meter { width: 16cqw; height: 3cqw }
+  .pm header { top: 0; height: 14%; flex-wrap: wrap; justify-content: center; font-size: 4cqw; padding: .6cqh 3cqw; }
+  .pm header h2 { font-size: 4.3cqw; flex: 0 0 56%; margin: 0; overflow-wrap: anywhere }
+  .pm header button { padding: 1cqw }
+  .pm header small { font-size: 3cqw }
+  .pm header [aria-pressed] { flex: 0 0 45% }
+  .pm-art::before,.pm-wind::before { inset: 14% 0 52%; background-position: center 4% }
+  .pm-wind::before { background-position: left 54% }
+  .pm-stage > .pm-status { bottom: 58% }
+  .pm-details { inset: 43% 3% 9%; padding: 2.5cqw }
+  .pm-details h3,.pm-list strong { font-size: 4cqw }
+  .pm-list button,.pm-preview,.pm-details [role=status],.pm footer { font-size: 3.5cqw }
+  .pm-list button { padding: 1.75cqw; flex-shrink: 0 }
+  .pm-list b { font-size: 7cqw; min-width: 9cqw }
+  .pm footer span { display: none }
+  .pm footer button { padding: 2.5cqw 4cqw }
+}

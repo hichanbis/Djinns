@@ -73,17 +73,17 @@ export class BalaWoundCamera {
         }
         break;
       case 'reveal':
-        if (progress < 0.57) {
+        if (progress < 0.46) {
           shot = 'cassim-s-accroupit';
           this.groundPair(0.82, [lerp(1.62, 1.84, this.portrait), 0.49, lerp(1.55, 0.11, this.portrait)], 43);
         } else {
           shot = 'entaille';
           this.rescue.woundPoint(this.anchor);
           const heading = mahdi.root.rotation.y;
-          const across = lerp(0.46, 0.35, this.portrait);
+          const across = lerp(0.36, 0.30, this.portrait);
           this.frame(this.anchor, [
             Math.sin(heading) * 0.83 - Math.cos(heading) * across,
-            0.23,
+            0.12,
             Math.cos(heading) * 0.83 + Math.sin(heading) * across,
           ], 36 + 6 * this.portrait, 0.19);
         }
@@ -159,6 +159,12 @@ export class BalaWoundCamera {
         break;
     }
 
+    const focalLength = shot === 'entaille' ? 65 : shot === 'main-retenue' ? 52
+      : shot === 'brulure' || shot === 'cordon' ? 50 : 0;
+    if (focalLength) {
+      this.fov = THREE.MathUtils.radToDeg(2 * Math.atan(camera.getFilmHeight() / (2 * focalLength)));
+      if (shot === 'main-retenue') this.lens.sub(this.aim).multiplyScalar(1.19).add(this.aim);
+    }
     const blend = shot !== this.shot || this.reducedMotion ? 1 : 1 - Math.exp(-13 * dt);
     this.shot = shot;
     camera.position.lerp(this.lens, blend);

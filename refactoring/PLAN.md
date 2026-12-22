@@ -9,9 +9,9 @@
 ## Décisions utilisateur confirmées
 
 1. **Skills et revue visuelle.** Capturer en jeu une vidéo des mouvements concernés et la revoir à vitesse réelle selon la [procédure QA](../.agents/skills/djinns-qa-playtesting/SKILL.md#revue-du-mouvement-continu). Après correction, enregistrer et revoir le même passage. Laisser la validation ouverte si l’agent ne peut pas visionner le mouvement à vitesse réelle ou si la couverture est incomplète. La synchronisation automatique remplace la procédure manuelle Google Drive dans `djinns-game-design`.
-2. **Arme de Mahdi** : Validé — remplacer le Bowie occidental de 63 cm (`dagger.glb`) par un **cimeterre court courbe arabe** (~42 cm) fidèle à `references/concept-art/Character - Art - Mahdi.jpeg`, `Menu - principal.jpeg` et `GDD.md §4`.
+2. **Arme de Mahdi** : Validé — remplacer le Bowie occidental de 63 cm (`dagger.glb`) par un **cimeterre court courbe arabe** (~42 cm) fidèle à `references/concept-art/Character - Art - Mahdi.jpeg`, `Menu - principal.jpeg` et `GDD.md §2.6.2`.
 3. **Périmètre personnages** : Concentrer 100 % du rigging et des animations sur les **personnages vus dans la vertical slice** (`Cassim`, `Mahdi`, `Chef d’Al Ras`, `Sbire à la hache` + `Dromadaire`). Ne **pas** rigger `Lina` ni `Karb` maintenant (archiver leurs GLB bruts dans `sources/3d/meshy-originals/` pour plus tard).
-4. **Marche jouable & menus de gestion** : Intégrer une **courte marche jouable** dans *Nouvelle Partie* (permettant de tester locomotion + **menus de gestion** fidèles à `Menu - principal.jpeg`, `Menu - lien d'âme.jpeg` et `GDD.md §5.2`), plus des accès rapides de test sur l’écran titre (`Exploration & Menus`, `Combat — Focus Time Battle`, `Cinématiques`).
+4. **Marche jouable & menus de gestion** : Intégrer une **courte marche jouable** dans *Nouvelle Partie* (permettant de tester locomotion + **menus de gestion** fidèles à `Menu - principal.jpeg`, `Menu - lien d'âme.jpeg` et `GDD.md §4.1.2`), plus des accès rapides de test sur l’écran titre (`Exploration & Menus`, `Combat — Focus Time Battle`, `Cinématiques`).
 
 ---
 
@@ -83,12 +83,12 @@
 
 ### Phase 5 — Marche Jouable, Menus de Gestion, Caméra Combat GDD & Refonte Cinématiques
 - **5.1 Menus de Gestion (`src/core/party/management.ts`, `src/ui/PauseMenu.tsx`, `pauseMenu.css`)** :
-  - Fidèle à `Menu - principal.jpeg`, `Menu - lien d'âme.jpeg` et `GDD.md §5.2` : colonne gauche arabesque lapis/or à 6 onglets (`Aptitudes`, `Items`, `Lien d'âme`, `Djinns`, `Charger/Sauvegarder`, `Paramètres`) qui **se replie complètement** dans les sous-menus, barre supérieure `[L1/Q] Titre [R1/E]` + sélecteur héros `[CASSIM] [MAHDI]` (`L2/R2` ou `1/2`), pile verticale 4 emplacements du Lien d’âme avec tiroir filtré (avec mode Aperçu Prototype Ch. 3 activable / actif par défaut en mode Exploration & Menus) + sauvegarde `platformStorage` + tests `management.test.ts`.
+  - Fidèle à `Menu - principal.jpeg`, `Menu - lien d'âme.jpeg` et `GDD.md §4.1.2` : colonne gauche arabesque lapis/or à 6 onglets (`Aptitudes`, `Items`, `Lien d'âme`, `Djinns`, `Charger/Sauvegarder`, `Paramètres`) qui **se replie complètement** dans les sous-menus, barre supérieure `[L1/Q] Titre [R1/E]` + sélecteur héros `[CASSIM] [MAHDI]` (`L2/R2` ou `1/2`), pile verticale 4 emplacements du Lien d’âme avec tiroir filtré (avec mode Aperçu Prototype Ch. 3 activable / actif par défaut en mode Exploration & Menus) + sauvegarde `platformStorage` + tests `management.test.ts`.
 - **5.2 Marche jouable & Écran Titre (`src/core/exploration/opening.ts`, `src/engine/BalaExplorationPhase.ts`, `TitleScreen.tsx`, `App.tsx`)** :
   - Flux `Nouvelle Partie` : courte intro arrivée → **Marche jouable dans le canyon (`z ≈ +22 → -7.5`) avec Mahdi compagnon qui suit Cassim**, borne de Bala examinable, `PauseMenu` ouvrable (`Tab`/`M`/`Start`/bouton) → Scène 1.1 à la halte (dialogues intacts) → Combat → Scène 1.2 → Fin.
   - Écran titre avec `Nouvelle Partie` + accès directs : `Exploration & Menus`, `Combat — Focus Time Battle`, `Cinématiques`.
 - **5.3 Combat : Caméra Épaule GDD, Anti-Occlusion & VFX (`BalaBattleCamera.ts`, `BalaBattleScene.ts`, `SlashTrail.ts`, `BattleSmoke.tsx`)** :
-  - Caméra de commande derrière l’épaule du combattant actif cadrant la cible (`GDD §5.3` / `Combat - Commandes.jpeg`), pivot fluide sur `Gauche/Droite`.
+  - Caméra de commande derrière l’épaule du combattant actif cadrant la cible (`GDD §2.2.5` / `Combat - Commandes.jpeg`), pivot fluide sur `Gauche/Droite`.
   - Caméra d’action avec anti-occlusion premier plan, *hit-stop* `48–78 ms`, micro-shake, traînées cel-shadées d’épée/Calame, `DashIn` + `LeapBack`, poses `DefeatLoop` basses hors axe.
 - **5.4 Refonte Scènes 1.1 & 1.2 (`BalaOpeningScene.ts`, `BalaOpeningCamera.ts`, `BalaWoundScene.ts`, `BalaWoundCamera.ts`)** :
   - Trajectoires validées à `> 0,35 m` de tout `RockCollider`, longes fines naturelles, focales cinématographiques `50–70 mm` sur les gros plans, expressions faciales synchronisées par réplique, gros plan `entaille` lisible (Storyboard Acte 3 Panel 3), soutien/montée en selle/main retenue sur clips Blender propres.

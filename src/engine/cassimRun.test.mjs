@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 
 async function loadCassimSkeleton() {
-  const asset = await readFile(new URL('../../sources/3d/archives/cassim-opening.glb', import.meta.url));
+  const asset = await readFile(new URL('../../public/models/cassim-mixamo.glb', import.meta.url));
   const jsonLength = asset.readUInt32LE(12);
   const binaryOffset = 20 + jsonLength;
   const document = JSON.parse(asset.toString('utf8', 20, binaryOffset));
@@ -24,10 +24,10 @@ async function loadCassimSkeleton() {
 
 it('keeps Cassim’s running knees under his hips through the exported stride', async () => {
   const { scene, animations } = await loadCassimSkeleton();
-  const run = animations.find((clip) => clip.name === 'Run');
+  const run = animations.find((clip) => clip.name === 'PilotRun');
   if (!run) throw new Error('Cassim’s exported Run clip is missing');
 
-  const joints = ['ThighL', 'ThighR', 'ShinL', 'ShinR'].map((name) => {
+  const joints = ['mixamorigLeftUpLeg', 'mixamorigRightUpLeg', 'mixamorigLeftLeg', 'mixamorigRightLeg'].map((name) => {
     const joint = scene.getObjectByName(name);
     if (!joint) throw new Error(`Cassim’s exported ${name} joint is missing`);
     return joint;

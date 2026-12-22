@@ -51,7 +51,7 @@ Malgré 139 tests Vitest verts, l’inspection vidéo et visuelle en jeu révèl
   - Torsion « papier de bonbon » aux poignets au-delà de 55° (absence d’os `ForeArmTwist`).
   - Pattes des dromadaires tordues en origami par `CrouchingDromedary.ts`.
   - Poses de repos incohérentes : Cassim en T-pose (67 os), Mahdi / Chef / Sbire en 3 A-poses différentes (65 os), `Lina.glb` non riggée à échelle `1,0 m`, `Karb.glb` non riggé.
-  - **Arme de Mahdi non conforme** : `dagger.glb` mis à l’échelle `0,63 m` (gros couteau Bowie occidental) au lieu du **cimeterre court courbe arabe** des concept arts et du GDD §4.
+  - **Arme de Mahdi non conforme** : `dagger.glb` mis à l’échelle `0,63 m` (gros couteau Bowie occidental) au lieu du **cimeterre court courbe arabe** des concept arts et du GDD §2.6.2.
   - **Visages totalement figés** : sourire permanent de Mahdi durant l’embuscade et l’empoisonnement.
 
 ### Causes racines
@@ -87,7 +87,7 @@ Malgré 139 tests Vitest verts, l’inspection vidéo et visuelle en jeu révèl
 - **Traversées de rochers** : le chef d’Al Ras marche de `(2.03, -13.45)` à `(2.26, -11.76)` à travers le rocher `placeSandstone` centré en `(3.8, -12.5)` de `3,7 × 3,2 × 3,6 m`, puis retraverse le roc lors de sa fuite en Scène 1.2.
 - **Téléportation selle → sol** à `4.49 s` dans `arrival` ; longes rigides en X devant tout le cadre.
 - **Plaie illisible** en Scène 1.2 (`entaille`) : cadre un torse sans tête où `BattleWound` est caché en ombre.
-- **Combat non conforme au GDD §5.3** : `BalaBattleCamera.ts` reste en plan oblique lointain (`angle = -0.60`, `distance = 5.7 m`) au lieu de se placer **derrière l’épaule du combattant actif** (`Combat - Commandes.jpeg`) ; le sbire inactif bouche 40 % de l’image pendant l’attaque de Mahdi ; les ennemis K.O. restent accroupis debout au milieu de l’arène.
+- **Combat non conforme au GDD §2.2.5** : `BalaBattleCamera.ts` reste en plan oblique lointain (`angle = -0.60`, `distance = 5.7 m`) au lieu de se placer **derrière l’épaule du combattant actif** (`Combat - Commandes.jpeg`) ; le sbire inactif bouche 40 % de l’image pendant l’attaque de Mahdi ; les ennemis K.O. restent accroupis debout au milieu de l’arène.
 
 ---
 

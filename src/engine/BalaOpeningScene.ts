@@ -146,7 +146,7 @@ export class BalaOpeningScene {
         rider.root.rotation.set(0, 0, 0);
         rider.terrainPivot.quaternion.identity();
         rider.root.visible = true;
-        this.direct.play(rider, 'Ride', 0);
+        rider.animator.play('cinematic', arrival < 0.68 ? 'RideTrot' : 'RideIdle');
         rider.animator.update(dt);
       }
     } else {
@@ -160,7 +160,9 @@ export class BalaOpeningScene {
     if (this.sword) this.sword.visible = drawn;
     if (this.stowedSword) this.stowedSword.visible = !drawn;
     this.sound(previous);
-    const id = this.shot.update(beat, elapsed, progress, dt, this.props.mounts, this.purse);
+    const face = beat === 'fresh-start' || beat === 'offscreen'
+      ? this.acting[1].landmark('head', this.targets[9]) : undefined;
+    const id = this.shot.update(beat, elapsed, progress, dt, this.props.mounts, this.purse, face);
     if (duration && elapsed >= duration && !this.finished) {
       this.finished = true;
       this.direct.finish(beat);
@@ -222,8 +224,13 @@ export class BalaOpeningScene {
       : returning && pace > 0.1 && approach > 0 ? 'Walk'
         : protect > 0 && pace > 0.23 ? 'BattleRetreat'
           : beat === 'relief' || beat === 'new-city' ? 'Talk' : 'Idle';
-    this.direct.play(cassim, cassimMotion, Math.min(2.42, cassimPace));
-    this.direct.play(mahdi, mahdiMotion, Math.min(2.42, pace));
+    if (cassimMotion === 'Cover') cassim.animator.play('cinematic', 'ProtectMahdi', { once: true });
+    else if (beat === 'principle') cassim.animator.play('cinematic', 'TalkCalm');
+    else this.direct.play(cassim, cassimMotion, Math.min(2.42, cassimPace));
+    if (mahdiMotion === 'Cover') mahdi.animator.play('cinematic', 'ProtectedStepBack', { once: true });
+    else if (beat === 'banter' || beat === 'new-city') mahdi.animator.play('cinematic', 'TalkUpbeat');
+    else if (beat === 'dry-reply') mahdi.animator.play('cinematic', 'TalkShrug', { once: true });
+    else this.direct.play(mahdi, mahdiMotion, Math.min(2.42, pace));
     cassim.animator.update(dt, { grounded: true });
     mahdi.animator.update(dt, { grounded: true });
   }

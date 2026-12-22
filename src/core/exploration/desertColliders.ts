@@ -148,7 +148,7 @@ export function resolveHorizontalCollision(
       if (norm < 1) {
         collided = true;
         pushed = true;
-        const safeNorm = norm > 1e-5 ? norm : 1e-5;
+        const safeNorm = norm > 1e-5 ? norm : 1;
         const scale = 1.002 / safeNorm;
         const nlx = (norm > 1e-5 ? lx : ex) * scale;
         const nlz = (norm > 1e-5 ? lz : 0) * scale;

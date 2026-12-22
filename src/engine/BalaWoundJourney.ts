@@ -1,3 +1,4 @@
+import { scene12Timeline } from '../core/exploration/opening';
 import * as THREE from 'three';
 import { BalaCinematicActing } from './BalaCinematicActing';
 import type { BalaCinematicProps, DromedaryTravel } from './BalaCinematicProps';
@@ -245,6 +246,8 @@ export class BalaWoundJourney {
   }
 
   update(beat: JourneyBeat, time: number, progress: number, dt: number): void {
+    const line = scene12Timeline[beat].line;
+    this.riders[0].actor.animator.setSpeaking(line?.speaker === 'Cassim' && time < line.text.length / 16);
     const mount = this.travel[0];
     if (beat === 'mount') {
       if (!this.mounting) {
@@ -431,7 +434,7 @@ export class BalaWoundJourney {
     const stepping = !crouching && shift > 0.08 && shift < 0.95;
     this.poseRider(rider, this.hips, turn(turn(rider.heading, standing, prepare), this.travel[0].heading, onSeat),
       0.03 + 0.14 * pulse(p, 0.16, 0.43, 0.92) + 0.34 * tip + 0.10 * load,
-      onSeat > 0.12 ? 'Ride' : stepping ? 'Walk' : crouching ? 'Support' : 'Idle', dt, stepping ? 0.82 : 0);
+      stepping ? 'Walk' : crouching ? 'Support' : 'Idle', dt, stepping ? 0.82 : 0, p);
     const front = seat === mahdiSeat;
     const settling = smoothstep(p, 0.68, 0.99);
     if (stirrup > 0) {
@@ -475,13 +478,21 @@ export class BalaWoundJourney {
     return this.saddle.localToWorld(this.footTarget.set(sign * x, y, z));
   }
 
-  private poseRider(rider: Rider, hips: THREE.Vector3, heading: number, pitch: number, motion: ActorMotion, dt: number, speed = 0): void {
+  private poseRider(rider: Rider, hips: THREE.Vector3, heading: number, pitch: number, motion: ActorMotion, dt: number, speed = 0, boardPhase?: number): void {
     const { actor } = rider;
     actor.root.rotation.set(pitch, heading, 0, 'YXZ');
     actor.terrainPivot.quaternion.slerp(upright, 1 - Math.exp(-13 * dt));
-    this.direct.play(actor, motion, speed);
-    actor.animator.setSpeaking(false);
-    actor.animator.update(dt);
+    const front = rider === this.riders[1];
+    if (boardPhase !== undefined && boardPhase > 0) {
+      actor.animator.sample([[front ? 'MountCamelFront' : 'MountCamelRear', boardPhase]], dt);
+    } else {
+      if (motion === 'Ride') {
+        actor.animator.play('cinematic', front ? 'RideWoundedLoop' : this.travel[0].speed > 1 ? 'RideTrot' : 'RideIdle');
+      } else {
+        this.direct.play(actor, motion, speed);
+      }
+      actor.animator.update(dt);
+    }
     rider.hips.getWorldPosition(this.crewOffset);
     actor.root.position.add(this.crewOffset.subVectors(hips, this.crewOffset));
   }

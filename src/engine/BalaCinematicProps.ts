@@ -29,7 +29,7 @@ const arrivals = [
 
 const ropeSides = 6;
 const ropeSections = 23;
-const ropeRadius = 0.012;
+const ropeRadius = 0.0065;
 const forward = new THREE.Vector3(0, 0, 1);
 const side = new THREE.Vector3(1, 0, 0);
 
@@ -288,7 +288,7 @@ export class Lead {
         this.droppedEnd.x = THREE.MathUtils.damp(this.droppedEnd.x, droppedMark.x, 3.8, dt);
         this.droppedEnd.z = THREE.MathUtils.damp(this.droppedEnd.z, droppedMark.z, 3.8, dt);
       }
-      if (!this.hasEnd || this.wasHeld || droppedMark) this.groundEnd = heightAt(this.droppedEnd.x, this.droppedEnd.z) + 0.04;
+      if (!this.hasEnd || this.wasHeld || droppedMark) this.groundEnd = heightAt(this.droppedEnd.x, this.droppedEnd.z) + ropeRadius;
       this.hasEnd = true;
       this.droppedEnd.y = THREE.MathUtils.damp(this.droppedEnd.y, this.groundEnd, 10, dt);
     }
@@ -302,7 +302,7 @@ export class Lead {
       this.point.copy(start).lerp(end, t);
       // Use endpoint tangents so the lead hangs naturally before its slack runs out.
       this.point.y -= 4 * sag * t * (1 - t);
-      if (!held) this.point.y = Math.max(this.point.y, THREE.MathUtils.lerp(sourceGround + 0.025, this.groundEnd, t));
+      if (!held) this.point.y = Math.max(this.point.y, THREE.MathUtils.lerp(sourceGround + ropeRadius, this.groundEnd, t));
       this.slope.subVectors(end, start);
       this.slope.y -= 4 * sag * (1 - 2 * t);
       this.cross.crossVectors(this.slope, forward).normalize();

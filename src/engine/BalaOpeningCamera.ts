@@ -16,13 +16,13 @@ const shots = {
   'souffle': { position: [-0.5, 1.76, -9.5], target: [1.35, 1.99, -8.5], fov: 42 },
   'arbre': { position: [-5.64, 1.71, -5.34], target: [-2.55, 1.13, -9.62], fov: 44, drift: [0.12, 0, -0.15] },
   'freres': { position: [-3.45, 1.76, -11.4], target: [-0.34, 1.16, -9.89], fov: 44, drift: [-0.11, 0.03, -0.07] },
-  'bourse': { position: [0.48, 1.22, -9.03], target: [-0.82, 0.91, -9.13], fov: 34 },
-  'cassim': { position: [-1.47, 1.56, -8.8], target: [-0.03, 1.38, -10.27], fov: 39 },
+  'bourse': { position: [0.21, 1.28, -8.73], target: [-0.82, 0.91, -9.13], fov: 34 },
+  'cassim': { position: [-1.65, 1.58, -9.64], target: [-0.03, 1.38, -10.27], fov: 39 },
   'longe': { position: [-2.56, 1.55, -11.73], target: [-0.4, 1.09, -9.83], fov: 39 },
   'passage': { position: [-2.17, 1.31, -10.88], target: [-0.36, 1.04, -9.92], fov: 34 },
   'bala': { position: [-1.42, 1.91, -6.68], target: [-0.33, 1.53, -11.76], fov: 43 },
   'oreille': { position: [-0.32, 2.15, -9.65], target: [1.35, 2.01, -8.5], fov: 36 },
-  'mahdi': { position: [0.53, 1.56, -10.88], target: [-0.83, 1.33, -9.22], fov: 37, drift: [-0.05, 0.025, -0.1] },
+  'mahdi': { position: [-0.60, 1.64, -11.09], target: [-0.83, 1.33, -9.22], fov: 37, drift: [-0.05, 0.025, -0.1] },
   'embuscade': { position: [-2.45, 2.19, -7.15], target: [1.0, 1.04, -9.86], fov: 48 },
   'lame': { position: [0.64, 1.12, -9.68], target: [2.28, 1.14, -11.69], fov: 43 },
   'protection': { position: [-2.78, 1.72, -11.87], target: [-0.36, 1.07, -9.93], fov: 43 },
@@ -67,12 +67,13 @@ export class BalaOpeningCamera {
 
   public update(
     beat: Scene11Beat, time: number, progress: number, dt: number,
-    mounts: readonly [THREE.Group, THREE.Group], purse: THREE.Object3D,
+    mounts: readonly [THREE.Group, THREE.Group], purse: THREE.Object3D, mahdiHead?: THREE.Vector3,
   ): string {
     let key: keyof typeof shots = beatShots[beat];
     if (beat === 'arrival') key = time >= 4.49 ? 'souffle' : time >= 2.06 ? 'halte' : 'arrivee';
     if (beat === 'ridge' && time < 0.58) key = 'passage';
-    if (key !== this.shot) {
+    const cut = key !== this.shot;
+    if (cut) {
       this.shot = key;
       this.elapsed = 0;
       this.from.copy(this.camera.position);
@@ -94,6 +95,13 @@ export class BalaOpeningCamera {
       this.anchor.z -= 0.48;
       this.position.sub(this.target).add(this.anchor);
       this.target.copy(this.anchor);
+    }
+    if (key === 'mahdi' && mahdiHead) {
+      // Smooth the close-up across both lines without following every nod.
+      this.anchor.lerp(mahdiHead, cut ? 1 : 1 - Math.exp(-5 * dt));
+      this.target.copy(this.anchor);
+      this.target.y -= 0.045;
+      this.position.z -= 0.24;
     }
     if (key === 'bourse') {
       purse.getWorldPosition(this.anchor);
@@ -127,7 +135,10 @@ export class BalaOpeningCamera {
     this.aim.copy(this.fromAim).lerp(this.target, transition);
     this.camera.lookAt(this.aim);
     const portraitFov = key === 'halte' ? 19 : key === 'arrivee' ? 15 : key === 'bala' ? 12 : 7;
-    const fov = lerp(this.fromFov, shot.fov + portrait * portraitFov, transition);
+    const focalLength = key === 'bourse' ? 56 : key === 'mahdi' || key === 'cassim' ? 50 : 0;
+    const fov = focalLength
+      ? THREE.MathUtils.radToDeg(2 * Math.atan(this.camera.getFilmHeight() / (2 * focalLength)))
+      : lerp(this.fromFov, shot.fov + portrait * portraitFov, transition);
     if (Math.abs(fov - this.camera.fov) > 0.005) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();

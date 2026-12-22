@@ -29,6 +29,42 @@ it.each([16 / 9, 1, 390 / 844])('frames both opposing rows with separated silhou
   }
 });
 
+it.each([16 / 9, 1, 390 / 844])('frames the active shoulder and chosen enemy at aspect %s', aspect => {
+  const camera = new PerspectiveCamera(50, aspect);
+  const shot = new BalaBattleCamera(camera, true);
+  shot.reset(center);
+  for (const actor of [cassim, mahdi]) {
+    for (const target of [captain, henchman]) {
+      shot.update(0, null, target, actor);
+      camera.updateMatrixWorld();
+      expect(camera.position.clone().sub(actor).dot(target.clone().sub(actor))).toBeLessThan(0);
+      const head = actor.clone().add(new Vector3(0, 1.65, 0)).project(camera);
+      const cursor = target.clone().add(new Vector3(0, 1.95, 0)).project(camera);
+      expect(head.x).toBeLessThan(-0.15);
+      expect(head.x).toBeGreaterThan(-0.7);
+      expect(cursor.x).toBeGreaterThan(0.1);
+      expect(cursor.x).toBeLessThan(0.75);
+      expect(Math.abs(cursor.y)).toBeLessThan(0.72);
+    }
+  }
+});
+
+it('pivots smoothly and only masks intervening silhouettes', () => {
+  const camera = new PerspectiveCamera(50, 16 / 9);
+  const shot = new BalaBattleCamera(camera, false);
+  shot.reset(center);
+  for (let i = 0; i < 80; i++) shot.update(1 / 60, null, captain, cassim);
+  const before = camera.position.clone();
+  shot.update(1 / 60, null, henchman, cassim);
+  const first = camera.position.distanceTo(before);
+  for (let i = 0; i < 80; i++) shot.update(1 / 60, null, henchman, cassim);
+  expect(first).toBeGreaterThan(0);
+  expect(first).toBeLessThan(camera.position.distanceTo(before) / 3);
+  expect(shot.obscures(camera.position.clone().lerp(henchman, 0.6), henchman)).toBe(true);
+  expect(shot.obscures(camera.position.clone().lerp(henchman, 1.2), henchman)).toBe(false);
+  expect(shot.obscures(captain, henchman)).toBe(false);
+});
+
 it('returns from a strike to the same view of the two rows', () => {
   const camera = new PerspectiveCamera(50, 16 / 9);
   const shot = new BalaBattleCamera(camera, false);

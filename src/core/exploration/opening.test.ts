@@ -1,10 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
-  advanceOpening, getOpeningLine, initialOpeningState, scene11Timeline, scene12Timeline,
+  advanceOpening, getOpeningLine, initialOpeningState, startOpening, scene11Timeline, scene12Timeline,
   type Scene11Beat, type Scene12Beat,
 } from './opening';
 
 describe('Route de Bala opening', () => {
+  it('opens the playable road after the intro and resumes the halt only at camp', () => {
+    expect(initialOpeningState.phase).toBe('intro');
+    expect(advanceOpening(initialOpeningState, 'camp-reached')).toBe(initialOpeningState);
+    const road = advanceOpening(initialOpeningState, 'intro-finished');
+    expect(road).toEqual(startOpening('exploration'));
+    expect(advanceOpening(road, 'advance')).toBe(road);
+    expect(advanceOpening(road, 'camp-reached')).toEqual({ phase: 'cinematic', beat: 'return' });
+    expect(startOpening('battle')).toEqual({ phase: 'battle' });
+    expect(advanceOpening({ phase: 'cinematic', beat: 'battle-reframe' }, 'skip-battle'))
+      .toEqual({ phase: 'aftermath', beat: 'retreat' });
+  });
+
   it('plays every staged action and spoken line in order before enabling battle', () => {
     const expectedBeats: Scene11Beat[] = [
       'arrival', 'return', 'relief', 'banter', 'purse', 'principle', 'offer-rein', 'debt',
@@ -12,7 +24,7 @@ describe('Route de Bala opening', () => {
       'captain-draw', 'demand', 'protect', 'warning', 'battle-reframe',
     ];
     const lines: string[] = [];
-    let opening = initialOpeningState;
+    let opening = startOpening('cinematics');
 
     for (const beat of expectedBeats) {
       expect(opening).toEqual({ phase: 'cinematic', beat });
@@ -47,7 +59,7 @@ describe('Route de Bala opening', () => {
 
   it('ignores a delayed completion from the previous shot', () => {
     const arrivalCompletion = { type: 'cinematic-beat-finished', beat: 'arrival' } as const;
-    const returnShot = advanceOpening(initialOpeningState, arrivalCompletion);
+    const returnShot = advanceOpening(startOpening('cinematics'), arrivalCompletion);
 
     expect(returnShot).toEqual({ phase: 'cinematic', beat: 'return' });
     expect(advanceOpening(returnShot, arrivalCompletion)).toBe(returnShot);

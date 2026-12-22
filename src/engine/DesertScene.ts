@@ -1,3 +1,5 @@
+import { BalaExplorationPhase } from './BalaExplorationPhase';
+import type { MovementVector } from '../core/exploration/locomotion';
 import { CharacterAnimator, motionProfiles } from './animation/CharacterAnimator';
 import * as THREE from 'three';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -25,6 +27,8 @@ export type ActorMotion = Gait | 'Talk' | 'Guard' | 'Wound' | 'Poisoned' | 'Cove
   | 'ApproachSheathed' | 'GuardSheathed' | 'TalkSheathed' | 'DrawGreatSword' | 'BattleRetreat';
 
 interface SceneEvents {
+  onMilestone: (near: boolean) => void;
+  onRoadFinished: (intro: boolean) => void;
   onStatus: (status: SceneStatus) => void;
   onFootstep: (intensity: number) => void;
   onOpeningSound: (cue: OpeningSound, intensity: number) => void;
@@ -99,7 +103,9 @@ export class DesertScene {
   private campMarks: { actor: Actor; x: number; z: number; heading: number }[] = [];
   private retreatDust = new SandDust(this.scene);
   private reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  private phase: ScenePhase = 'cinematic';
+  private exploration?: BalaExplorationPhase;
+  private movement = { x: 0, z: 0 };
+  private paused = false;
   private cinematicBeat: Scene11Beat = 'arrival';
   private environment: THREE.Group | null = null;
   private camelModel: LoadedModel | null = null;
@@ -112,6 +118,7 @@ export class DesertScene {
   constructor(
     private container: HTMLElement,
     private events: SceneEvents,
+    private phase: ScenePhase,
   ) {
     this.scene.fog = new THREE.FogExp2(0xe8c79c, 0.0082);
     this.camera = new THREE.PerspectiveCamera(51, 1, 0.1, 3500);
@@ -347,8 +354,24 @@ export class DesertScene {
         sound: this.events.onOpeningSound,
         finish: this.events.onCinematicBeatFinished,
       }, this.reduceMotion);
-      this.opening.enter(this.cinematicBeat);
-      this.container.dataset.shot = this.opening.update(0);
+      if (this.phase === 'intro' || this.phase === 'exploration') {
+        this.cinematicProps.update(0, 1, 0);
+        this.exploration = new BalaExplorationPhase(this.camera, [cassim, mahdi], (actor, x, z) => {
+          this.placeActorOnGround(actor, x, z);
+          this.alignActorToGround(actor, 0.35);
+        }, this.events.onMilestone, this.events.onRoadFinished, this.events.onFootstep,
+        this.phase === 'intro', this.reduceMotion);
+        this.exploration.update(0, this.movement, this.phase === 'intro');
+      } else if (this.phase === 'battle') {
+        // Establish camp marks for the post-battle scene even on a direct launch.
+        this.opening.enter('battle-reframe');
+        this.opening.update(0);
+        this.phase = 'cinematic';
+        this.updatePhase('battle');
+      } else {
+        this.opening.enter(this.cinematicBeat);
+        this.container.dataset.shot = this.opening.update(0);
+      }
       this.events.onStatus('ready');
     } catch (error) {
       this.opening = null;
@@ -431,9 +454,27 @@ export class DesertScene {
     if (wound) wound.visible = visible;
   }
 
+  public move(target: MovementVector) {
+    this.movement = target;
+  }
+
+  public checkpoint() { return this.exploration?.checkpoint(); }
+
+  public restoreCheckpoint(point: MovementVector) { this.exploration?.restore(point); }
+
+  public pauseExploration(paused: boolean) {
+    this.paused = paused;
+    this.move({ x: 0, z: 0 });
+  }
+
   public updatePhase(phase: ScenePhase, beat?: Scene11Beat, aftermathBeat?: Scene12Beat, aftermathCovered = false): void {
     this.aftermathCovered = aftermathCovered;
     if (phase === 'cinematic') {
+      if (this.exploration) {
+        this.exploration.leave();
+        this.exploration = undefined;
+      }
+      this.phase = phase;
       if (beat && beat !== this.cinematicBeat) {
         this.cinematicBeat = beat;
         this.opening?.enter(beat);
@@ -508,7 +549,11 @@ export class DesertScene {
   private animate = (): void => {
     this.animationFrameId = requestAnimationFrame(this.animate);
     const dt = Math.min(this.clock.getDelta(), 0.16);
-    if (this.phase === 'cinematic') {
+    if (this.exploration && (this.phase === 'intro' || this.phase === 'exploration')) {
+      if (this.paused) return;
+      this.cinematicProps?.update(dt, 1, 0);
+      this.exploration.update(dt, this.movement, this.phase === 'intro');
+    } else if (this.phase === 'cinematic') {
       if (this.opening) this.container.dataset.shot = this.opening.update(dt);
     } else if (this.phase === 'battle') {
       this.battleScene.update(dt);

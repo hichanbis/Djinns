@@ -9,13 +9,7 @@ const retargetedClips = [...locomotionClips, 'PilotSwordAttack', 'RokokoCalame']
 const replacementClips = new Set([...locomotionClips, 'PilotSwordAttack']);
 
 async function loadAsset(name) {
-  let asset;
-  try {
-    asset = await readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
-    asset = await readFile(new URL(`../../sources/3d/archives/${name}.glb`, import.meta.url));
-  }
+  const asset = await readFile(new URL(`../../public/models/${name}.glb`, import.meta.url));
   const binaryOffset = 20 + asset.readUInt32LE(12);
   const document = JSON.parse(asset.toString('utf8', 20, binaryOffset));
 
@@ -38,13 +32,9 @@ async function loadAsset(name) {
   return { scene, skin, clips: new Map(animations.map((clip) => [clip.name, clip])) };
 }
 
-let original;
 let pilot;
 beforeAll(async () => {
-  [original, pilot] = await Promise.all([
-    loadAsset('cassim-retargeted'),
-    loadAsset('cassim-mixamo'),
-  ]);
+  pilot = await loadAsset('cassim-mixamo');
 });
 
 it('exports Cassim on the Phase 3 Mixamo skin with twist bones, 4-bone coat, facial morphs and gear', () => {
@@ -103,20 +93,16 @@ it('exports Cassim on the Phase 3 Mixamo skin with twist bones, 4-bone coat, fac
   expect([...usedBones]).toEqual(expect.arrayContaining(deformBones));
 });
 
-it('retains the legacy motion names, adds the Phase 3 catalog and keeps contact references valid', () => {
-  for (const [name] of original.clips) {
-    const clip = pilot.clips.get(name);
-    expect(clip, name).toBeDefined();
-    expect(clip.validate(), name).toBe(true);
-    expect(clip.duration, name).toBeGreaterThan(0);
-  }
-  const phase3Clips = [
+it('supplies the gameplay and cinematic clips and keeps contact references valid', () => {
+  const required = [
+    'Idle', 'Walk', 'Run', 'Talk', 'BattleIdle', 'BattleAdvance', 'BattleRetreat', 'Attack', 'Guard',
+    'Brace', 'Block', 'Hit', 'Dodge', 'Defeat', 'Item', 'Cover', 'Ability', 'Support', ...retargetedClips,
     'IdleVariant', 'WalkStart', 'WalkStop', 'RunStart', 'RunStop', 'TurnLeft90', 'TurnRight90',
     'TalkCalm', 'TalkEmphatic', 'TalkArmsCrossed', 'DrawWeapon', 'FocusLoop', 'DashIn', 'LeapBack',
     'DefeatLoop', 'Victory', 'RideIdle', 'RideTrot', 'RideGallop', 'MountCamelRear', 'DismountCamel',
     'ProtectMahdi', 'CrouchInspectWound', 'CatchShoulders', 'SupportedWalkLoop',
   ];
-  for (const name of phase3Clips) {
+  for (const name of required) {
     const clip = pilot.clips.get(name);
     expect(clip, name).toBeDefined();
     expect(clip.validate(), name).toBe(true);

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 
-const duration = 1420;
+const duration = 1120;
 const coveredAt = 0.48;
 const textureSize = 128;
 
@@ -40,11 +40,13 @@ function makeCloudTexture(seed: number, tint: number) {
       const radius = Math.hypot((u - 0.5) * 2, (v - 0.5) * 2.2);
       const density = broad * 0.59 + wisps + grain;
       const alpha = (1 - smooth(0.25, 0.98, radius)) * smooth(0.13, 0.75, density);
-      const light = (1 - v) * 28 + density * 28;
+      // Layered sand and indigo with a sunlit rim on each billow.
+      const light = (1 - v) * 22 + Math.floor(density * 5) * 6;
+      const rim = smooth(0.45, 0.64, density) * (1 - smooth(0.64, 0.70, density)) * (1 - v);
       const pixel = (y * textureSize + x) * 4;
-      image.data[pixel] = 22 + light + tint;
-      image.data[pixel + 1] = 25 + light + tint * 0.24;
-      image.data[pixel + 2] = 32 + light - tint * 0.26;
+      image.data[pixel] = 16 + light + tint + 129 * rim;
+      image.data[pixel + 1] = 24 + light + tint * 0.47 + 81 * rim;
+      image.data[pixel + 2] = 48 + light - tint * 0.32 + 28 * rim;
       image.data[pixel + 3] = alpha * 255;
     }
   }
@@ -74,7 +76,7 @@ export function BattleSmoke({ onCovered, onFinish }: BattleSmokeProps) {
     if (!canvas) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const length = reduced ? 240 : duration;
-    const textures = !reduced && context ? [makeCloudTexture(1, 0), makeCloudTexture(19, 9), makeCloudTexture(33, 22)] : [];
+    const textures = !reduced && context ? [makeCloudTexture(1, 0), makeCloudTexture(19, 35), makeCloudTexture(33, 78)] : [];
     let started = performance.now();
     let covered = false;
     let frame = 0;
@@ -89,7 +91,7 @@ export function BattleSmoke({ onCovered, onFinish }: BattleSmokeProps) {
         time = coveredAt;
       }
       const opacity = smooth(0.03, coveredAt - 0.04, time) * (1 - smooth(0.54, 0.91, time));
-      canvas.style.backgroundColor = `rgba(27, 24, 28, ${opacity})`;
+      canvas.style.backgroundColor = `rgba(18, 24, 48, ${opacity})`;
       if (context && textures.length > 0) {
         const width = Math.max(1, Math.round(canvas.clientWidth * 0.66));
         const height = Math.max(1, Math.round(canvas.clientHeight * 0.66));

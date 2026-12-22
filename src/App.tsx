@@ -1,6 +1,8 @@
+import { RoadHUD } from './ui/RoadHUD';
+import { PauseMenu, resetMenuSession } from './ui/PauseMenu';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { advanceBattle, chooseBattleCommand, createAmbushBattle, type BattleCommandId } from './core/battle/ambush';
-import { advanceOpening, getOpeningLine, initialOpeningState, scene11Timeline, scene12Timeline, type Scene11Beat, type Scene12Beat } from './core/exploration/opening';
+import { advanceOpening, getOpeningLine, startOpening, type StartMode, scene11Timeline, scene12Timeline, type Scene11Beat, type Scene12Beat } from './core/exploration/opening';
 import { DesertScene, type SceneStatus } from './engine/DesertScene';
 import { GameAudio } from './platform/audio';
 import { BattleHUD } from './ui/BattleHUD';
@@ -12,16 +14,17 @@ const BATTLE_STEP_MS = 105;
 type BattleTransition = 'enter' | 'retry' | 'leave';
 
 export function App() {
-  const [screen, setScreen] = useState<'title' | 'game'>('title');
+  const [screen, setScreen] = useState<'title' | StartMode>('title');
   const [run, setRun] = useState(0);
   const [audio] = useState(() => new GameAudio());
   const [muted, setMuted] = useState(audio.muted);
 
   useEffect(() => () => audio.stop(), [audio]);
 
-  function startGame() {
+  function startGame(mode: StartMode) {
+    resetMenuSession();
     audio.start();
-    setScreen('game');
+    setScreen(mode);
   }
 
   function exitToTitle() {
@@ -41,6 +44,7 @@ export function App() {
   return (
     <OpeningGame
       key={run}
+      mode={screen}
       audio={audio}
       muted={muted}
       onToggleSound={toggleSound}
@@ -51,6 +55,7 @@ export function App() {
 }
 
 interface OpeningGameProps {
+  mode: StartMode;
   audio: GameAudio;
   muted: boolean;
   onToggleSound: () => void;
@@ -58,8 +63,10 @@ interface OpeningGameProps {
   onExitToTitle: () => void;
 }
 
-function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: OpeningGameProps) {
-  const [opening, advance] = useReducer(advanceOpening, initialOpeningState);
+function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitle }: OpeningGameProps) {
+  const [opening, advance] = useReducer(advanceOpening, mode, startOpening);
+  const [nearby, setNearby] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading');
   const [advanceableBeat, setAdvanceableBeat] = useState<Scene11Beat | Scene12Beat | null>(null);
   const [transition, setTransition] = useState<BattleTransition | null>(null);
@@ -70,13 +77,21 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
   const viewportRef = useRef<HTMLElement | null>(null);
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<DesertScene | null>(null);
+  const showMenu = useCallback(() => {
+    sceneRef.current?.pauseExploration(true);
+    setMenu(true);
+  }, []);
+  const hideMenu = useCallback(() => {
+    sceneRef.current?.pauseExploration(false);
+    setMenu(false);
+  }, []);
   const line = getOpeningLine(opening);
   const cinematicBeat = opening.phase === 'cinematic' ? opening.beat : undefined;
   const aftermathBeat = opening.phase === 'aftermath' ? opening.beat : undefined;
   const playedBeat = cinematicBeat ?? aftermathBeat;
   const minimumSeconds = cinematicBeat ? scene11Timeline[cinematicBeat].minimumSeconds
     : aftermathBeat ? scene12Timeline[aftermathBeat].minimumSeconds : undefined;
-  const battleActive = opening.phase === 'battle';
+  const battleActive = opening.phase === 'battle' && sceneStatus === 'ready';
   const action = battle.lastAction;
   const playingAction = action !== null && presentedSequence < action.sequence;
   const displayedBattle = useMemo(() => (
@@ -99,8 +114,10 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
     try {
       sceneRef.current = new DesertScene(canvasHostRef.current, {
         onStatus: setSceneStatus,
+        onMilestone: setNearby,
+        onRoadFinished: intro => advance(intro ? 'intro-finished' : 'camp-reached'),
         onCinematicBeatFinished: (beat) => {
-          if (beat === 'battle-reframe') setTransition('enter');
+          if (beat === 'battle-reframe') setTransition(mode === 'cinematics' ? 'leave' : 'enter');
           else advance({ type: 'cinematic-beat-finished', beat });
         },
         onOpeningSound: (cue, intensity) => audio.playOpeningSound(cue, intensity),
@@ -116,7 +133,7 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
           style.setProperty('--battle-target-y', `${anchors.target.y.toFixed(2)}%`);
         },
         onFootstep: (intensity) => audio.playFootstep(intensity),
-      });
+      }, startOpening(mode).phase);
     } catch (error) {
       console.error('Impossible d’initialiser la route de Bala', error);
       setSceneStatus('error');
@@ -126,7 +143,7 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };
-  }, [audio]);
+  }, [audio, mode]);
 
   useEffect(() => {
     sceneRef.current?.updatePhase(opening.phase, cinematicBeat, aftermathBeat, transition === 'leave');
@@ -157,7 +174,7 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
 
   const switchUnderSmoke = useCallback(() => {
     if (transition === 'leave') {
-      advance('battle-won');
+      advance(mode === 'cinematics' ? 'skip-battle' : 'battle-won');
       return;
     }
     if (transition === 'enter') {
@@ -168,7 +185,7 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
     setImpactedSequence(0);
     setPresentedSequence(0);
     setHighlightedTarget(null);
-  }, [transition]);
+  }, [transition, mode]);
 
   const finishTransition = useCallback(() => setTransition(null), []);
 
@@ -195,7 +212,11 @@ function OpeningGame({ audio, muted, onToggleSound, onReplay, onExitToTitle }: O
     <main className="game-viewport" ref={viewportRef} aria-label="Route de Bala"
       data-phase={opening.phase} data-beat={playedBeat} data-scene-status={sceneStatus}>
       <div ref={canvasHostRef} className="canvas-host" />
-      {!battleActive && !transition && (
+      {sceneStatus === 'ready' && opening.phase === 'exploration' && sceneRef.current && (
+        menu ? <PauseMenu scene={sceneRef.current} preview={mode === 'exploration'} onClose={hideMenu} muted={muted} onToggleSound={onToggleSound} />
+          : <RoadHUD scene={sceneRef.current} nearby={nearby} onMenu={showMenu} />
+      )}
+      {!battleActive && !transition && !menu && (
         <GameHUD
           sceneStatus={sceneStatus}
           phase={opening.phase}
