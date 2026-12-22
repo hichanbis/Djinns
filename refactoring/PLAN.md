@@ -8,7 +8,7 @@
 
 ## Décisions utilisateur confirmées
 
-1. **Skills et revue visuelle.** Suivre la [procédure QA](../.agents/skills/djinns-qa-playtesting/SKILL.md#revue-du-mouvement-continu) pour examiner le mouvement à vitesse normale en jeu direct avec une vue continue ou par vidéo. Corriger puis rejouer le même passage. La synchronisation automatique remplace la procédure manuelle Google Drive dans `djinns-game-design`.
+1. **Skills et revue visuelle.** Capturer en jeu une vidéo des mouvements concernés et la revoir à vitesse réelle selon la [procédure QA](../.agents/skills/djinns-qa-playtesting/SKILL.md#revue-du-mouvement-continu). Après correction, enregistrer et revoir le même passage. Laisser la validation ouverte si l’agent ne peut pas visionner le mouvement à vitesse réelle ou si la couverture est incomplète. La synchronisation automatique remplace la procédure manuelle Google Drive dans `djinns-game-design`.
 2. **Arme de Mahdi** : Validé — remplacer le Bowie occidental de 63 cm (`dagger.glb`) par un **cimeterre court courbe arabe** (~42 cm) fidèle à `references/concept-art/Character - Art - Mahdi.jpeg`, `Menu - principal.jpeg` et `GDD.md §4`.
 3. **Périmètre personnages** : Concentrer 100 % du rigging et des animations sur les **personnages vus dans la vertical slice** (`Cassim`, `Mahdi`, `Chef d’Al Ras`, `Sbire à la hache` + `Dromadaire`). Ne **pas** rigger `Lina` ni `Karb` maintenant (archiver leurs GLB bruts dans `sources/3d/meshy-originals/` pour plus tard).
 4. **Marche jouable & menus de gestion** : Intégrer une **courte marche jouable** dans *Nouvelle Partie* (permettant de tester locomotion + **menus de gestion** fidèles à `Menu - principal.jpeg`, `Menu - lien d'âme.jpeg` et `GDD.md §5.2`), plus des accès rapides de test sur l’écran titre (`Exploration & Menus`, `Combat — Focus Time Battle`, `Cinématiques`).
@@ -24,7 +24,7 @@
    - Ne conserver dans `public/models/` que les **6 GLB actifs** (`cassim-mixamo.glb`, `mahdi-mixamo.glb`, `al-ras-leader-mixamo.glb`, `al-ras-axe-mixamo.glb`, `bala-camel.glb`, `bala-road.glb`).
    - Re-lier les normal maps et metallic/roughness maps depuis `sources/3d/meshy-originals/` (UV identiques 1:1) et mettre à jour `scripts/blender/opening_export.py` pour **conserver** `Normal`, `Metallic` et `Roughness` (redimensionnés à `1024×1024` max).
 4. **Outlines sans `scale()` uniforme** : Ne jamais utiliser `outline.scale.setScalar()`. Calculer des normales soudées moyennées (`aSmoothNormal`, tolérance position `1e-4`) dans `SkinnedOutline.ts` au chargement et extruder dans le vertex shader après `#include <skinning_vertex>` sur un `THREE.SkinnedMesh` lié au même `skeleton`.
-5. **Captures de jeu.** `Inspect-Visuals.mjs` permet d’enregistrer des WebM et des PNG. Choisir le format, la cadence et le découpage selon le passage à examiner et les capacités du moyen de revue. Stocker les captures temporaires hors dépôt.
+5. **Vidéo en jeu.** Enregistrer les passages à valider avec `Inspect-Visuals.mjs` ou un autre outil de capture vidéo. Choisir le cadrage, la cadence et le découpage selon le mouvement à examiner et les capacités du lecteur. Stocker les captures temporaires hors dépôt.
 6. **Tests & build** : Mettre à jour les tests qui dépendaient des anciens GLB/caméras (`cassimRun.test.mjs`, `cassimRetargeted.test.mjs`, `balaRigs.test.mjs`, `BalaCinematicProps.test.mjs`, `BalaBattleCamera.test.ts`, `BalaBattleScene.test.ts`, `opening.test.ts`). `npm.cmd test` et `npm.cmd run build` doivent passer à 100 % à chaque phase intégrée.
 
 ---
@@ -71,7 +71,7 @@
   - **Dialogues (Rokoko `*_mixamo.fbx`)** : `TalkCalm`, `TalkEmphatic`, `TalkArmsCrossed` (Cassim), `TalkUpbeat`, `TalkShrug` (Mahdi).
   - **Combat complet** : `DrawWeapon`, `BattleIdle` (100 % mocap dynamique), `FocusLoop`, `DashIn`, **`LeapBack`** (remplaçant la marche arrière glissée), `Attack` (poids et récupération préservés, hache lourde 42 frames), `Ability` (`RokokoCalame` nettoyé sans épée derrière l’oreille), `Guard`, `Brace`, `Block`, `Dodge` (vrai pas latéral avec appuis), `Hit`, `Defeat` + `DefeatLoop` bas au sol, `Item`, `Victory`.
   - **Cinématiques & Montures co-animées dans Blender** : `RideIdle/Trot/Gallop` (amortissement synchronisé au dromadaire), `MountCamel*` / `DismountCamel`, `ProtectMahdi` / `ProtectedStepBack` (lame basse dégagée de la tête), `WoundStumbleKneel` / `WoundRevealFlank` / `WoundArmGiveOut` + `CrouchInspectWound` / `CatchShoulders` / `SupportedWalkLoop` + `BattleWound` élargie et lisible sur le flanc de Mahdi.
-- **3.5 Revue du mouvement.** Examiner les clips produits en entier, avec plusieurs angles quand le geste le demande. Vérifier leurs raccords, le skinning et les contacts. Rejouer les corrections selon la procédure QA.
+- **3.5 Revue du mouvement.** Enregistrer les clips en jeu et les revoir en entier à vitesse réelle, avec plusieurs angles quand le geste le demande. Vérifier leurs raccords, le skinning et les contacts. Capturer et revoir les corrections selon la procédure QA.
 
 ### Phase 4 (PRIORITÉ ABSOLUE #1B) — Moteur d’Animation Three.js (`src/engine/animation/`)
 - **4.1 `src/engine/animation/CharacterAnimator.ts`** :
@@ -79,7 +79,7 @@
 - **4.2 `src/engine/animation/FootPlacementIK.ts` & `LookAtController.ts`** :
   - Foot-IK sur relief `WalkableGround` + foot-pinning à l’arrêt ; regard multi-articulations étagé (Tête 55 % → Cou 25 % → Torse 20 %).
 - **4.3 Tests unitaires** `src/engine/animation/CharacterAnimator.test.ts`.
-- **4.4 Revue du moteur intégré.** Observer à vitesse normale les raccords repos, marche et course, les pivots, le regard et les gestes affectés dans les scènes 1.1, combat et 1.2. Vérifier les retours indésirables en pose de repos, les bras et les rotations tête-cou. Rejouer les passages corrigés et consigner la couverture réelle avant de clôturer la phase.
+- **4.4 Revue du moteur intégré.** Capturer en jeu et revoir à vitesse réelle les raccords repos, marche et course, les pivots, le regard et les gestes affectés dans les scènes 1.1, combat et 1.2. Vérifier les retours indésirables en pose de repos, les bras et les rotations tête-cou. Capturer et revoir les passages corrigés, puis consigner la couverture réelle avant de clôturer la phase.
 
 ### Phase 5 — Marche Jouable, Menus de Gestion, Caméra Combat GDD & Refonte Cinématiques
 - **5.1 Menus de Gestion (`src/core/party/management.ts`, `src/ui/PauseMenu.tsx`, `pauseMenu.css`)** :
@@ -93,4 +93,4 @@
 - **5.4 Refonte Scènes 1.1 & 1.2 (`BalaOpeningScene.ts`, `BalaOpeningCamera.ts`, `BalaWoundScene.ts`, `BalaWoundCamera.ts`)** :
   - Trajectoires validées à `> 0,35 m` de tout `RockCollider`, longes fines naturelles, focales cinématographiques `50–70 mm` sur les gros plans, expressions faciales synchronisées par réplique, gros plan `entaille` lisible (Storyboard Acte 3 Panel 3), soutien/montée en selle/main retenue sur clips Blender propres.
 - **5.5 Tests et build.** Mettre à jour la suite, exécuter `npm.cmd test` et `npm.cmd run build` et vérifier les six GLB dans `dist/models/`.
-- **5.6 Revue finale du mouvement.** Vérifier la marche et les menus, les scènes 1.1 et 1.2 et le combat sur le build, en direct ou par vidéo selon la procédure QA. Examiner les transitions et les plans concernés, rejouer les corrections et consigner la couverture dans `PROGRESS.md`.
+- **5.6 Revue finale du mouvement.** Capturer sur le build la marche et les menus, les scènes 1.1 et 1.2 et le combat. Revoir la vidéo à vitesse réelle selon la procédure QA. Examiner les transitions et les plans concernés, capturer et revoir les corrections, puis consigner la couverture dans `PROGRESS.md`.
