@@ -1,8 +1,10 @@
 # Journal d’Avancement — Refonte Visuelle & Animation de Djinns
 
-> **Phase en cours :** `Phase 4 (PRIORITÉ #1B) — Moteur d’Animation Three.js (CharacterAnimator, FootPlacementIK, LookAtController)`  
-> **Dernière étape achevée :** **Phase 3 complète (`3.1` à `3.5`)** — Pipeline d’export PBR 1024 px + shape keys (`opening_export.py`) et librairie de rig/retargeting partagée (`djinns_rig_pipeline.py` : textures Meshy `Normal`/`Metallic`/`Roughness` restaurées, `ForeArmTwist.L/R`, manteau 4-os `CoatFront/Back.L/R` sur Cassim, 5 shape keys faciaux `blink`/`mouth_talk`/`expr_serious`/`expr_pain`/`expr_smile`, calibration 3-axes T/A-pose, chargeur unifié Mixamo/Rokoko et Foot-Lock IK) ; bakes complets des 4 personnages du vertical slice (`cassim-mixamo.glb` `13,86 Mo`, `mahdi-mixamo.glb` `9,95 Mo`, `al-ras-leader-mixamo.glb` `10,59 Mo`, `al-ras-axe-mixamo.glb` `8,57 Mo`), cimeterre courbe 42 cm + `BattleWound` élargie sur Mahdi, 100 % mocap dynamique sur Al Ras (hache lourde 42 frames + `DrawGreatSword` lissé), `159/159` tests Vitest verts, build de production réussi (6 GLB actifs) et revue multimodale PNG + WebM complète.  
-> **Prochaine étape exacte à exécuter :** **Phase 4.1** (`src/engine/animation/CharacterAnimator.ts` : machine à états, crossfades S-curve, synchronisation `Walk↔Run`, `TurnLeft90/TurnRight90`, banking, blink/lip-sync/expressions faciales, hit-stop, événements de phase), puis **4.2** (`FootPlacementIK.ts` & `LookAtController.ts`) et **4.3** (`CharacterAnimator.test.ts`).
+> **Phase en cours** — Phase 5, marche jouable, menus, combat et mise en scène.
+>
+> **Dernière étape achevée** — Phase 4.1 à 4.3, moteur d’animation intégré, 177 tests réussis, build et parcours de production vérifiés. La revue visuelle porte sur les poses et des images extraites des vidéos.
+>
+> **Prochaine étape exacte à exécuter** — Phase 5.1. Lire le GDD §5.2 et les deux concepts de menus, puis créer le modèle de gestion et ses tests dans `src/core/party/` et le menu `PauseMenu` dans `src/ui/`.
 
 ---
 
@@ -15,7 +17,7 @@
 | **Phase 1** | Rendu Cel-Shading moderne (`DjinnsCelMaterial`, `SkinnedOutline`, `DjinnsPostPipeline`) | Terminé | `100 %` |
 | **Phase 2** | Environnement Route de Bala v3, Cimeterre Mahdi, Dromadaire (`CrouchDown`) & Ciel/Horizon | Terminé | `100 %` |
 | **Phase 3** | **PRIORITÉ #1A** — Rigs standardisés, Twist/Manteau 4-os, Morphs faciaux & Bakes Animations Blender | Terminé | `100 %` |
-| **Phase 4** | **PRIORITÉ #1B** — Moteur d’animation Three.js (`CharacterAnimator`, `FootPlacementIK`, `LookAtController`) | À faire | `0 %` |
+| **Phase 4** | **PRIORITÉ #1B** — Moteur d’animation Three.js (`CharacterAnimator`, `FootPlacementIK`, `LookAtController`) | Terminé | `100 %` |
 | **Phase 5** | Marche jouable, Menus de gestion (`PauseMenu`), Caméra Combat GDD & Refonte Scènes 1.1 / 1.2 | À faire | `0 %` |
 | **Clôture** | Suite complète Vitest, Build de production & Revue vidéo multimodale finale | À faire | `0 %` |
 
@@ -51,9 +53,9 @@
 - [x] **3.5** **Revue vidéo multimodale Phase 3** (`Inspect-Visuals.mjs --mode showroom`, inspection `.webm` via `read_file`) : valider fluidité, poids, appuis, zéro explosion de manteau, morphs faciaux ; corriger tout défaut avant Phase 4.
 
 ### Phase 4 (PRIORITÉ #1B) — Moteur d’Animation Three.js
-- [ ] **4.1** Créer `src/engine/animation/CharacterAnimator.ts` (machine à états, crossfades S-curve, sync `Walk↔Run`, `TurnLeft90/TurnRight90`, banking, blink/lip-sync/expressions faciales, hit-stop, événements de phase).
-- [ ] **4.2** Créer `src/engine/animation/FootPlacementIK.ts` & `src/engine/animation/LookAtController.ts`.
-- [ ] **4.3** Ajouter `src/engine/animation/CharacterAnimator.test.ts` et vérifier `npm.cmd test`.
+- [x] **4.1** Créer `src/engine/animation/CharacterAnimator.ts` (machine à états, crossfades S-curve, sync `Walk↔Run`, `TurnLeft90/TurnRight90`, banking, blink/lip-sync/expressions faciales, hit-stop, événements de phase).
+- [x] **4.2** Créer `src/engine/animation/FootPlacementIK.ts` & `src/engine/animation/LookAtController.ts`.
+- [x] **4.3** Ajouter `src/engine/animation/CharacterAnimator.test.ts` et vérifier `npm.cmd test`.
 
 ### Phase 5 — Marche Jouable, Menus de Gestion, Combat GDD & Refonte Scènes 1.1 / 1.2
 - [ ] **5.1** Créer le modèle de gestion & l’UI (`src/core/party/management.ts`, `management.test.ts`, `src/ui/PauseMenu.tsx`, `src/ui/pauseMenu.css`) fidèles à `Menu - principal.jpeg`, `Menu - lien d'âme.jpeg` et `GDD.md §5.2` (repli de colonne gauche, navigation clavier/manette/souris, mode Aperçu Prototype Ch. 3 pour Lien d’âme & Djinns).
@@ -167,3 +169,14 @@
   - `enemies/showroom-motion.webm` (`5,77 Mo`, 30 fps) : `ApproachSheathed`, `DrawGreatSword`, `Attack`, `LeapBack`, `Dodge`, `Hit` et `Defeat` (genou au sol) fluides et lisibles sur les deux ennemis.
   - `playthrough/battle.webm` (`6,37 Mo`, 30 fps) : enchaînement complet du combat Focus Time Battle avec levée verticale lourde de la hache (`00:17`), frappes ancrées, cimeterres courbes et `Defeat` propre.
 - **Prochaine action :** Démarrer **Phase 4 (PRIORITÉ #1B)** — `4.1` (`src/engine/animation/CharacterAnimator.ts`), `4.2` (`FootPlacementIK.ts` & `LookAtController.ts`), `4.3` (`CharacterAnimator.test.ts`).
+
+### Session 6 — 22 décembre 2026 (Phase 4, moteur d’animation Three.js)
+
+- **4.1** — `src/engine/animation/CharacterAnimator.ts` pilote les modes locomotion, combat et cinématique, les fondus en S de 160 à 280 ms, la phase commune des foulées, les événements de pas, de contact et de fin, l’inclinaison en virage et `freeze(durationSec)`. `TurnClips.ts` transfère le pivot du bassin à l’acteur au-delà de 50° à l’arrêt. Les deux prises inversées du chef sont réorientées d’après leur rotation mesurée, sans modifier les GLB. `FacialAnimation.ts` gère les clignements décalés, les expressions et la bouche. La durée de parole est estimée à 16 caractères par seconde, sans synchronisation phonétique audio.
+- **4.2** — `FootPlacementIK.ts` réutilise `BalaGroundContact` pour adapter les pieds au maillage `WalkableGround` et conserver les appuis au repos. `LookAtController.ts` répartit le regard entre tête, cou et torse (55/25/20 %). Les corrections sont restaurées avant le mixage suivant. Les contacts scénarisés et la monte gardent leurs propres contraintes.
+- **Intégration** — `DesertScene.ts`, `BalaOpeningScene.ts`, `BalaBattleScene.ts`, `BalaWoundActing.ts`, `BalaWoundJourney.ts` et `BalaWoundRetreat.ts` utilisent le moteur commun. Le regard suit la cible en commande. Le combat conserve son horloge d’impact. `index.html` déclare une icône vide après deux 404 sur `/favicon.ico` confirmées sur la prévisualisation de production.
+- **4.3 et tests automatisés** — Trois suites dans `src/engine/animation/` et adaptation de `BalaBattleScene.test.ts`, `BalaCinematicProps.test.mjs`, `balaRigs.test.mjs`. Les pivots dans les deux sens sont contrôlés sur les quatre GLB humains. `npm.cmd test` réussit avec 177 tests dans 20 fichiers. `npm.cmd run build` réussit. Les six GLB de `dist/models/` ont les mêmes empreintes que les exports de `public/models/`. Avertissements non bloquants sur la taille du JS et le shader WebGL X3595.
+- **Parcours** — `Inspect-Visuals.mjs --mode playthrough --sequences scene11,battle,scene12 --fail-on-collision` a relevé 2 595 mesures sans pénétration ni marge inférieure à 35 cm sur le serveur de développement. Un second parcours via Vite preview sur le build a produit 41 PNG et 3 WebM sans erreur console, page ou HTTP après correction de l’icône. La sonde de collision dépend de l’instrumentation du serveur de développement, elle ne mesure rien sur le build.
+- **Inspection statique** — Contrôle des captures de la halte, du dégainé, de la protection, du combat, du soutien et de la main sur la selle. Comparaison avec les concepts des personnages et les storyboards des actes 2 et 3. La caméra actuelle laisse parfois un combattant au premier plan et le plan de la blessure reste à resserrer en phase 5.
+- **Revue vidéo** — Ajout du parcours reproductible `node scripts/project/Inspect-Visuals.mjs --mode showroom --animator --actors cassim --clips Walk,Run`. La pose initiale est maintenue 2 s pour absorber le retard de démarrage de l’encodeur. Les horodatages du dernier WebM ne présentent plus d’intervalle supérieur à 100 ms pendant le mouvement. Inspection de face et de profil des passages repos → marche → course → marche → repos et des deux pivots. Les vidéos du showroom et des scènes 1.1, combat et 1.2 ont été décodées localement dans Chrome et examinées par planches chronologiques. L’outil `read_file` n’était pas disponible. La revue visuelle continue à vitesse réelle reste à confirmer. Captures temporaires sous `%TEMP%/djinns-p4-review/` (dossiers `locomotion` et `production`).
+- **Suite** — Commencer par 5.1. Brancher `locomote(speed, heading)` sur la marche jouable en 5.2 et synchroniser le gel à l’impact avec l’horloge du combat en 5.3. Les chorégraphies de monte et de blessure restent à reprendre en 5.4.

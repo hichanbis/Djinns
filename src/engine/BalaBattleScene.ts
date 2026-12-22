@@ -86,6 +86,7 @@ export class BalaBattleScene {
   private beat: AnimationBeat | null = null;
   private sequence = 0;
   private readonly center = new THREE.Vector3();
+  private readonly gazePoint = new THREE.Vector3();
   private readonly groundUp = new THREE.Vector3();
   private readonly hudPoint = new THREE.Vector3();
   private readonly sparkOrigin = new THREE.Vector3();
@@ -254,24 +255,12 @@ export class BalaBattleScene {
     const { actor } = fighter;
     const clip = actor.clips.get(name) ?? actor.clips.get('BattleIdle') ?? actor.clips.get('Idle');
     if (!clip) return;
-    const action = actor.mixer.clipAction(clip);
-    if (fighter.motion === action && !once) return;
-
-    if (!fighter.motion || blend === 0) {
-      actor.mixer.stopAllAction();
-      actor.playing.clear();
-      actor.currentAction = undefined;
-    } else if (fighter.motion !== action) {
-      fighter.motion.fadeOut(blend);
-    }
-    action.reset();
-    action.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
-    action.clampWhenFinished = once;
-    action.setEffectiveTimeScale(duration ? clip.duration / duration : 1);
-    action.setEffectiveWeight(1);
-    if (blend) action.fadeIn(blend);
-    action.play();
-    fighter.motion = action;
+    if (blend === 0) actor.animator.reset();
+    if (fighter.motion?.getClip() === clip && !once && blend) return;
+    fighter.motion = actor.animator.play('combat', clip.name, {
+      fade: blend, once, restart: once, rate: duration ? clip.duration / duration : 1,
+    });
+    actor.animator.setExpression(name === 'Hit' || name === 'Defeat' ? 'pain' : 'serious');
   }
 
   private setGear(actor: Actor, visible: boolean): void {
@@ -468,7 +457,10 @@ export class BalaBattleScene {
       if (combatant.hp > 0 && fighter !== this.beat?.attacker && fighter !== this.beat?.target) {
         this.play(fighter, combatant.isGuarding ? 'Guard' : 'BattleIdle');
       }
-      fighter.actor.mixer.update(dt);
+      const gaze = command && fighter === active && cameraTarget.head
+        ? cameraTarget.head.getWorldPosition(this.gazePoint) : undefined;
+      fighter.actor.animator.lookAt(gaze);
+      fighter.actor.animator.update(dt);
     }
 
     if (this.events.onHudAnchors && command && target) {
@@ -483,9 +475,7 @@ export class BalaBattleScene {
   public leave(): void {
     for (const { actor } of this.fighters.values()) {
       this.setGear(actor, false);
-      actor.mixer.stopAllAction();
-      actor.currentAction = undefined;
-      actor.playing.clear();
+      actor.animator.reset();
       actor.root.visible = true;
     }
     this.fighters.clear();

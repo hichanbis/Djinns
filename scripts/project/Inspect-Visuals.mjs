@@ -14,6 +14,7 @@
  * Options :
  *   --out <dir>              Dossier de sortie (par défaut dans os.tmpdir(), hors dépôt)
  *   --actors <csv>           Filtre showroom : cassim,mahdi,leader,axe,camel
+ *   --animator             Enregistre les transitions du moteur sur le premier personnage du showroom
  *   --clips <csv>            Filtre de noms de clips en vidéo showroom
  *   --sequences <csv>        Filtre playthrough : exploration-menu,scene11,battle,scene12
  *   --width <px>             Largeur viewport (défaut 1280)
@@ -66,6 +67,8 @@ function parseArgs(argv) {
       options.actors = next().split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
       const unknown = options.actors.filter((a) => !ALL_ACTORS.includes(a));
       if (unknown.length > 0) throw new Error(`Acteurs showroom inconnus : ${unknown.join(', ')}`);
+    } else if (arg === '--animator') {
+      options.animator = true;
     } else if (arg === '--clips') {
       options.clips = next().split(',').map((s) => s.trim()).filter(Boolean);
     } else if (arg === '--sequences') {
@@ -80,7 +83,7 @@ function parseArgs(argv) {
       options.failOnCollision = true;
     } else if (arg === '--help' || arg === '-h') {
       console.log(
-        'Usage: node scripts/project/Inspect-Visuals.mjs [--mode showroom|playthrough|all] [--out <dir>] [--actors cassim,mahdi,leader,axe,camel] [--clips <csv>] [--sequences scene11,battle,scene12] [--width 1280] [--height 720] [--fail-on-collision]',
+        'Usage: node scripts/project/Inspect-Visuals.mjs [--mode showroom|playthrough|all] [--out <dir>] [--actors cassim,mahdi,leader,axe,camel] [--clips <csv>] [--animator] [--sequences scene11,battle,scene12] [--width 1280] [--height 720] [--fail-on-collision]',
       );
       process.exit(0);
     } else {
@@ -140,6 +143,7 @@ const SHOWROOM_HTML = `<!doctype html>
   <div id="stage"></div>
   <script type="module">
     import * as THREE from 'three';
+    import { CharacterAnimator, motionProfiles } from '/src/engine/animation/CharacterAnimator.ts';
     import { loadCelModel } from '/src/engine/modelLoader.ts';
 
     const ACTORS = {
@@ -417,6 +421,68 @@ const SHOWROOM_HTML = `<!doctype html>
           inventory.push(inspectEntry(id, model));
         }
         return inventory;
+      },
+
+      async recordAnimator() {
+        const entry = [...loaded.values()].find(e => e.id !== 'camel');
+        if (!entry) throw new Error('Choisir au moins un personnage bipède avec --animator');
+        const { root, clips, id } = entry;
+        entry.mixer.stopAllAction();
+        configureProps(id, root, false);
+        const actor = new THREE.Group();
+        scene.add(actor);
+        actor.add(root);
+        root.visible = true;
+        actor.position.z = -4;
+        const animator = new CharacterAnimator(root, clips, actor, ground, motionProfiles[id]);
+        const states = [];
+        const target = new THREE.Vector3(1, 1.65, -2);
+        let held = false;
+        let time = 0;
+        animator.locomote(0, 0);
+        animator.update(0);
+        mainCamera.position.set(1.35, 1.35, -1.2);
+        mainCamera.lookAt(0, 0.93, -4);
+        sideCamera.position.set(3.35, 1.1, -4);
+        sideCamera.lookAt(0, 0.93, -4);
+        renderDual(mainCamera, sideCamera);
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        window.__djinnsRecorder.start('CharacterAnimator', { splitRatio: 0.64, limitFps: 30 });
+        // Hold the opening pose while the VP9 encoder starts, before advancing the mixer.
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        let last = performance.now();
+        while (time < 9) {
+          const now = await new Promise(resolve => requestAnimationFrame(resolve));
+          if (now - last < 30) continue;
+          const dt = Math.min(0.05, (now - last) / 1000);
+          last = now;
+          time += dt;
+          const speed = time < 1.5 || time >= 5.2 ? 0 : time < 2.8 || time > 4.2 ? 1.1 : 4.1;
+          const heading = time < 3.2 ? 0 : time < 5.8 ? 0.44 : time < 7.3 ? 2 : 0.44;
+          animator.locomote(speed, heading);
+          animator.setSpeaking(time < 1.3);
+          animator.setExpression(time < 1.3 ? 'smile' : 'serious');
+          if (!held && time >= 5.55) {
+            animator.freeze(0.078);
+            held = true;
+          }
+          actor.translateZ(speed * dt);
+          animator.lookAt(time < 1.3 ? target : undefined);
+          animator.update(dt);
+          if (states.at(-1) !== animator.state.clip) states.push(animator.state.clip);
+          const { x, z } = actor.position;
+          mainCamera.position.set(x + 1.35, 1.35, z + 2.8);
+          mainCamera.lookAt(x, 0.93, z);
+          sideCamera.position.set(x + 3.35, 1.1, z);
+          sideCamera.lookAt(x, 0.93, z);
+          renderDual(mainCamera, sideCamera);
+        }
+        const video = await window.__djinnsRecorder.stop();
+        animator.reset();
+        scene.add(root);
+        scene.remove(actor);
+        root.visible = false;
+        return { video, states };
       },
 
       renderLineup(angle = 'front') {
@@ -735,6 +801,8 @@ const INIT_RECORDER_SCRIPT = () => {
   let active = false;
   let label = '';
   let splitRatio = null;
+  let intervalMs = 0;
+  let lastCopy = 0;
   let startedAt = 0;
   let frameCount = 0;
   let recordCanvas = null;
@@ -755,6 +823,12 @@ const INIT_RECORDER_SCRIPT = () => {
 
   function drawFrame() {
     if (!active) return;
+    const now = performance.now();
+    if (now - lastCopy < intervalMs - 3) {
+      rafId = requestAnimationFrame(drawFrame);
+      return;
+    }
+    lastCopy = now;
     const src = findWebGLCanvas();
     if (src && ctx && recordCanvas) {
       ctx.fillStyle = '#12151c';
@@ -798,6 +872,8 @@ const INIT_RECORDER_SCRIPT = () => {
       ctx = recordCanvas.getContext('2d');
       label = initialLabel;
       splitRatio = options.splitRatio ?? null;
+      intervalMs = options.limitFps ? 1000 / options.limitFps : 0;
+      lastCopy = -Infinity;
       chunks = [];
       frameCount = 0;
       startedAt = performance.now();
@@ -934,6 +1010,11 @@ async function runShowroom(browser, baseUrl, options, report) {
       );
     }
 
+    if (options.animator) {
+      const { video, states } = await page.evaluate(() => window.__showroom.recordAnimator());
+      report.animatorStates = states;
+      await saveRecordedVideo(options.out, 'showroom-animator.webm', video, report);
+    }
     await page.evaluate(() => window.__showroom.renderLineup('front'));
     await page.waitForTimeout(80);
     await saveScreenshot(page, options.out, 'showroom-lineup-front.png', report);

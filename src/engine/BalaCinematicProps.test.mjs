@@ -1,5 +1,6 @@
+import { CharacterAnimator } from './animation/CharacterAnimator';
 import { readFile } from 'node:fs/promises';
-import { AnimationMixer, Group, Line3, Scene, Vector3 } from 'three';
+import { Group, Line3, Scene, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 import { BalaCinematicProps } from './BalaCinematicProps';
@@ -95,17 +96,12 @@ it('boards the injured rider before Cassim and keeps both saddled on the road to
     terrainPivot.add(model);
     const clips = new Map(animations.map(clip => [clip.name, clip]));
     clips.set('Ride', retargetBalaMotion(captain.scene, model, ride, 'Ride'));
-    return { root, terrainPivot, clips, mixer: new AnimationMixer(model) };
+    return { root, terrainPivot, clips, animator: new CharacterAnimator(model, clips, root) };
   };
   const cassim = buildHero(cassimModel);
   const mahdi = buildHero(mahdiModel);
   const journey = new BalaWoundJourney(props, cassim, mahdi, {
-    play(actor, name) {
-      const clip = actor.clips.get(name);
-      if (actor.action?.getClip() === clip) return;
-      actor.mixer.stopAllAction();
-      actor.action = actor.mixer.clipAction(clip).reset().play();
-    },
+    play(actor, name) { actor.animator.play('cinematic', name); },
     sound() {},
   });
   journey.settleCamp(0);

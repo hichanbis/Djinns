@@ -1,3 +1,4 @@
+import { CharacterAnimator } from './animation/CharacterAnimator';
 import { readFile } from 'node:fs/promises';
 import { AnimationMixer, Group, Line3, LoopOnce, Object3D, PerspectiveCamera, Quaternion, Scene, Triangle, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -42,6 +43,28 @@ async function loadAnimatedRig(name) {
   return new GLTFLoader().parseAsync(new Uint8Array(glb).buffer, '');
 }
 
+it.each(['cassim', 'mahdi', 'al-ras-leader', 'al-ras-axe'])('transfers the baked quarter turns to %s without doubling yaw', async id => {
+  const { scene, animations } = await loadAnimatedRig(id + '-mixamo');
+  const root = new Group();
+  root.add(scene);
+  const animator = new CharacterAnimator(scene, new Map(animations.map(clip => [clip.name, clip])), root);
+  const hips = scene.getObjectByName('mixamorigHips');
+  for (const sign of [1, -1]) {
+    animator.reset();
+    root.rotation.y = 0;
+    animator.locomote(0, sign * Math.PI / 2);
+    animator.update(0);
+    const duration = animator.action.getClip().duration;
+    const start = hips.getWorldDirection(new Vector3()).setY(0).normalize();
+    animator.update(duration);
+    const end = hips.getWorldDirection(new Vector3()).setY(0).normalize();
+    expect(start.cross(end).y * sign).toBeGreaterThan(0.98);
+    animator.update(0.3);
+    expect(root.rotation.y).toBeCloseTo(sign * Math.PI / 2);
+    expect(animator.state.clip).toBe('Idle');
+  }
+});
+
 it('keeps gaze and a held prop on their marks while preserving the mixed pose when released', async () => {
   const { scene, animations } = await loadAnimatedRig('mahdi-mixamo');
   const acting = new BalaCinematicActing(scene);
@@ -70,7 +93,8 @@ it('keeps Cassim’s grip in front as he turns and passes a lead to Mahdi', asyn
     terrainPivot.add(scene);
     root.add(terrainPivot);
     stage.add(root);
-    return { root, terrainPivot, clips: new Map(animations.map(clip => [clip.name, clip])), mixer: new AnimationMixer(scene) };
+    const clips = new Map(animations.map(clip => [clip.name, clip]));
+    return { root, terrainPivot, clips, animator: new CharacterAnimator(scene, clips, root) };
   }));
   let leadEnds;
   const opening = new BalaOpeningScene(new PerspectiveCamera(), {
@@ -83,12 +107,7 @@ it('keeps Cassim’s grip in front as he turns and passes a lead to Mahdi', asyn
     update(_dt, _arrival, _alert, leads) { leadEnds = leads.map(end => end?.clone()); },
   }, cassim, mahdi, captain, guard, {
     place: (actor, x, z) => actor.root.position.set(x, 0, z),
-    play(actor, motion) {
-      const clip = actor.clips.get(motion) ?? actor.clips.get('Idle');
-      if (actor.currentAction?.getClip() === clip) return;
-      actor.mixer.stopAllAction();
-      actor.currentAction = actor.mixer.clipAction(clip).reset().play();
-    },
+    play(actor, name) { actor.animator.play('cinematic', name); },
     sound() {},
     finish() {},
   }, true);
@@ -129,10 +148,8 @@ it('boards both riders, takes the purse into the desert and leaves the broken co
     terrainPivot.add(scene);
     root.add(terrainPivot);
     stage.add(root);
-    return {
-      root, terrainPivot, clips: new Map(animations.map(clip => [clip.name, clip])),
-      mixer: new AnimationMixer(scene), playing: new Set(),
-    };
+    const clips = new Map(animations.map(clip => [clip.name, clip]));
+    return { root, terrainPivot, clips, animator: new CharacterAnimator(scene, clips, root) };
   }));
   const purse = new Object3D();
   mahdi.root.getObjectByName('mixamorigHips').add(purse);
@@ -140,13 +157,7 @@ it('boards both riders, takes the purse into the desert and leaves the broken co
   const retreat = new BalaWoundRetreat({
     scene: stage, fugitives: [captain, guard], mounts: [first, second], mahdi, purse,
     place: (actor, x, z) => actor.root.position.set(x, 0, z),
-    play(actor, name) {
-      const clip = actor.clips.get(name) ?? actor.clips.get('Idle');
-      if (actor.currentAction?.getClip() === clip) return;
-      actor.mixer.stopAllAction();
-      actor.currentAction = actor.mixer.clipAction(clip).reset().play();
-      actor.playing = new Set([actor.currentAction]);
-    },
+    play(actor, name) { actor.animator.play('cinematic', name); },
   });
   retreat.begin();
   expect(retreat.purse).toBe(purse);
@@ -256,8 +267,8 @@ it('holds the wounded kneel through the reveal and lifts Mahdi to the saddle mar
     terrainPivot.add(scene);
     root.add(terrainPivot);
     stage.add(root);
-    return { root, terrainPivot, clips: new Map(animations.map(clip => [clip.name, clip])),
-      mixer: new AnimationMixer(scene), playing: new Set() };
+    const clips = new Map(animations.map(clip => [clip.name, clip]));
+    return { root, terrainPivot, clips, animator: new CharacterAnimator(scene, clips, root) };
   }));
   const walk = cassim.clips.get('PilotWalk');
   cassim.clips.set('Walk', walk);

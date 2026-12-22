@@ -1,7 +1,8 @@
+import { CharacterAnimator, motionProfiles } from './animation/CharacterAnimator';
 import * as THREE from 'three';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { AmbushBattleState } from '../core/battle/ambush';
-import { runSpeed, type Gait } from '../core/exploration/locomotion';
+import type { Gait } from '../core/exploration/locomotion';
 import type { OpeningState, Scene11Beat, Scene12Beat } from '../core/exploration/opening';
 import { BalaCinematicProps } from './BalaCinematicProps';
 import { BalaOpeningScene, setCaptainSwordVisibility, type OpeningSound } from './BalaOpeningScene';
@@ -38,12 +39,10 @@ export interface Actor {
   root: THREE.Group;
   terrainPivot: THREE.Group;
   terrainNormal: THREE.Vector3;
-  mixer: THREE.AnimationMixer;
+  animator: CharacterAnimator;
   clips: Map<string, THREE.AnimationClip>;
   attackContact?: THREE.Object3D;
   abilityContact?: { marker: THREE.Object3D; phase: number };
-  playing: Set<THREE.AnimationAction>;
-  currentAction?: THREE.AnimationAction;
 }
 
 export function bindCassimAnimations(actor: Pick<Actor, 'root' | 'clips' | 'attackContact' | 'abilityContact'>): void {
@@ -74,16 +73,6 @@ export function bindCassimAnimations(actor: Pick<Actor, 'root' | 'clips' | 'atta
     if (motion === 'Ability' && ability.marker) actor.abilityContact = { marker: ability.marker, phase: ability.phase };
   }
 }
-
-const gaitTiming = new Map([
-  ['Walk', { speed: 0.85, contacts: [0, 0.5] }],
-  ['Run', { speed: runSpeed, contacts: [0, 0.5] }],
-]);
-const mahdiGaitTiming = new Map([['Walk', { speed: 1.46 }]]);
-const cassimGaitTiming = new Map([
-  ['Walk', { speed: 1.518, contacts: [0, 15 / 31] }],
-  ['Run', { speed: 4.038, contacts: [0, 10 / 21] }],
-]);
 
 const up = new THREE.Vector3(0, 1, 0);
 
@@ -290,9 +279,9 @@ export class DesertScene {
     );
 
     this.environment = environment.value;
-    this.cassim = this.addActor(cassim.value, 0.04, -10.23, 0);
+    this.cassim = this.addActor(cassim.value, 0.04, -10.23, 'cassim');
     bindCassimAnimations(this.cassim);
-    this.mahdi = this.addActor(mahdi.value, -4.42, -8.14, 0);
+    this.mahdi = this.addActor(mahdi.value, -4.42, -8.14, 'mahdi');
     // The tiny skinned details can be culled using bounds cached in the riding pose.
     // Keep them visible when Mahdi dismounts and turns his head in a close shot.
     for (const name of ['MahdiEyes', 'MahdiGlassRims']) {
@@ -322,7 +311,7 @@ export class DesertScene {
     }
 
     for (const enemy of [captain.value, henchman.value]) {
-      const actor = this.addActor(enemy, 0, 0, 0);
+      const actor = this.addActor(enemy, 0, 0, enemy === captain.value ? 'leader' : 'axe');
       actor.root.visible = false;
       this.enemies.push(actor);
     }
@@ -333,7 +322,7 @@ export class DesertScene {
     this.camelModel = camel.value;
     const secondCamel = { root: cloneRig(camel.value.root) as THREE.Group, animations: camel.value.animations };
     for (const mount of [camel.value, secondCamel]) {
-      const actor = this.addActor(mount, 0, 0, 0);
+      const actor = this.addActor(mount, 0, 0, 'default');
       actor.root.visible = false;
       this.mounts.push(actor);
     }
@@ -354,7 +343,7 @@ export class DesertScene {
           this.placeActorOnGround(actor, x, z);
           this.alignActorToGround(actor, 1);
         },
-        play: (actor, motion, speed, dt) => this.playMotion(actor, motion, speed, dt),
+        play: (actor, motion, speed) => this.playMotion(actor, motion, speed),
         sound: this.events.onOpeningSound,
         finish: this.events.onCinematicBeatFinished,
       }, this.reduceMotion);
@@ -368,68 +357,33 @@ export class DesertScene {
     }
   }
 
-  private addActor(model: LoadedModel, x: number, z: number, heading: number): Actor {
+  private addActor(model: LoadedModel, x: number, z: number, profile: keyof typeof motionProfiles): Actor {
     const root = new THREE.Group();
     const terrainPivot = new THREE.Group();
     terrainPivot.add(model.root);
     root.add(terrainPivot);
-    root.rotation.y = heading;
     this.scene.add(root);
+    const clips = new Map(model.animations.map(clip => [clip.name, clip]));
     const actor: Actor = {
       root,
       terrainPivot,
       terrainNormal: up.clone(),
-      clips: new Map(model.animations.map((clip) => [clip.name, clip])),
-      mixer: new THREE.AnimationMixer(model.root),
-      playing: new Set(),
+      clips,
+      animator: new CharacterAnimator(model.root, clips, root, this.ground ?? undefined, motionProfiles[profile]),
     };
     this.placeActorOnGround(actor, x, z);
     this.alignActorToGround(actor, 1);
-    this.playMotion(actor, 'Idle', 0, 0);
-    actor.mixer.update(0);
+    this.playMotion(actor, 'Idle', 0);
+    actor.animator.update(0);
     return actor;
   }
 
-  private playMotion(actor: Actor, motion: ActorMotion, speed: number, dt: number): void {
-    const clip = actor.clips.get(motion) ?? actor.clips.get('Idle');
-    if (!clip) return;
-    const motionTiming = actor === this.cassim ? cassimGaitTiming : actor === this.mahdi ? mahdiGaitTiming : gaitTiming;
-
-    const previous = actor.currentAction;
-    const next = actor.mixer.clipAction(clip);
-    if (previous !== next) {
-      const alreadyPlaying = actor.playing.has(next);
-      const singleGesture = clip.name === 'Talk' || clip.name === 'Cover' || clip.name === 'Support'
-        || clip.name === 'Wound' || clip.name === 'TalkSheathed' || clip.name === 'DrawGreatSword';
-      if (!alreadyPlaying || singleGesture) {
-        const weight = alreadyPlaying ? next.getEffectiveWeight() : Number(previous === undefined);
-        next.reset();
-        const previousClip = previous?.getClip();
-        if (previous && previousClip && motionTiming.has(previousClip.name) && motionTiming.has(clip.name)) {
-          next.time = (previous.time / previousClip.duration) * clip.duration;
-        }
-        if (singleGesture) {
-          next.setLoop(THREE.LoopOnce, 1);
-          next.clampWhenFinished = true;
-        }
-        next.setEffectiveWeight(weight).play();
-        actor.playing.add(next);
-      }
-    }
-    actor.currentAction = next;
-
-    const blend = 1 - Math.exp(-(motion === 'Idle' ? 16 : 21) * dt);
-    for (const action of actor.playing) {
-      const weight = THREE.MathUtils.lerp(action.getEffectiveWeight(), Number(action === next), blend);
-      if (action !== next && weight < 0.002) {
-        action.stop();
-        actor.playing.delete(action);
-        continue;
-      }
-      const timing = motionTiming.get(action.getClip().name);
-      if (timing) action.setEffectiveTimeScale(Math.min(speed / timing.speed, 2.1));
-      action.setEffectiveWeight(weight);
-    }
+  private playMotion(actor: Actor, motion: ActorMotion, speed: number): void {
+    actor.animator.play('cinematic', motion, {
+      once: ['Talk', 'Cover', 'Support', 'Wound', 'TalkSheathed', 'DrawGreatSword'].includes(motion),
+      rate: motion === 'Walk' || motion === 'Run' ? actor.animator.gaitRate(motion, speed) : 1,
+      fade: motion === 'Idle' ? 0.24 : 0.16,
+    });
   }
 
   private groundContact(x: number, z: number) {
@@ -529,7 +483,7 @@ export class DesertScene {
     }
     cinematicProps.root.visible = true;
 
-    const play = (actor: Actor, motion: ActorMotion, speed: number, dt: number) => this.playMotion(actor, motion, speed, dt);
+    const play = (actor: Actor, motion: ActorMotion, speed: number) => this.playMotion(actor, motion, speed);
     const sound = this.events.onOpeningSound;
     const groundActing = new BalaWoundActing(cassim, mahdi, {
       place, footstep: this.events.onFootstep, sound: (cue) => sound(cue, 0.8),
@@ -570,10 +524,10 @@ export class DesertScene {
     cancelAnimationFrame(this.animationFrameId);
     this.resizeObserver.disconnect();
     this.cinematicProps?.dispose();
-    this.cassim?.mixer.stopAllAction();
-    this.mahdi?.mixer.stopAllAction();
-    for (const enemy of this.enemies) enemy.mixer.stopAllAction();
-    for (const mount of this.mounts) mount.mixer.stopAllAction();
+    this.cassim?.animator.reset();
+    this.mahdi?.animator.reset();
+    for (const enemy of this.enemies) enemy.animator.reset();
+    for (const mount of this.mounts) mount.animator.reset();
     this.retreatDust.dispose();
     this.battleScene.dispose();
     disposeModel(this.scene);

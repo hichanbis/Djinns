@@ -1,20 +1,21 @@
-import { AnimationClip, AnimationMixer, Group, MathUtils, Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { AnimationClip, Group, MathUtils, Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createAmbushBattle } from '../core/battle/ambush';
 import { BalaBattleScene } from './BalaBattleScene';
+import { CharacterAnimator } from './animation/CharacterAnimator';
 import type { Actor } from './DesertScene';
 
 function fighter(clips: AnimationClip[] = []): Actor {
   const root = new Group();
   const terrainPivot = new Group();
   root.add(terrainPivot);
+  const motions = new Map([new AnimationClip('BattleIdle', 1), ...clips].map(clip => [clip.name, clip]));
   return {
     root,
     terrainPivot,
     terrainNormal: new Vector3(0, 1, 0),
-    mixer: new AnimationMixer(terrainPivot),
-    clips: new Map([new AnimationClip('BattleIdle', 1), ...clips].map(clip => [clip.name, clip])),
-    playing: new Set(),
+    clips: motions,
+    animator: new CharacterAnimator(terrainPivot, motions, root),
   };
 }
 
@@ -127,10 +128,10 @@ it.each([
   updateAt(arrival * 0.4);
   const stride = actorId === 'al-ras-leader' ? 2.7 : 2;
   const approachCycle = pathLength * MathUtils.smoothstep(0.4, 0, 1) / stride;
-  expect(attacker.mixer.existingAction(advance)?.time).toBeCloseTo(((approachCycle + 0.10) % 1) * advance.duration, 6);
+  expect(attacker.animator.mixer.existingAction(advance)?.time).toBeCloseTo(((approachCycle + 0.10) % 1) * advance.duration, 6);
 
   updateAt(impact - 0.001);
-  const strikeAction = attacker.mixer.existingAction(strike);
+  const strikeAction = attacker.animator.mixer.existingAction(strike);
   expect(strikeAction?.time).toBeCloseTo(strike.duration * contactPhase - 0.001, 6);
   expect(onImpact).not.toHaveBeenCalled();
 
@@ -140,11 +141,11 @@ it.each([
 
   updateAt(recovery - 0.01);
   expect(strikeAction?.time).toBeCloseTo(strike.duration - 0.01, 6);
-  expect(attacker.mixer.existingAction(retreat)).toBeNull();
+  expect(attacker.animator.mixer.existingAction(retreat)).toBeNull();
 
   updateAt(recovery + 0.001);
   expect(strikeAction?.time).toBeCloseTo(strike.duration, 6);
-  expect(attacker.mixer.existingAction(retreat)?.isScheduled()).toBe(true);
+  expect(attacker.animator.mixer.existingAction(retreat)?.isScheduled()).toBe(true);
   expect(onComplete).not.toHaveBeenCalled();
 
   updateAt(completion + 0.001);

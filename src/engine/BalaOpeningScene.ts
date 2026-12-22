@@ -10,7 +10,7 @@ export type OpeningSound = 'hoof' | 'breath' | 'gravel' | 'scrape' | 'knee' | 'g
 
 interface Direction {
   place(actor: Actor, x: number, z: number): void;
-  play(actor: Actor, motion: ActorMotion, speed: number, dt: number): void;
+  play(actor: Actor, motion: ActorMotion, speed: number): void;
   sound(cue: OpeningSound, intensity: number): void;
   finish(beat: Scene11Beat): void;
 }
@@ -114,6 +114,14 @@ export class BalaOpeningScene {
   public update(dt: number): string {
     const { beat, cassim, mahdi } = this;
     const duration = scene11Timeline[beat].duration;
+    const speaker = scene11Timeline[beat].line?.speaker;
+    const speaking = this.time < (scene11Timeline[beat].line?.text.length ?? 0) / 16;
+    cassim.animator.setSpeaking(speaking && speaker === 'Cassim');
+    mahdi.animator.setSpeaking(speaking && speaker === 'Mahdi');
+    this.captain.animator.setSpeaking(speaking && speaker === 'Homme d’Al Ras');
+    cassim.animator.setExpression('serious');
+    mahdi.animator.setExpression(['relief', 'banter', 'new-city', 'fresh-start'].includes(beat) ? 'smile' : 'serious');
+    this.captain.animator.setExpression('serious');
     const previous = this.time;
     this.time += dt;
     const elapsed = this.time;
@@ -138,8 +146,8 @@ export class BalaOpeningScene {
         rider.root.rotation.set(0, 0, 0);
         rider.terrainPivot.quaternion.identity();
         rider.root.visible = true;
-        this.direct.play(rider, 'Ride', 0, dt);
-        rider.mixer.update(dt);
+        this.direct.play(rider, 'Ride', 0);
+        rider.animator.update(dt);
       }
     } else {
       this.restoreGroundParent(cassim);
@@ -214,10 +222,10 @@ export class BalaOpeningScene {
       : returning && pace > 0.1 && approach > 0 ? 'Walk'
         : protect > 0 && pace > 0.23 ? 'BattleRetreat'
           : beat === 'relief' || beat === 'new-city' ? 'Talk' : 'Idle';
-    this.direct.play(cassim, cassimMotion, Math.min(2.42, cassimPace), dt);
-    this.direct.play(mahdi, mahdiMotion, Math.min(2.42, pace), dt);
-    cassim.mixer.update(dt);
-    mahdi.mixer.update(dt);
+    this.direct.play(cassim, cassimMotion, Math.min(2.42, cassimPace));
+    this.direct.play(mahdi, mahdiMotion, Math.min(2.42, pace));
+    cassim.animator.update(dt, { grounded: true });
+    mahdi.animator.update(dt, { grounded: true });
   }
 
   private stageActing(progress: number, dt: number): void {
@@ -325,16 +333,16 @@ export class BalaOpeningScene {
     this.face(captain, cassim.root.position, dt, 9);
     this.face(guard, mahdi.root.position, dt, 8);
 
-    this.direct.play(captain, entering ? 'ApproachSheathed' : drawing ? 'DrawGreatSword' : 'Guard', 0, dt);
+    this.direct.play(captain, entering ? 'ApproachSheathed' : drawing ? 'DrawGreatSword' : 'Guard', 0);
     this.direct.play(guard, entering && behind < 0.99 || beat === 'battle-reframe' && flankAdvance < 0.99
-      ? 'Walk' : 'Guard', entering ? 1.38 : 0.70, dt);
-    if (drawing && captain.currentAction) {
-      captain.currentAction.time = captain.currentAction.getClip().duration * progress;
-      captain.mixer.update(0);
+      ? 'Walk' : 'Guard', entering ? 1.38 : 0.70);
+    if (drawing && captain.animator.action) {
+      captain.animator.action.time = captain.animator.action.getClip().duration * progress;
+      captain.animator.update(dt, { sampled: true });
     } else {
-      captain.mixer.update(dt);
+      captain.animator.update(dt);
     }
-    guard.mixer.update(dt);
+    guard.animator.update(dt, { grounded: true });
     setCaptainSwordVisibility(captain.root, drawn ? 'drawn' : drawing && progress >= captainRelease ? 'drawing' : 'sheathed');
     this.acting[2].apply({ lookAt: drawing && progress < 0.29
       ? this.purse.getWorldPosition(this.targets[6]) : this.head(cassim, this.targets[6]) }, dt);

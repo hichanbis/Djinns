@@ -8,7 +8,7 @@ import type { Actor, ActorMotion } from './DesertScene';
 type JourneyBeat = 'mount' | 'bala' | 'departure' | 'crest' | 'hand';
 
 interface Direction {
-  play(actor: Actor, motion: ActorMotion, speed: number, dt: number): void;
+  play(actor: Actor, motion: ActorMotion, speed: number): void;
   sound(cue: OpeningSound, intensity: number): void;
 }
 
@@ -479,8 +479,9 @@ export class BalaWoundJourney {
     const { actor } = rider;
     actor.root.rotation.set(pitch, heading, 0, 'YXZ');
     actor.terrainPivot.quaternion.slerp(upright, 1 - Math.exp(-13 * dt));
-    this.direct.play(actor, motion, speed, dt);
-    actor.mixer.update(dt);
+    this.direct.play(actor, motion, speed);
+    actor.animator.setSpeaking(false);
+    actor.animator.update(dt);
     rider.hips.getWorldPosition(this.crewOffset);
     actor.root.position.add(this.crewOffset.subVectors(hips, this.crewOffset));
   }

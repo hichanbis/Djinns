@@ -15,7 +15,7 @@ interface RetreatDirection {
   mahdi: Actor;
   purse: THREE.Object3D;
   place(actor: Actor, x: number, z: number): void;
-  play(actor: Actor, motion: ActorMotion, speed: number, dt: number): void;
+  play(actor: Actor, motion: ActorMotion, speed: number): void;
   sound?(cue: OpeningSound, intensity: number): void;
   dust?(origin: THREE.Vector3, strength: number): void;
 }
@@ -173,10 +173,10 @@ export class BalaWoundRetreat {
         const builtIn = mount.root.getObjectByName(name);
         if (builtIn) builtIn.visible = false;
       }
-      this.direction.play(rider, 'Idle', 0, 0.2);
-      this.direction.play(mount, 'Idle', 0, 0.2);
-      rider.mixer.update(0);
-      mount.mixer.update(0);
+      this.direction.play(rider, 'Idle', 0);
+      this.direction.play(mount, 'Idle', 0);
+      rider.animator.update(0.2, { sampled: true });
+      mount.animator.update(0.2, { sampled: true });
       this.leftLeg[index].calibrate();
       this.rightLeg[index].calibrate();
       this.startHip[index] = rider.root.worldToLocal(this.acting[index].landmark('waist', new THREE.Vector3()));
@@ -254,7 +254,7 @@ export class BalaWoundRetreat {
     this.rightLeg[index].restore();
     const climbing = THREE.MathUtils.clamp((progress - route.move[1]) / (route.seated - route.move[1]), 0, 1);
     this.crouching[index].restore();
-    mount.mixer.update(dt);
+    mount.animator.update(dt);
     const settle = 1 - smoothstep(climbing, 0.7, 1);
     this.crouching[index].apply(0.94 * smoothstep(progress, 0.02, 0.36) * settle);
     if (progress < route.move[1]) {
@@ -262,21 +262,14 @@ export class BalaWoundRetreat {
       return;
     }
     this.attachRider(index);
-    this.direction.play(rider, 'Ride', 0, Math.min(dt, 0.06));
-    const ride = rider.currentAction;
-    if (ride) {
-      ride.setEffectiveWeight(smoothstep(climbing, 0.29, 0.89));
-      for (const action of rider.playing) {
-        if (action !== ride) action.setEffectiveWeight(1 - ride.getEffectiveWeight());
-      }
-    }
+    this.direction.play(rider, 'Ride', 0);
     const arrival = route.onFoot[route.onFoot.length - 1];
     const rise = smoothstep(climbing, 0.23, 0.70);
     const cross = smoothstep(climbing, 0.52, 0.94);
     socket.getWorldQuaternion(this.seatRotation);
     this.shape.copy(this.climbHeading).slerp(this.seatRotation, cross);
     rider.root.quaternion.copy(this.seatRotation.invert().multiply(this.shape));
-    rider.mixer.update(dt);
+    rider.animator.update(dt, { blend: smoothstep(climbing, 0.29, 0.89) });
     // Load the stirrup, lift the pelvis to the seat, then cross the cantle.
     // The saddle's last rise carries the rider rather than lifting him in space.
     this.seat.copy(socket.getWorldPosition(this.point));
@@ -339,13 +332,13 @@ export class BalaWoundRetreat {
     rider.root.rotation.y += turn * (1 - Math.exp(-13 * dt));
     this.direction.place(rider, this.point.x, this.point.z);
     const stride = curve.getLength() * travel;
-    this.direction.play(rider, time > 0.02 ? 'Run' : 'Idle', 3.2, dt);
-    const action = rider.currentAction;
+    this.direction.play(rider, time > 0.02 ? 'Run' : 'Idle', 3.2);
+    const action = rider.animator.action;
     const previous = action ? action.time / action.getClip().duration : 0;
     const cadence = index ? 1.5 : 2.05;
     const cycle = stride / cadence % 1;
     if (action && time > 0.02) action.time = cycle * action.getClip().duration;
-    rider.mixer.update(0);
+    rider.animator.update(dt, { sampled: true, grounded: true });
     if (time > 0.02 && crossedFootfall(previous, cycle, [0, 0.5])) {
       this.direction.sound?.('gravel', 0.3);
       this.direction.dust?.(rider.root.position, 0.28);
@@ -371,15 +364,15 @@ export class BalaWoundRetreat {
     this.attachRider(index);
     rider.root.position.set(0, 0, 0);
     rider.root.rotation.set(0, 0, 0);
-    this.direction.play(mount, speed < 1.1 ? 'Idle' : speed < 2.05 ? 'Walk' : 'Run', speed, dt);
-    this.direction.play(rider, 'Ride', speed, dt);
-    const motion = mount.currentAction;
+    this.direction.play(mount, speed < 1.1 ? 'Idle' : speed < 2.05 ? 'Walk' : 'Run', speed);
+    this.direction.play(rider, 'Ride', speed);
+    const motion = mount.animator.action;
     const period = motion?.getClip().duration ?? 1;
     const previous = motion ? motion.time / period : 0;
     const cycle = distance / (speed < 2.05 ? 1.12 : 1.73) % 1;
     if (motion && speed >= 1.1) motion.time = period * cycle;
-    mount.mixer.update(speed < 1.1 ? dt : 0);
-    rider.mixer.update(dt);
+    mount.animator.update(dt, { sampled: speed >= 1.1 });
+    rider.animator.update(dt);
     if (index === 0) {
       this.acting[index].apply({ rightHand: { target: this.reinTarget(index), grip: 0.7 } }, dt);
       this.positionReins(index, dt);

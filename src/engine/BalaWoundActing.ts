@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Scene12Beat } from '../core/exploration/opening';
+import { scene12Timeline, type Scene12Beat } from '../core/exploration/opening';
 import { BalaCinematicActing } from './BalaCinematicActing';
 import { BalaGroundContact } from './BalaGroundContact';
 import type { Actor } from './DesertScene';
@@ -11,7 +11,7 @@ interface WoundDirection {
   sound(cue: 'scrape' | 'knee' | 'gasp'): void;
 }
 
-type Frame = [clip: string, fraction: number, weight?: number];
+
 interface GroundSamples {
   mesh: THREE.SkinnedMesh;
   indices: number[];
@@ -104,10 +104,8 @@ export class BalaWoundActing {
     this.cordVisible = false;
     if (this.wound) this.wound.visible = false;
     for (const actor of [this.cassim, this.mahdi]) {
-      actor.mixer.stopAllAction();
-      actor.playing.clear();
-      actor.currentAction = undefined;
-      this.sample(actor, ['Idle', 0.1]);
+      actor.animator.reset();
+      actor.animator.sample([['Idle', 0.1]], 0);
     }
     this.calibrateSoles(this.mahdi, this.mahdiLegs, this.ground[1]);
     this.calibrateSoles(this.cassim, this.cassimLegs, this.ground[0]);
@@ -187,26 +185,32 @@ export class BalaWoundActing {
       .addScaledVector(this.walkingDirection, 1.65), towardMount);
     this.face(this.cassim, this.facing, dt);
 
+    const line = scene12Timeline[beat].line;
+    const speaking = line && elapsed < line.text.length / 16;
+    this.mahdi.animator.setExpression(beforeWound ? 'serious' : 'pain');
+    this.cassim.animator.setExpression('serious');
+    this.mahdi.animator.setSpeaking(!!speaking && line.speaker === 'Mahdi');
+    this.cassim.animator.setSpeaking(!!speaking && line.speaker === 'Cassim');
     const breath = (elapsed * 0.35) % 1;
     if (beforeWound) {
-      this.sample(this.mahdi, ['Idle', breath]);
-      this.sample(this.cassim, ['Idle', breath]);
+      this.mahdi.animator.sample([['Idle', breath]], dt);
+      this.cassim.animator.sample([['Idle', breath]], dt);
     } else if (stumble) {
       const buckle = smoothstep(p, 0.13, 0.39);
       const contact = smoothstep(p, 0.35, 0.68);
-      this.sample(this.mahdi, ['Idle', breath, 1 - buckle],
-        ['Wound', lerp(0, 0.52, buckle), buckle * (1 - contact)], ['Defeat', lerp(0.4, 0.9, contact), contact]);
+      this.mahdi.animator.sample([['Idle', breath, 1 - buckle],
+        ['Wound', lerp(0, 0.52, buckle), buckle * (1 - contact)], ['Defeat', lerp(0.4, 0.9, contact), contact]], dt);
       const stepWeight = (smoothstep(p, 0, 0.07) - smoothstep(p, 0.24, 0.36))
         + (smoothstep(p, 0.53, 0.62) - smoothstep(p, 0.88, 1));
       const step = p < 0.43 ? 0.41 + chase * 0.5 : 0.39 + back * 0.58;
-      this.sample(this.cassim, ['Idle', breath, 1 - stepWeight], ['Walk', step, stepWeight]);
+      this.cassim.animator.sample([['Idle', breath, 1 - stepWeight], ['Walk', step, stepWeight]], dt);
     } else {
       const gait = smoothstep(walk, 0, 0.13) * (1 - smoothstep(walk, 0.88, 1));
       const breathing = 0.08 + 0.04 * Math.sin(elapsed * 4.5);
       const kneel = (1 - standing) * (1 - breathing);
-      this.sample(this.mahdi, ['Poisoned', breath, (1 - standing) * breathing],
-        ['Defeat', 0.89, kneel], ['Idle', breath, standing * (1 - gait)], ['Walk', (0.25 + walk * 3.5) % 1, standing * gait]);
-      this.sample(this.cassim, ['Idle', breath, 1 - gait], ['Walk', (0.75 + walk * 3.5) % 1, gait]);
+      this.mahdi.animator.sample([['Poisoned', breath, (1 - standing) * breathing],
+        ['Defeat', 0.89, kneel], ['Idle', breath, standing * (1 - gait)], ['Walk', (0.25 + walk * 3.5) % 1, standing * gait]], dt);
+      this.cassim.animator.sample([['Idle', breath, 1 - gait], ['Walk', (0.75 + walk * 3.5) % 1, gait]], dt);
     }
 
     if (lean > 0) this.bendOverPlantedHand(lean);
@@ -441,27 +445,6 @@ export class BalaWoundActing {
     if (Math.hypot(dx, dz) < 0.04) return;
     const angle = Math.atan2(dx, dz) - actor.root.rotation.y;
     actor.root.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-8 * dt));
-  }
-
-  private sample(actor: Actor, ...frames: Frame[]): void {
-    for (const action of actor.playing) {
-      if (!frames.some(([name, , weight = 1]) => weight > 0.002 && actor.clips.get(name) === action.getClip())) {
-        action.stop();
-        actor.playing.delete(action);
-      }
-    }
-    for (const [name, fraction, weight = 1] of frames) {
-      const clip = actor.clips.get(name);
-      if (!clip || weight <= 0.002) continue;
-      const sample = actor.mixer.clipAction(clip);
-      if (!actor.playing.has(sample)) {
-        sample.reset().setLoop(THREE.LoopOnce, 1).setEffectiveTimeScale(0).play();
-        actor.playing.add(sample);
-      }
-      sample.time = Math.min(0.99999, fraction) * clip.duration;
-      sample.setEffectiveWeight(weight);
-    }
-    actor.mixer.update(0);
   }
 
   private cues(beat: Scene12Beat, elapsed: number, progress: number): void {
