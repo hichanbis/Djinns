@@ -8,6 +8,9 @@ interface HandCue {
   /** World-space position of the wrist joint. */
   target: THREE.Vector3;
   grip?: number;
+  /** A rigid prop can constrain wrist orientation as the fingers close. */
+  wristRotation?: THREE.Quaternion;
+  wristWeight?: number;
   /** Track a mounted moving contact in the same frame once its pose has blended in. */
   followContact?: boolean;
   /** Outward normal of the contacted surface. The palm faces into it. */
@@ -32,6 +35,7 @@ interface FingerJoint {
   bone: THREE.Bone;
   curlAxis: THREE.Vector3;
   curl: number;
+  closed?: THREE.Quaternion;
 }
 
 interface Arm {
@@ -47,7 +51,6 @@ interface Arm {
   grip: number;
 }
 
-const forward = new THREE.Vector3(0, 0, 1);
 const up = new THREE.Vector3(0, 1, 0);
 const right = new THREE.Vector3(1, 0, 0);
 
@@ -57,7 +60,7 @@ function bone(root: THREE.Object3D, name: string): THREE.Bone {
   return joint;
 }
 
-function createArm(root: THREE.Object3D, side: Side): Arm {
+function createArm(root: THREE.Object3D, side: Side, gripPose?: THREE.AnimationClip): Arm {
   const wrist = bone(root, `${side}Hand`);
   const middle = bone(root, `${side}HandMiddle1`);
   const wristPosition = wrist.getWorldPosition(new THREE.Vector3());
@@ -74,11 +77,16 @@ function createArm(root: THREE.Object3D, side: Side): Arm {
   // finger roots so a contact pose has the same meaning on every character.
   const palmFrame = new THREE.Quaternion().setFromRotationMatrix(frame).invert()
     .multiply(wrist.getWorldQuaternion(new THREE.Quaternion())).normalize();
-  const fingers = ['Index', 'Middle', 'Ring', 'Pinky'].flatMap((digit) => [1, 2, 3].map((segment) => {
+  const digits = ['Index', 'Middle', 'Ring', 'Pinky'];
+  if (gripPose) digits.push('Thumb');
+  const fingers = digits.flatMap((digit) => [1, 2, 3].map((segment) => {
     const joint = bone(root, `${side}Hand${digit}${segment}`);
     const axis = joint.getWorldQuaternion(new THREE.Quaternion()).invert();
     const localCurlAxis = palmForward.clone().cross(palmNormal).normalize().applyQuaternion(axis);
-    return { bone: joint, curlAxis: localCurlAxis, curl: segment === 1 ? 0.62 : segment === 2 ? 0.82 : 0.42 };
+    const track = gripPose?.tracks.find(t => t.name === joint.name + '.quaternion');
+    const closed = track && new THREE.Quaternion().fromArray(track.values);
+    const curl = digit === 'Thumb' ? 0 : segment === 1 ? 0.62 : segment === 2 ? 0.82 : 0.42;
+    return { bone: joint, curlAxis: localCurlAxis, curl, closed };
   }));
   return {
     upper: bone(root, `${side}Arm`),
@@ -94,13 +102,38 @@ function createArm(root: THREE.Object3D, side: Side): Arm {
   };
 }
 
+/** Idle scans both sides of the road. Keep its breathing and weight shifts
+ * small enough for a fixed eyeline and planted feet during dialogue. */
+export function prepareListeningPose(clips: Map<string, THREE.AnimationClip>): void {
+  if (clips.has('Listening')) return;
+  const clip = clips.get('Idle')?.clone();
+  if (!clip) return;
+  clip.name = 'Listening';
+  const base = new THREE.Quaternion();
+  const pose = new THREE.Quaternion();
+  for (const track of clip.tracks) {
+    const values = track.values;
+    if (track.name.endsWith('.quaternion')) {
+      base.fromArray(values);
+      for (let i = 4; i < values.length; i += 4) {
+        pose.fromArray(values, i).slerp(base, 0.88).toArray(values, i);
+      }
+    } else if (track.name.endsWith('.position')) {
+      for (let i = 3; i < values.length; i++) {
+        values[i] = THREE.MathUtils.lerp(values[i], values[i % 3], 0.88);
+      }
+    }
+  }
+  clips.set(clip.name, clip);
+}
+
 /** Adds eye lines and prop contacts to the current authored animation. */
 export class BalaCinematicActing {
   private readonly head: THREE.Bone;
   private readonly neck: THREE.Bone;
   private readonly torso: THREE.Bone;
   private readonly hips: THREE.Bone;
-  private readonly headForward: THREE.Vector3;
+  private readonly gazeAngles = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly left: Arm;
   private readonly right: Arm;
   private readonly joints = new Map<THREE.Bone, THREE.Quaternion>();
@@ -129,16 +162,13 @@ export class BalaCinematicActing {
   private torsoLean = 0;
   private acting = false;
 
-  constructor(private readonly root: THREE.Object3D) {
+  constructor(private readonly root: THREE.Object3D, rightGrip?: THREE.AnimationClip) {
     this.head = bone(root, 'Head');
     this.neck = bone(root, 'Neck');
     this.torso = bone(root, 'Spine1');
     this.hips = bone(root, 'Hips');
-    this.headForward = forward.clone()
-      .applyQuaternion(root.getWorldQuaternion(this.actorRotation))
-      .applyQuaternion(this.head.getWorldQuaternion(this.rotation).invert());
     this.left = createArm(root, 'Left');
-    this.right = createArm(root, 'Right');
+    this.right = createArm(root, 'Right', rightGrip);
     for (const joint of [
       this.neck, this.head, this.torso,
       this.left.upper, this.left.elbow, this.left.wrist, this.right.upper, this.right.elbow, this.right.wrist,
@@ -200,22 +230,31 @@ export class BalaCinematicActing {
     this.gazeWeight = THREE.MathUtils.damp(weight, target ? 1 : 0, 13, dt);
     if (this.gazeWeight < 0.001) return;
     if (target) {
-      const direction = this.aimDirection.copy(target).sub(this.head.getWorldPosition(this.shoulder));
-      direction.applyQuaternion(this.rotation.copy(this.actorRotation).invert());
-      const yaw = THREE.MathUtils.clamp(Math.atan2(direction.x, direction.z), -1.15, 1.15);
-      const pitch = THREE.MathUtils.clamp(Math.atan2(direction.y, Math.hypot(direction.x, direction.z)), -0.82, 0.46);
-      this.yaw = weight < 0.001 ? yaw : THREE.MathUtils.damp(this.yaw, yaw, 12, dt);
-      this.pitch = weight < 0.001 ? pitch : THREE.MathUtils.damp(this.pitch, pitch, 12, dt);
+      // The four Mixamo faces look along +Z. Measure the target in the
+      // chest frame, independent of the clip playing at construction time.
+      this.neck.parent!.getWorldQuaternion(this.parentRotation).invert();
+      const direction = this.aimDirection.copy(target).sub(this.head.getWorldPosition(this.shoulder))
+        .applyQuaternion(this.parentRotation);
+      const horizontal = Math.hypot(direction.x, direction.z);
+      let yaw = horizontal > 1e-5 ? Math.atan2(direction.x, direction.z) : this.yaw;
+      // Keep the chosen shoulder when a target passes directly behind us.
+      if (weight && Math.abs(yaw) > 2.65 && this.yaw * yaw < 0) yaw = -yaw;
+      yaw = THREE.MathUtils.clamp(yaw, -1.15, 1.15);
+      const pitch = THREE.MathUtils.clamp(Math.atan2(direction.y, horizontal), -0.82, 0.46);
+      // A cue change can cross the entire field of view in one frame.
+      const limit = 4.5 * dt;
+      const blend = 1 - Math.exp(-10 * dt);
+      this.yaw = weight < 0.001 ? yaw : this.yaw + THREE.MathUtils.clamp((yaw - this.yaw) * blend, -limit, limit);
+      this.pitch = weight < 0.001 ? pitch : this.pitch + THREE.MathUtils.clamp((pitch - this.pitch) * blend, -limit, limit);
     }
-    const pitchCos = Math.cos(this.pitch);
-    this.aimDirection.set(Math.sin(this.yaw) * pitchCos, Math.sin(this.pitch), Math.cos(this.yaw) * pitchCos);
-    this.aimDirection.applyQuaternion(this.actorRotation);
-    this.sourceDirection.copy(this.headForward).applyQuaternion(this.head.getWorldQuaternion(this.rotation));
-    this.aimDirection.lerp(this.sourceDirection, 1 - this.gazeWeight).normalize();
-    this.rotation.identity().slerp(this.parentRotation.setFromUnitVectors(this.sourceDirection, this.aimDirection), 0.31);
-    this.rotate(this.neck, this.rotation);
-    this.sourceDirection.copy(this.headForward).applyQuaternion(this.head.getWorldQuaternion(this.rotation));
-    this.rotate(this.head, this.rotation.setFromUnitVectors(this.sourceDirection, this.aimDirection));
+    // Split a bounded local orientation instead of swinging between
+    // potentially antiparallel vectors. Retain the clip's small head tilt.
+    this.rotation.multiplyQuaternions(this.neck.quaternion, this.head.quaternion);
+    const roll = THREE.MathUtils.clamp(this.gazeAngles.setFromQuaternion(this.rotation).z, -0.18, 0.18);
+    this.rotation.setFromEuler(this.gazeAngles.set(-this.pitch, this.yaw, roll));
+    this.parentRotation.identity().slerp(this.rotation, 0.31);
+    this.neck.quaternion.slerp(this.parentRotation, this.gazeWeight);
+    this.head.quaternion.slerp(this.rotation.premultiply(this.parentRotation.invert()), this.gazeWeight);
   }
 
   private placeHand(arm: Arm, cue: HandCue | undefined, dt: number): void {
@@ -285,8 +324,14 @@ export class BalaCinematicActing {
         arm.wrist.quaternion.slerp(this.contactRotation, arm.weight);
       }
     }
+    if (cue?.wristRotation) {
+      arm.elbow.getWorldQuaternion(this.parentRotation).invert();
+      arm.wrist.quaternion.slerp(this.parentRotation.multiply(cue.wristRotation), cue.wristWeight ?? arm.weight);
+    }
     for (const finger of arm.fingers) {
-      finger.bone.quaternion.multiply(this.rotation.setFromAxisAngle(finger.curlAxis, finger.curl * arm.grip));
+      // Match the authored grip even if the source clip already closes the hand.
+      if (finger.closed) finger.bone.quaternion.slerp(finger.closed, cue?.wristWeight ?? arm.grip);
+      else finger.bone.quaternion.multiply(this.rotation.setFromAxisAngle(finger.curlAxis, finger.curl * arm.grip));
     }
   }
 }

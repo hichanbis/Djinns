@@ -50,6 +50,20 @@ class Foot {
   private readonly rotation = new Quaternion();
   private readonly parent = new Quaternion();
   private pinned = false;
+  private readonly stopPoint = new Vector3();
+  private readonly stopRotation = new Quaternion();
+  private stopTime = Infinity;
+
+  captureStop(): number {
+    this.ankle.getWorldPosition(this.stopPoint);
+    this.ankle.getWorldQuaternion(this.stopRotation);
+    this.stopTime = 0;
+    return this.stopPoint.y - this.clearance;
+  }
+
+  delayLanding(): void {
+    this.stopTime = -0.2;
+  }
 
   constructor(root: Object3D, ground: Mesh, side: 'Left' | 'Right') {
     this.contact = new BalaGroundContact(root, side);
@@ -69,6 +83,7 @@ class Foot {
     this.restore();
     this.pinned = false;
     this.tilt.identity();
+    this.stopTime = Infinity;
   }
 
   update(dt: number, stationary: boolean, origin: Vector3, up: Vector3, forward: Vector3): void {
@@ -77,17 +92,25 @@ class Foot {
     // existing slope correction. Leave airborne feet and the baked toe roll alone.
     const height = this.target.subVectors(this.position, origin).dot(up);
     const lift = height - this.clearance;
-    const weight = 1 - MathUtils.smoothstep(lift, 0.025, 0.10);
+    if (!stationary) this.stopTime = Infinity;
+    this.stopTime += dt;
+    const landing = MathUtils.smoothstep(this.stopTime, 0, 0.2);
+    const settling = landing < 1;
+    const weight = settling ? 1 : 1 - MathUtils.smoothstep(lift, 0.025, 0.10);
     if (!weight) return this.reset();
     if (!stationary || lift > 0.025 || this.position.distanceToSquared(this.pin) > 0.12 ** 2) {
       this.pinned = false;
     }
     this.target.copy(this.pinned ? this.pin : this.position);
+    if (settling) this.target.lerp(this.stopPoint, 1 - landing);
     const groundY = this.probe.height(this.target);
     if (groundY === undefined) return this.reset();
-    const lock = stationary && lift <= 0.025;
+    const lock = stationary && !settling && lift <= 0.025;
     this.target.y = groundY + (lock ? this.clearance : height) / this.probe.normal.y;
-    if (Math.abs(this.target.y - this.position.y) > 0.16) return this.reset();
+    if (settling) {
+      this.target.y = MathUtils.lerp(this.stopPoint.y, groundY + this.clearance / this.probe.normal.y, landing)
+        + 0.065 * Math.sin(Math.PI * landing);
+    } else if (Math.abs(this.target.y - this.position.y) > 0.16) return this.reset();
     if (lock) {
       this.pin.copy(this.target);
       this.pinned = true;
@@ -105,6 +128,7 @@ class Foot {
     this.rotation.identity().slerp(this.tilt, weight);
     this.ankle.getWorldQuaternion(this.parent);
     this.rotation.multiply(this.parent);
+    if (settling) this.rotation.slerp(this.stopRotation, 1 - landing);
     // Use this frame's mixed foot and toe as the solver's neutral pose.
     this.contact.calibrate();
     this.contact.plant(this.target, this.bend, 1);
@@ -126,6 +150,14 @@ export class FootPlacementIK {
         this.feet.push(new Foot(modelRoot, ground, side));
       }
     }
+  }
+
+  /** Land the airborne foot first, then gather the supporting foot. */
+  beginStop(): void {
+    if (this.feet.length !== 2) return;
+    const [left, right] = this.feet;
+    const support = left.captureStop() < right.captureStop() ? left : right;
+    support.delayLanding();
   }
 
   /** Undo the previous solution before mixing, keeping stationary world pins. */

@@ -112,16 +112,31 @@ export class BalaWoundCamera {
         this.groundPair(0.79 + progress * 0.22, [lerp(-3.02, -2.15, this.portrait), 0.62, 0.68], 47);
         break;
       case 'mount':
-        shot = progress < 0.43 ? 'etrier' : 'mise-en-selle';
+        if (progress < 0.43) {
+          shot = 'etrier';
+          // Look past Cassim's shoulder, along the line of the supporting leg.
+          this.anchor.copy(journey.mountFoot);
+          this.anchor.y += 1.15 + 0.48 * THREE.MathUtils.smoothstep(progress, 0.22, 0.36);
+          this.frame(this.anchor, [-2.18, 0.28, 1.92], 48, 0.56);
+          break;
+        }
+        shot = 'mise-en-selle';
         this.anchor.copy(journey.mount.position).lerp(mahdi.root.getWorldPosition(this.second), 0.52);
-        this.anchor.y = journey.mount.position.y + (progress < 0.43 ? 1.19 : 1.58);
+        this.anchor.y = journey.mount.position.y + 1.58;
         this.frame(this.anchor, [-3.40, 0.34, -0.57], 47, 0.48);
         break;
       case 'bala':
         shot = 'tiens-toi-a-moi';
         journey.armContact(this.anchor);
-        this.anchor.y += 0.49;
-        this.frame(this.anchor, [-2.8, 0.49, -1.53], 42, 0.36);
+        // Frame the grasp on the riders’ right, above the subtitle panel.
+        this.mountAxes();
+        this.aim.copy(this.anchor);
+        this.aim.y -= 0.12;
+        // The spare camel stands alongside. Move forward instead of backing into its head.
+        this.lens.copy(this.aim).addScaledVector(this.side, lerp(1.98, 1.65, this.portrait))
+          .addScaledVector(this.forward, lerp(0.82, 1.35, this.portrait));
+        this.lens.y += 0.26;
+        this.fov = 42 + 7 * this.portrait;
         break;
       case 'departure':
         shot = 'piste-de-bala';

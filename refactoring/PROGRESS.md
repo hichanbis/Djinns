@@ -1,10 +1,10 @@
 # Journal d’Avancement — Refonte Visuelle & Animation de Djinns
 
-> **Validation prioritaire** — Phases 4.4 et 5.6 ouvertes. Les contrôles de poses ne permettent pas de conclure sur le mouvement continu.
+> **Phase 6 terminée** — [Corrections 6.7](ANIMATION_AUDIT.md#corrections-67) et [bilan 6.8](ANIMATION_AUDIT.md#bilan-68). Contrôles vidéo réalisés en paysage et en portrait. Réserve V01 levée sur les poses vérifiées.
 >
-> **Dernière étape achevée** — Phase 5.5. Marche, menus, combat et mise en scène intégrés. 186 tests réussis, build et six GLB vérifiés.
+> **Validation visuelle finale** — L’utilisateur examine les prises à vitesse réelle. Les cases cochées indiquent le travail effectué par l’agent.
 >
-> **Prochaine étape exacte à exécuter** — Revoir à vitesse réelle les prises du build selon la [procédure QA](../.agents/skills/djinns-qa-playtesting/SKILL.md#revue-du-mouvement-continu). Commencer par le regard de Mahdi à `ridge`, puis `fresh-start` et `offscreen` dans la dernière capture de la scène 1.1. Poursuivre avec les transitions de Cassim, les menus, le combat et la scène 1.2. Voir la session 7.
+> **Suivi technique proposé** — Profiler les ralentissements en combat, dans le menu et au retour à la halte. Les mesures à 720p dépassent 30 images/s en moyenne avec des pointes à 300 ms par image.
 
 ---
 
@@ -17,9 +17,10 @@
 | **Phase 1** | Rendu Cel-Shading moderne (`DjinnsCelMaterial`, `SkinnedOutline`, `DjinnsPostPipeline`) | Terminé | `100 %` |
 | **Phase 2** | Environnement Route de Bala v3, Cimeterre Mahdi, Dromadaire (`CrouchDown`) & Ciel/Horizon | Terminé | `100 %` |
 | **Phase 3** | **PRIORITÉ #1A** — Rigs standardisés, Twist/Manteau 4-os, Morphs faciaux & Bakes Animations Blender | Intégré, couverture de revue à confirmer | 3.1 à 3.4 réalisées, extraits revus |
-| **Phase 4** | **PRIORITÉ #1B** — Moteur d’animation Three.js (`CharacterAnimator`, `FootPlacementIK`, `LookAtController`) | Intégré, revue du mouvement en attente | 4.1 à 4.3 vérifiées |
-| **Phase 5** | Marche jouable, Menus de gestion (`PauseMenu`), Caméra Combat GDD & Refonte Scènes 1.1 / 1.2 | Intégré, revue du mouvement en attente | 5.1 à 5.5 réalisées |
-| **Clôture** | Suite complète Vitest, build de production et revue finale du mouvement | En cours | Tests et build vérifiés |
+| **Phase 4** | **PRIORITÉ #1B** — Moteur d’animation Three.js (`CharacterAnimator`, `FootPlacementIK`, `LookAtController`) | Terminée | 4.1 à 4.4 vérifiées |
+| **Phase 5** | Marche jouable, Menus de gestion (`PauseMenu`), Caméra Combat GDD & Refonte Scènes 1.1 / 1.2 | Terminée | 5.1 à 5.6 réalisées |
+| **Phase 6** | Finition des animations et validation cinématographique | Terminée | 6.1 à 6.8 réalisées, pics de temps de rendu documentés |
+| **Clôture** | Suite complète Vitest, build de production et revue finale du mouvement | En cours | Tests et build vérifiés, validation finale par l’utilisateur |
 
 ---
 
@@ -56,7 +57,7 @@
 - [x] **4.1** Créer `src/engine/animation/CharacterAnimator.ts` (machine à états, crossfades S-curve, sync `Walk↔Run`, `TurnLeft90/TurnRight90`, banking, blink/lip-sync/expressions faciales, hit-stop, événements de phase).
 - [x] **4.2** Créer `src/engine/animation/FootPlacementIK.ts` & `src/engine/animation/LookAtController.ts`.
 - [x] **4.3** Ajouter `src/engine/animation/CharacterAnimator.test.ts` et vérifier `npm.cmd test`.
-- [ ] **4.4** Vérifier le mouvement continu du moteur intégré à vitesse normale, en jouant avec une vue continue ou en examinant une vidéo du jeu. Couvrir locomotion, pivots, regard et les mouvements affectés dans les scènes 1.1, combat et 1.2. Rejouer les passages corrigés et consigner les cas effectivement vérifiés.
+- [x] **4.4** Contrôle vidéo du moteur intégré, de la locomotion, des pivots, du regard et des gestes en scène.
 
 ### Phase 5 — Marche Jouable, Menus de Gestion, Combat GDD & Refonte Scènes 1.1 / 1.2
 - [x] **5.1** Créer le modèle de gestion & l’UI (`src/core/party/management.ts`, `management.test.ts`, `src/ui/PauseMenu.tsx`, `src/ui/pauseMenu.css`) fidèles à `Menu - principal.jpeg`, `Menu - lien d'âme.jpeg` et `GDD.md §4.1.2` (repli de colonne gauche, navigation clavier/manette/souris, mode Aperçu Prototype Ch. 3 pour Lien d’âme & Djinns).
@@ -64,7 +65,18 @@
 - [x] **5.3** Refondre `src/engine/BalaBattleCamera.ts` (caméra derrière l’épaule du combattant actif selon `GDD §2.2.5` & `Combat - Commandes.jpeg`, anti-occlusion premier plan), `src/engine/BalaBattleScene.ts` (`DashIn`, `LeapBack`, hit-stop, `SlashTrail.ts`, `DefeatLoop`) et `src/ui/BattleSmoke.tsx`.
 - [x] **5.4** Refondre la mise en scène de Scène 1.1 (`BalaOpeningScene.ts`, `BalaOpeningCamera.ts`) et Scène 1.2 (`BalaWoundScene.ts`, `BalaWoundCamera.ts`) avec zéro collision rocher, focales cinématographiques, gros plan `entaille` lisible, et clips Blender dédiés.
 - [x] **5.5** Mettre à jour la suite de tests (`opening.test.ts`, `BalaBattleCamera.test.ts`, `BalaBattleScene.test.ts`, `BalaCinematicProps.test.mjs`, `balaRigs.test.mjs`, remplacement des tests legacy `cassimRun.test.mjs` / `cassimRetargeted.test.mjs`) → `npm.cmd test` 100 % verts & `npm.cmd run build` réussi (6 GLB seulement dans `dist/models/`).
-- [ ] **5.6** **Revue finale du mouvement à vitesse normale** dans les scènes 1.1 et 1.2, l’exploration avec les menus et le combat. Observer le build en direct ou par vidéo, puis rejouer les corrections et consigner la couverture effective.
+- [x] **5.6** Contrôle vidéo du parcours de production, de l’exploration avec menus, des scènes 1.1 et 1.2 et du combat.
+
+### Phase 6 — Finition des animations et validation cinématographique
+
+- [x] **6.1** [Audit à 30 images/s](ANIMATION_AUDIT.md), planches et mesures initiales.
+- [x] **6.2** Locomotion et transitions (A05, A06). Contrôle vidéo effectué.
+- [x] **6.3** Regards et expressions (A01, A02). Contrôle vidéo effectué.
+- [x] **6.4** Scène 1.1 (A04, A07, A08). Contrôle vidéo effectué.
+- [x] **6.5** Combat (A03, V03). Contrôle vidéo effectué.
+- [x] **6.6** Scène 1.2 (A02, A06, A09, V01, V02). Contrôle vidéo effectué. V01 repris en 6.7.
+- [x] **6.7** Caméra et interface (A10, A11).
+- [x] **6.8** Tests, build, performances et contrôle vidéo des parcours corrigés.
 
 ---
 
@@ -198,3 +210,55 @@
 - Six WebM examinés par échantillonnage horodaté. Dans `djinns-p5-cinema/scene11.webm`, les mains se rejoignent sur la longe vers 21,6 s alors que Mahdi regarde déjà vers la route. Entre 26,35 et 26,95 s, il relève et tourne rapidement la tête dans le cadre. Dans `scene12.webm`, contrôle de la montée entre 18 et 22 s puis de la main qui glisse et que Cassim retient entre 33 et 34,33 s. Aperçus de la marche, du menu avec interface, de la borne et des pivots en showroom.
 - Dans `djinns-p5-battle/battle.webm`, une demande à 30 images/s de 2,35 à 2,85 s fournit 15 échantillons dont 4 images distinctes. Les horodatages du fichier confirment un écart de 256 ms entre 2,635 et 2,891 s. Le fichier du showroom `djinns-p5-show/showroom-animator.webm` présente un trou de 5,255 s après 0,392 s. Ces lacunes ne permettent pas de conclure sur la fluidité du jeu lui-même.
 - **4.4 et 5.6 ouvertes.** Refaire en priorité les captures du showroom et des impacts avec contrôle de la cadence enregistrée, puis revoir le mouvement en lecture continue. L’outil livre des images horodatées et les six vidéos sont muettes.
+
+### Session 8 — 22 décembre 2026 (capture à 30 images/s)
+
+- **Outil** — `scripts/project/Inspect-Visuals.mjs` utilise par défaut `--capture deterministic`. `frameCapture.mjs` avance les horloges du navigateur, les appels de rendu et les temporisations du jeu par pas de 1/30 s. FFmpeg reçoit chaque image dans l’ordre. Le mode `--preview` filme le build avec l’interface et sans son. Le jeu et les GLB restent inchangés.
+- **Validation** — `webmTiming.mjs` lit les blocs vidéo et contrôle le nombre d’images, la durée et les horodatages. Avec `DJINNS_CAPTURE_TEST=1`, 195 tests réussis dans 24 fichiers, dont l’encodage et le décodage de 300 images numérotées en 10 s sans omission ni répétition. Build réussi. Le mode `--capture realtime` reste disponible pour observer les ralentissements pendant l’enregistrement.
+- **Résultats** — Sous `%TEMP%/djinns30-build/`, parcours de production à 768 × 432, 43 PNG, aucune erreur console, page ou HTTP. Les quatre WebM contiennent 2 847 images sur 2 847 attendues, avec un intervalle maximal de 34 ms. Exploration et menus 329 images, scène 1.1 830, combat 618, scène 1.2 1 070. Dans `%TEMP%/djinns30-show/showroom-animator.webm`, Cassim à 1280 × 720 sur 270 images en 9 s. Le test comparatif en temps réel présente un trou de 5,211 s.
+- **Inspection** — Video Understanding indique 30 images/s sur les cinq vidéos. Échantillonnage des déplacements, menus, dialogues, pivots, soutien et départ. Les 15 images extraites de `battle.webm` entre 1,77 et 2,27 s sont distinctes. Ces relevés ne mesurent pas les performances en temps réel. Les revues continues 4.4 et 5.6 restent ouvertes.
+
+### Session 9 — 22 décembre 2026 (6.1 · Diagnostic des animations)
+
+- **Captures** — Huit WebM à 30 images/s sous `%TEMP%` dans `djinns30-build`, `djinns30-show`, `djinns30-arrival` et `djinns30-alt`. Les deux prises complémentaires couvrent l’arrivée montée et un combat avec changement de cible, aptitude, garde et remède.
+- **Tests** — 195 tests réussis dans 24 fichiers avec `DJINNS_CAPTURE_TEST=1`, dont le contrôle du compteur d’images dans Chrome. Build de la session 8 réutilisé. Aucun changement de code en 6.1.
+- **Inspection des poses** — Video Understanding et extraction des images ciblées du build. Deux parcours instrumentés de 2 847 images chacun en développement. [Douze planches et diagnostic](ANIMATION_AUDIT.md) et [mesures par image](animation-audit/mesures.csv) conservés. Les ruptures prioritaires concernent les retournements de tête, la disparition de Mahdi en combat et le dégainé de Cassim.
+- **Mouvement continu** — Examen par échantillons, avec des séquences image par image. La lecture à vitesse normale reste à effectuer.
+
+### Session 10 — 22 et 23 décembre 2026 (6.2 et 6.3)
+
+- **6.2** — Cycle de marche initial dans `BalaExplorationPhase`, reprise après arrêt bref dans `CharacterAnimator`, appuis alternés à l’arrêt dans `FootPlacementIK` et pivot soutenu dans `BalaGroundContact` et `BalaWoundActing`.
+- **6.3** — Variante de repos des frères et orientation relative au torse dans `BalaCinematicActing`. Sourire et réaction à la voix dans `BalaOpeningScene`. Regard vers la selle et maintien de la pose jusqu’à la coupe dans `BalaWoundActing` et `BalaWoundScene`. GLB et clips sources inchangés.
+- **Tests** — 199 tests réussis dans 24 fichiers avec `DJINNS_CAPTURE_TEST=1`. Tests ajoutés ou complétés dans `balaRigs.test.mjs`, `CharacterAnimator.test.ts` et `FootPlacementIK.test.ts`. Build de production `index-rpupRSxD.js` réussi avec avertissement de taille du bundle. Les six GLB de production correspondent aux fichiers publics par SHA-256.
+- **Inspection des poses** — [Cinq planches et mesures](ANIMATION_AUDIT.md#corrections-62-et-63). Prises à 30 images/s sous `%TEMP%/djinns30-validated63` (parcours de 2 847 images) et `%TEMP%/djinns30-turn63` (arrêts et changement de direction, 218 images). Aucune erreur de console, de page ou HTTP. Comparaison avec le regard désactivé sur le code initial, puis mesure des corrections dans le navigateur.
+- **Mouvement continu** — Video Understanding et extractions ciblées fournissent des images fixes. Revoir à vitesse normale le départ, les arrêts, le virage, la plaisanterie, la menace, le pivot et le soutien jusqu’à la coupe avant de cocher 6.2 et 6.3.
+
+### Session 11 — 23 décembre 2026 (6.4 et 6.5)
+
+- **6.4** — Mahdi suit la longe avant de relever la tête. Cassim tire Mahdi à couvert et dégaine pendant la traction. La caméra suit leur déplacement.
+- **6.5** — La caméra conserve les combattants au premier plan et cadre le calame de côté hors mode de réduction des mouvements. Ajustement de la portée, des étincelles et du recul sur les deux cibles.
+- **Vérifications** — 203 tests sur 24 fichiers avec capture activée. Build de production réussi (index-fLZX40Hl.js), avertissement de taille du JavaScript. Les six GLB livrés correspondent aux fichiers publics.
+- **Poses** — [Cinq planches et relevés](ANIMATION_AUDIT.md#corrections-64-et-65). Parcours complet à 30 images/s puis nouvelles prises sur les deux cibles après ajustement du recul.
+- **Mouvement continu** — Aucun passage visionné en continu à vitesse réelle. Revoir la remise de longe, la traction et le dégainé, les changements de caméra en combat et les deux frappes avant de clôturer.
+
+### Session 12 — 23 décembre 2026 (6.6)
+
+- **Scène 1.2** — [Relevés et vues comparatives](ANIMATION_AUDIT.md#corrections-66). Conservation de la pose à la coupe, appui à l’étrier, déplacement de Cassim, transfert sur la selle, découverte de l’entaille et rattrapage du poignet.
+- **Capture** — Le test de compteur a observé l’image 189 à la place de 190 pendant deux parcours concurrents. Le script redemande une fois une capture identique sans avancer le temps simulé. Un test couvre la répétition accidentelle et la pause volontaire.
+- **Vérifications** — 204 tests réussis, contrôle de 300 images inclus. Build de production index-Cg475PAe.js réussi avec avertissement de taille du JavaScript. Les six GLB du build sont identiques aux sources publiques.
+- **Inspection** — Extraction de poses et échantillons de Video Understanding. Aucun passage visionné en continu à vitesse réelle. Vérifier en particulier le contact de la main sur la manche et l’appui du pied à la montée avant clôture.
+
+### Décision du 23 décembre 2026 — Validation des mouvements
+
+L’utilisateur prend en charge la validation visuelle finale. Les contrôles vidéo documentés suffisent pour clôturer 4.4, 5.6 et 6.2 à 6.6 côté agent. Cette décision remplace les mentions antérieures de lecture continue obligatoire. Les observations et réserves techniques restent consignées.
+
+### Session 13 — 23 décembre 2026 (6.7 et 6.8)
+
+- **6.7** — Fondu limité au retour à la halte dans `theme.css`. Dans `BalaWoundCamera`, cadrage de la prise au-dessus du dialogue et correction du masquage par le second chameau en portrait. Dans `BalaWoundJourney`, trajectoires des mains et orientation du poignet corrigées. Les huit contrôles des surfaces en scène ne détectent plus les intersections de V01.
+- **6.8** — Ajout du mode `--capture benchmark` à `Inspect-Visuals.mjs` et du relevé par phase dans `frameMonitor.mjs`. Deux parcours du build final à 1280 × 720, sans enregistrement. [Résultats et limites](ANIMATION_AUDIT.md#performances-à-720p).
+- **Tests et build** — 206 tests réussis dans 25 fichiers, dont les contrôles Chrome du fondu et des 300 images numérotées. Build de production `index-BGkwEYT4.js` réussi avec avertissement de taille du JavaScript. Six GLB vérifiés.
+- **Vidéos et poses** — Quatre WebM en paysage et une reprise de la scène 1.2 en portrait, 30 images/s. Vérification par échantillons de Video Understanding, planches et mesures. Couverture de 4.4 et 5.6 détaillée dans [le bilan](ANIMATION_AUDIT.md#bilan-68). Validation finale à vitesse réelle par l’utilisateur.
+
+### Session 14 — 23 décembre 2026 (mains)
+
+Correction de la flexion des doigts dans les quatre sources Blender, leurs scripts de génération et leurs GLB. Ajustement des poignées, du dégainé, de la remise de la rêne et du rattrapage du poignet. [Mesures et comparatifs](ANIMATION_AUDIT.md#prises-et-doigts-après-la-phase-6). Les 210 tests passent et le build de production `index-CIbPaOtj.js` réussit avec l’avertissement de taille du JavaScript.

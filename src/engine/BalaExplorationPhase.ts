@@ -1,7 +1,7 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import type { Actor } from './DesertScene';
 import { atMilestone, createRoad, restoreRoad, stepRoad, type Road } from '../core/exploration/road';
-import type { MovementVector } from '../core/exploration/locomotion';
+import { walkSpeed, type MovementVector } from '../core/exploration/locomotion';
 
 export class BalaExplorationPhase {
   private readonly road: Road;
@@ -36,7 +36,7 @@ export class BalaExplorationPhase {
     if (this.finished) return;
     this.elapsed += dt;
     const { cassim, mahdi } = this.road;
-    const reached = stepRoad(this.road, intro ? { x: 0, z: -1.1 } : input, dt);
+    const reached = stepRoad(this.road, intro ? { x: 0, z: -walkSpeed } : input, dt);
     const near = atMilestone(this.road);
     if (near !== this.nearby) this.notify(this.nearby = near);
     this.actors.forEach((actor, index) => {
@@ -46,7 +46,13 @@ export class BalaExplorationPhase {
       const speed = dt ? Math.hypot(dx, dz) / dt : 0;
       if (speed > 0.09) this.headings[index] = Math.atan2(dx, dz);
       this.place(actor, point.x, point.z);
-      actor.animator.locomote(speed, this.headings[index]);
+      // The opening starts mid-stride. Seed both cycles on the contact at
+      // phase zero, including the follower while its velocity catches up.
+      if (intro) {
+        actor.animator.play('locomotion', 'Walk', { rate: actor.animator.gaitRate('Walk', speed) });
+      } else {
+        actor.animator.locomote(speed, this.headings[index]);
+      }
       actor.animator.update(dt);
     });
     const sweep = intro && !this.reduceMotion ? 1 - MathUtils.smoothstep(this.elapsed, 0, 2.4) : 0;

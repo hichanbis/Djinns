@@ -59,6 +59,31 @@ describe('FootPlacementIK', () => {
     expect(position().x).toBeCloseTo(1);
   });
 
+  it('gathers the feet one at a time when blending to a wide idle stance', () => {
+    const { root, hip, ground, position } = fixture();
+    const right = hip.clone();
+    right.traverse(bone => { bone.name = bone.name.replace('Left', 'Right'); });
+    root.add(right);
+    const ik = new FootPlacementIK(root, ground);
+    const other = root.getObjectByName('mixamorigRightFoot')!;
+    right.position.y += 0.06;
+    ik.beginStop();
+    right.position.y -= 0.06;
+    hip.position.x = 0.13;
+    right.position.x = -0.13;
+    ik.update(0.1, true);
+    expect(position().x).toBeCloseTo(0);
+    expect(other.getWorldPosition(new Vector3()).y).toBeGreaterThan(0.15);
+    ik.restore();
+    ik.update(0.2, true);
+    expect(position().y).toBeGreaterThan(0.15);
+    expect(other.getWorldPosition(new Vector3()).x).toBeCloseTo(-0.13);
+    ik.restore();
+    ik.update(0.1, true);
+    expect(position().x).toBeCloseTo(0.13);
+    expect(position().y).toBeCloseTo(0.1);
+  });
+
   it('leaves lifted feet and gaps alone', () => {
     const { root, hip, ik, position } = fixture();
     hip.position.y += 0.2;

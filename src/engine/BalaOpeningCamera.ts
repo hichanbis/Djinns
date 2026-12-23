@@ -25,7 +25,7 @@ const shots = {
   'mahdi': { position: [-0.60, 1.64, -11.09], target: [-0.83, 1.33, -9.22], fov: 37, drift: [-0.05, 0.025, -0.1] },
   'embuscade': { position: [-2.45, 2.19, -7.15], target: [1.0, 1.04, -9.86], fov: 48 },
   'lame': { position: [0.64, 1.12, -9.68], target: [2.28, 1.14, -11.69], fov: 43 },
-  'protection': { position: [-2.78, 1.72, -11.87], target: [-0.36, 1.07, -9.93], fov: 43 },
+  'protection': { position: [-0.27, 1.65, -13.49], target: [-0.46, 1.02, -10.02], fov: 37 },
   'combat': { position: [-3.75, 3.05, -5.8], target: [0.64, 1.04, -9.65], fov: 48 },
 } satisfies Record<string, Shot>;
 
@@ -132,6 +132,10 @@ export class BalaOpeningCamera {
 
     const transition = key === 'combat' && !this.reducedMotion ? smoothstep(progress, 0, 1) : 1;
     this.camera.position.copy(this.from).lerp(this.position, transition);
+    if (key === 'combat') {
+      // Arc around the brothers rather than crossing their positions.
+      this.camera.position.x -= 2.45 * Math.sin(Math.PI * transition);
+    }
     this.aim.copy(this.fromAim).lerp(this.target, transition);
     this.camera.lookAt(this.aim);
     const portraitFov = key === 'halte' ? 19 : key === 'arrivee' ? 15 : key === 'bala' ? 12 : 7;

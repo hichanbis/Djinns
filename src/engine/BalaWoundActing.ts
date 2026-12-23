@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { scene12Timeline, type Scene12Beat } from '../core/exploration/opening';
-import { BalaCinematicActing } from './BalaCinematicActing';
+import { prepareListeningPose, BalaCinematicActing } from './BalaCinematicActing';
 import { BalaGroundContact } from './BalaGroundContact';
 import type { Actor } from './DesertScene';
 
@@ -62,6 +62,10 @@ export class BalaWoundActing {
   private beat: Scene12Beat | null = null;
   private lastElapsed = 0;
   private footfall = 0;
+  private readonly pivot = Array.from({ length: 4 }, () => ({
+    point: new THREE.Vector3(), rotation: new THREE.Quaternion(),
+  }));
+  private readonly soleRotation = new THREE.Quaternion();
   private cordVisible = false;
 
   constructor(
@@ -69,13 +73,12 @@ export class BalaWoundActing {
     private readonly mahdi: Actor,
     private readonly direction: WoundDirection,
   ) {
+    prepareListeningPose(cassim.clips);
+    prepareListeningPose(mahdi.clips);
     this.cassimPose = new BalaCinematicActing(cassim.terrainPivot.children[0]);
     this.mahdiPose = new BalaCinematicActing(mahdi.terrainPivot.children[0]);
     this.wound = mahdi.root.getObjectByName('BattleWound');
     if (this.wound) this.wound.frustumCulled = false;
-    if (this.wound instanceof THREE.Mesh && this.wound.material instanceof THREE.MeshStandardMaterial) {
-      this.wound.material.color.setHex(0x922c24);
-    }
     this.spine = mahdi.root.getObjectByName('mixamorigSpine');
     this.ground = [this.groundSamples(cassim), this.groundSamples(mahdi)];
     this.mahdiLegs = (['Left', 'Right'] as const).map((side) => new BalaGroundContact(mahdi.root, side));
@@ -142,6 +145,13 @@ export class BalaWoundActing {
       this.beat = beat;
       this.lastElapsed = 0;
       this.footfall = 0;
+      if (beat === 'support') {
+        // Read the last displayed contacts before release restores the mixer pose.
+        [...this.mahdiLegs, ...this.cassimLegs].forEach((leg, index) => {
+          const { point, rotation } = this.pivot[index];
+          leg.captureStance(point, rotation);
+        });
+      }
       if (beat === 'stumble') {
         this.facing.subVectors(this.trail, this.cassimMark).setY(0).normalize();
         this.chaseMark.copy(this.cassimMark).addScaledVector(this.facing, 0.51);
@@ -160,8 +170,8 @@ export class BalaWoundActing {
     const standing = rise ? smoothstep(p, 0.15, 0.41) : catchLift;
     const walk = rise ? smoothstep(p, 0.36, 1) : 0;
     const travel = Math.min(1, walk * 7 / 6);
-    const expose = reveal ? smoothstep(p, 0.43, 0.77) : 0;
-    const reachSide = rise ? smoothstep(p, 0.03, 0.32) : 0;
+    const expose = reveal ? smoothstep(p, 0.66, 0.93) : 0;
+    const reachSide = rise ? smoothstep(p, 0.03, 0.255) : 0;
     const lean = catchBeat ? 0.91 * (smoothstep(p, 0.03, 0.26) - smoothstep(p, 0.51, 0.96)) : 0;
 
     this.place(this.mahdi, this.position.copy(this.mahdiMark).lerp(this.saddleFoot, travel));
@@ -193,14 +203,14 @@ export class BalaWoundActing {
     this.cassim.animator.setSpeaking(!!speaking && line.speaker === 'Cassim');
     const breath = (elapsed * 0.35) % 1;
     if (beforeWound) {
-      this.mahdi.animator.sample([['Idle', breath]], dt);
-      this.cassim.animator.sample([['Idle', breath]], dt);
+      this.mahdi.animator.sample([['Listening', breath]], dt);
+      this.cassim.animator.sample([['Listening', breath]], dt);
     } else if (stumble) {
       this.mahdi.animator.sample([['WoundStumbleKneel', smoothstep(p, 0, 0.91)]], dt);
       const stepWeight = (smoothstep(p, 0, 0.07) - smoothstep(p, 0.24, 0.36))
         + (smoothstep(p, 0.53, 0.62) - smoothstep(p, 0.88, 1));
       const step = p < 0.43 ? 0.41 + chase * 0.5 : 0.39 + back * 0.58;
-      this.cassim.animator.sample([['Idle', breath, 1 - stepWeight], ['Walk', step, stepWeight]], dt);
+      this.cassim.animator.sample([['Listening', breath, 1 - stepWeight], ['Walk', step, stepWeight]], dt);
     } else {
       const gait = smoothstep(walk, 0, 0.13) * (1 - smoothstep(walk, 0.88, 1));
       const collapse = catchBeat ? smoothstep(p, 0, 0.40) * (1 - smoothstep(p, 0.47, 1)) : 0;
@@ -211,11 +221,11 @@ export class BalaWoundActing {
       this.mahdi.animator.sample([
         ['WoundRevealFlank', expose, kneel * (1 - collapse)],
         ['WoundArmGiveOut', collapse, kneel * collapse],
-        ['Idle', breath, standing * (1 - gait)],
+        ['Listening', breath, standing * (1 - gait)],
         ['SupportedWalkLoop', (0.25 + walk * 3.5) % 1, standing * gait],
       ], dt);
       this.cassim.animator.sample([
-        ['Idle', breath, 1 - inspect * kneel - gait],
+        ['Listening', breath, 1 - inspect * kneel - gait],
         ['CrouchInspectWound', inspect, inspect * kneel * (1 - catchWeight)],
         ['CatchShoulders', catchWeight, kneel * catchWeight],
         ['SupportedWalkLoop', (0.75 + walk * 3.5) % 1, gait],
@@ -229,8 +239,11 @@ export class BalaWoundActing {
     if (!beforeWound && !stumble) {
       const crouch = (reveal ? smoothstep(p, 0, 0.42) : 1) * (1 - standing);
       this.anchorToFloor(this.cassim, this.ground[0]);
-      this.plantStand(reachSide, crouch);
-      if (walk <= 0.03) {
+      if (rise) {
+        this.plantWalk(this.mahdi, this.mahdiLegs, this.mahdiMark, this.saddleFoot, walk, 0, p);
+        this.plantWalk(this.cassim, this.cassimLegs, this.walkingStart, this.companionFoot, walk, 1, p);
+      } else {
+        this.plantStand(crouch);
         this.facingForward.copy(ahead).applyAxisAngle(up, this.mahdi.root.rotation.y);
         const leg = this.mahdiLegs[1];
         this.target.set(-0.19, 0, lerp(0.105, leg.neutral.z, standing))
@@ -238,15 +251,14 @@ export class BalaWoundActing {
         this.target.y = this.floor(this.target) + leg.neutral.y;
         leg.plant(this.target, this.facingForward, 1 - standing * 0.45);
       }
-      if (rise && walk > 0) {
-        const weightBearing = smoothstep(walk, 0, 0.13) * (1 - smoothstep(walk, 0.90, 1));
-        this.mahdi.root.position.y -= 0.089 * weightBearing;
-        this.cassim.root.position.y -= 0.081 * weightBearing;
-        this.plantWalk(this.mahdi, this.mahdiLegs, this.mahdiMark, this.saddleFoot, walk, 0);
-        this.plantWalk(this.cassim, this.cassimLegs, this.walkingStart, this.companionFoot, walk, 1);
+    }
+    if (this.wound) {
+      this.wound.visible = !beforeWound && !stumble && (!reveal || p > 0.46);
+      if (this.wound instanceof THREE.Mesh && this.wound.material.color) {
+        const stain = reveal ? smoothstep(p, 0.46, 0.65) : 1;
+        this.wound.material.color.setHex(0xe74431).multiplyScalar(1 - 0.43 * stain);
       }
     }
-    if (this.wound) this.wound.visible = !beforeWound && !stumble && (!reveal || p > 0.4);
     this.mahdiPose.landmark('head', this.headB);
     this.cassimPose.landmark('head', this.headA);
     this.woundPoint(this.woundCenter);
@@ -255,7 +267,12 @@ export class BalaWoundActing {
     else this.chest.copy(this.headA);
     if (beat === 'burn') this.chest.lerp(this.trail, (1 - smoothstep(elapsed, 0.22, 1.28)) * 0.62);
     if (beforeWound && !looksBelt) this.chest.copy(this.trail);
-    if (rise) this.chest.lerp(this.trail, walk);
+    if (rise) {
+      // Follow the saddle ahead rather than the fleeing men behind Mahdi.
+      this.target.copy(this.saddleFoot).addScaledVector(this.walkingDirection, 0.8);
+      this.target.y += 0.98;
+      this.chest.lerp(this.target, smoothstep(p, 0.23, 0.43));
+    }
     if (showCord) this.mahdiPose.landmark('waist', this.chest).addScaledVector(up, 0.09);
     if (catchBeat) {
       this.target.copy(this.mahdiMark).add(this.position.set(0.07, 0.04, 0.63)
@@ -265,8 +282,10 @@ export class BalaWoundActing {
 
     // At first the authored pose presses into the cut. Lift only the hand to reveal it.
     const holdsCut = !beforeWound && (!stumble || p > 0.20);
-    this.right.set(-0.11 - expose * 0.095, 0.015 - expose * 0.14, 0.11 + expose * 0.04)
+    this.right.set(lerp(-0.102, -0.19, expose), 0.005 - expose * 0.105, lerp(0.024, 0.15, expose))
       .applyAxisAngle(up, this.mahdi.root.rotation.y).add(this.woundCenter);
+    this.woundNormal.set(-0.65, 0, 0.76).applyAxisAngle(up, this.mahdi.root.rotation.y);
+    this.woundFingers.set(0.72, -0.30, 0.68).applyAxisAngle(up, this.mahdi.root.rotation.y);
     if (catchBeat) {
       this.joint(this.mahdi, 'Spine', this.target).add(this.position.set(-0.17, -0.075, 0.085)
         .applyAxisAngle(up, this.mahdi.root.rotation.y));
@@ -302,7 +321,7 @@ export class BalaWoundActing {
       lookAt: this.chest,
       torsoLean: rise ? 0.14 * standing : 0,
       rightHand: holdsCut ? { target: this.right, grip: 0.16,
-        surfaceNormal: catchBeat ? this.woundNormal : undefined, fingersToward: this.woundFingers } : undefined,
+        surfaceNormal: this.woundNormal, fingersToward: this.woundFingers } : undefined,
       leftHand: looksBelt || showCord || supported || catchBeat
         ? { target: freeHand, grip: showCord ? 0.38 : supported ? 0.24 : 0,
           surfaceNormal: plant > 0 ? up : undefined, fingersToward: this.fingers,
@@ -366,14 +385,14 @@ export class BalaWoundActing {
     }
   }
 
-  private plantStand(reachSide: number, crouch: number): void {
+  private plantStand(crouch: number): void {
     const yaw = this.cassim.root.rotation.y;
     this.facingForward.copy(ahead).applyAxisAngle(up, yaw);
     for (const leg of this.cassimLegs) {
       this.target.copy(leg.neutral);
       this.target.x *= 1 + crouch * 0.38;
       this.target.z += crouch * (leg.neutral.x < 0 ? 0.16 : 0.09);
-      this.target.applyAxisAngle(up, yaw).add(this.position.copy(this.crouchMark).lerp(this.walkingStart, reachSide));
+      this.target.applyAxisAngle(up, yaw).add(this.crouchMark);
       this.target.y = this.floor(this.target) + leg.neutral.y;
       leg.plant(this.target, this.facingForward, smoothstep(crouch, 0, 0.23));
     }
@@ -386,6 +405,7 @@ export class BalaWoundActing {
     to: THREE.Vector3,
     progress: number,
     lead: number,
+    rise: number,
   ): void {
     // Alternate between a stationary world-space sole and a lightly lifted
     // swing foot. The last step gathers the trailing foot at the stirrup.
@@ -394,8 +414,12 @@ export class BalaWoundActing {
     const index = Math.min(steps - 1, Math.floor(phase));
     const swing = phase - index;
     const yaw = Math.atan2(this.walkingDirection.x, this.walkingDirection.z);
-    const weight = smoothstep(progress, 0, 0.045);
-    this.facingForward.copy(ahead).applyAxisAngle(up, lerp(yaw, actor.root.rotation.y, smoothstep(progress, 0.87, 1)));
+    const weightBearing = smoothstep(progress, 0, 0.13) * (1 - smoothstep(progress, 0.90, 1));
+    actor.root.position.y -= (lead ? 0.081 : 0.089) * weightBearing;
+    // Knees follow the body through the pivot. Interpolate directions
+    // across the angle wrap (Cassim's heading passes through 2π).
+    this.facingForward.copy(ahead).applyAxisAngle(up, actor.root.rotation.y)
+      .lerp(this.walkingDirection, smoothstep(rise, 0.28, 0.48)).normalize();
     for (const [side, leg] of legs.entries()) {
       const stepping = (index + lead) % 2 === side;
       const stance = stepping
@@ -403,7 +427,17 @@ export class BalaWoundActing {
       const fraction = Math.min(1, stance / (steps - 1));
       this.target.copy(leg.neutral).applyAxisAngle(up, yaw).add(this.position.copy(from).lerp(to, fraction));
       this.target.y = this.floor(this.target) + leg.neutral.y + (stepping ? 0.087 * Math.sin(swing * Math.PI) : 0);
-      leg.plant(this.target, this.facingForward, weight);
+      // Reorient each sole only while that foot is lifted. The second
+      // landing coincides with the start of the first supported stride.
+      const start = this.pivot[lead * 2 + side];
+      const turn = side === 1 ? smoothstep(rise, 0.035, 0.20) : smoothstep(rise, 0.20, 0.36);
+      this.soleRotation.setFromAxisAngle(up, yaw);
+      if (turn < 1) {
+        this.target.lerp(start.point, 1 - turn);
+        this.target.y += 0.075 * Math.sin(Math.PI * turn);
+        this.soleRotation.slerp(start.rotation, 1 - turn);
+      }
+      leg.plant(this.target, this.facingForward, 1, this.soleRotation);
     }
   }
 

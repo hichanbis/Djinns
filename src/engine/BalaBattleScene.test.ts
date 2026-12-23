@@ -60,6 +60,23 @@ it('places both teams in facing rows and restores that formation on retry', () =
   scene.dispose();
 });
 
+it('keeps every combatant visible when a companion crosses the command sight line', () => {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+  const camera = new PerspectiveCamera(50, 16 / 9);
+  const scene = new BalaBattleScene(camera, new Scene(),
+    (actor, x, z) => actor.root.position.set(x, 0, z),
+    { onImpact: vi.fn(), onComplete: vi.fn(), onFootstep: vi.fn() });
+  const [cassim, mahdi, captain, guard] = [fighter(), fighter(), fighter(), fighter()];
+  scene.enter(cassim, mahdi, [captain, guard]);
+  scene.sync({ ...createAmbushBattle(), phase: 'command', activeId: 'cassim' }, 'al-ras-leader');
+  for (let frame = 0; frame < 60; frame++) {
+    mahdi.root.position.copy(camera.position).lerp(captain.root.position, 0.45).setY(0);
+    scene.update(1 / 30, 720);
+    expect(mahdi.root.visible).toBe(true);
+  }
+  scene.dispose();
+});
+
 it.each([
   { actorId: 'cassim', commandId: 'attack', hasAbility: true, swordMarker: false, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.048 },
   { actorId: 'cassim', commandId: 'attack', hasAbility: true, swordMarker: true, clipName: 'Attack', contactPhase: 11 / 29, contactHold: 0.048 },
@@ -84,8 +101,8 @@ it.each([
   const retreat = new AnimationClip('LeapBack', 2 / 3);
   const attacker = fighter([attack, advance, retreat, ...(hasAbility ? [ability] : [])]);
   const marker = new Object3D();
-  marker.name = 'AttackContact';
-  marker.position.set(0, 1, 0.82);
+  marker.name = clipName === 'Ability' ? 'RokokoCalameContact' : 'AttackContact';
+  marker.position.set(0, 1, clipName === 'Ability' ? 0.51 : 0.82);
   attacker.terrainPivot.add(marker);
   if (hasAbility) attacker.abilityContact = { marker, phase: 19 / 31 };
   if (swordMarker) {
@@ -103,7 +120,8 @@ it.each([
   const target = playerAttack ? captain : mahdi;
   scene.enter(cassim, mahdi, [captain, actorId === 'al-ras-left' ? attacker : fighter()]);
   const home = attacker.root.position.clone();
-  const reach = clipName === 'Attack' && swordMarker ? 1.24 : 1;
+  const freeze = vi.spyOn(target.animator, 'freeze');
+  const reach = clipName === 'Ability' ? 0.885 : swordMarker ? 1.24 : 1;
   const pathLength = home.distanceTo(target.root.position) - reach;
   const arrival = MathUtils.clamp(pathLength * 0.18, 0.35, 0.72);
   const strike = clipName === 'Ability' ? ability : attack;
@@ -138,6 +156,8 @@ it.each([
   updateAt(impact + 0.001);
   expect(strikeAction?.time).toBeCloseTo(strike.duration * contactPhase, 6);
   expect(onImpact).toHaveBeenCalledExactlyOnceWith(1);
+  expect(freeze).toHaveBeenCalledWith(expect.closeTo(contactHold - 0.001 + (clipName === 'Ability' ? 0.1 : 0), 5));
+  expect(attacker.root.position.distanceTo(target.root.position)).toBeCloseTo(reach, 5);
 
   updateAt(recovery - 0.01);
   expect(strikeAction?.time).toBeCloseTo(strike.duration - 0.01, 6);

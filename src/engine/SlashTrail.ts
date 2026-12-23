@@ -31,16 +31,22 @@ export class SlashTrail {
     scene.add(this.ribbon);
   }
 
+  worldTip(weapon: THREE.Mesh, out: THREE.Vector3): THREE.Vector3 {
+    return weapon.localToWorld(out.copy(this.localTip(weapon)));
+  }
+
   private localTip(weapon: THREE.Mesh): THREE.Vector3 {
     const cached = this.bladeTips.get(weapon);
     if (cached) return cached;
-    // Weapons are rigid children of a hand. Locate the vertex furthest from that joint.
+    // The calame's writing point is +Y. Its counterweight is actually
+    // further from the wrist, so the sword heuristic would trail the butt.
     const vertices = weapon.geometry.getAttribute('position');
     const tip = new THREE.Vector3();
     weapon.updateMatrix();
-    let longest = -1;
+    const calame = weapon.name === 'BattleCalame';
+    let longest = -Infinity;
     for (let i = 0; i < vertices.count; i++) {
-      const length = this.edge.fromBufferAttribute(vertices, i).applyMatrix4(weapon.matrix).lengthSq();
+      const length = calame ? vertices.getY(i) : this.edge.fromBufferAttribute(vertices, i).applyMatrix4(weapon.matrix).lengthSq();
       if (length > longest) {
         longest = length;
         tip.fromBufferAttribute(vertices, i);
@@ -61,7 +67,7 @@ export class SlashTrail {
       const front = this.samples.pop()!;
       front.age = 0;
       weapon.parent.getWorldPosition(front.grip);
-      weapon.localToWorld(front.tip.copy(this.localTip(weapon)));
+      this.worldTip(weapon, front.tip);
       this.samples.unshift(front);
     }
     let count = 0;

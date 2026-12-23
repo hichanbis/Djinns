@@ -656,7 +656,7 @@ def main() -> None:
     all_soles = (*soles["Left"], *soles["Right"])
     rest_pose = PoseSample(rest_rotations(rig), Vector())
     relaxed_fingers = make_relaxed_hand_pose(rig, rest_pose, curl_rad=0.22)
-    weapon_fingers = make_weapon_grip_pose(rig, rest_pose, sides=("Right",))
+    weapon_fingers = make_weapon_grip_pose(rig, relaxed_fingers, sides=("Right",))
 
     # 3. Load standing, dialogue, and sheathed-intro mocap (30 fps source takes)
     idle_raw = load_mocap_take((ACTION_ADV, "idle.fbx"), rig, fps=FPS_SOURCE, intervals=90, unyaw=True, close_seam=True, seam_blend_frames=8)
@@ -753,8 +753,8 @@ def main() -> None:
 
     death_raw = load_mocap_take((GREAT_SWORD, "two handed sword death.fbx"), rig, fps=FPS_SOURCE, intervals=40)
     defeat_frames, defeat_loop = build_kneel_defeat(rig, body, soles, guard_pose, death_raw, intervals=36)
-    defeat_frames = apply_finger_grip(defeat_frames, weapon_fingers, sides=("Right",))
-    defeat_loop = apply_finger_grip(defeat_loop, weapon_fingers, sides=("Right",))
+    defeat_frames = apply_finger_grip(defeat_frames, weapon_fingers)
+    defeat_loop = apply_finger_grip(defeat_loop, weapon_fingers)
 
     # 5. Co-animated camel ride & mount clips
     ride_idle = apply_finger_grip(build_seated_ride(rig, idle_pose, mode="idle", intervals=40), relaxed_fingers)

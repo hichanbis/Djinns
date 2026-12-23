@@ -56,6 +56,7 @@ from djinns_rig_pipeline import (
     import_prepared_prop,
     load_mocap_take,
     make_relaxed_hand_pose,
+    seat_handle,
     make_weapon_grip_pose,
     measure_sole_floor,
     mixamo,
@@ -448,6 +449,8 @@ def main() -> None:
 
     soles = find_sole_vertices(body, rig)
     rest_pose = PoseSample(rest_rotations(rig), Vector())
+    seat_handle(rig, sword, "Right", 0.033)
+    seat_handle(rig, calame, "Left", 0.026)
     relaxed_fingers = make_relaxed_hand_pose(rig, rest_pose, curl_rad=0.22)
     weapon_fingers = make_weapon_grip_pose(rig, rest_pose, sides=("Left", "Right"))
 
@@ -630,15 +633,15 @@ def main() -> None:
     )
 
     # 7. Cinematics & Co-Animated Dromedary Clips
-    ride_idle = apply_finger_grip(build_seated_ride(rig, idle_pose, mode="idle", intervals=40), weapon_fingers)
-    ride_trot = apply_finger_grip(build_seated_ride(rig, idle_pose, mode="trot", intervals=32), weapon_fingers)
-    ride_gallop = apply_finger_grip(build_seated_ride(rig, idle_pose, mode="gallop", intervals=18), weapon_fingers)
+    ride_idle = apply_finger_grip(build_seated_ride(rig, idle_pose, mode="idle", intervals=40), relaxed_fingers)
+    ride_trot = apply_finger_grip(build_seated_ride(rig, idle_pose, mode="trot", intervals=32), relaxed_fingers)
+    ride_gallop = apply_finger_grip(build_seated_ride(rig, idle_pose, mode="gallop", intervals=18), relaxed_fingers)
     mount_rear = apply_finger_grip(build_mount_camel(rig, idle_pose, ride_idle[0], intervals=42, dismount=False), relaxed_fingers)
     dismount = apply_finger_grip(build_mount_camel(rig, idle_pose, ride_idle[0], intervals=34, dismount=True), relaxed_fingers)
 
     protect_mahdi = apply_finger_grip(
         _build_protect_mahdi(rig, body, soles, idle_pose, guard_pose, draw_weapon, sword),
-        weapon_fingers,
+        relaxed_fingers,
     )
 
     crouch_raw = load_mocap_take(

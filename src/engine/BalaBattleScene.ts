@@ -145,7 +145,7 @@ export class BalaBattleScene {
       this.center.y += fighter.home.y / formation.length;
       this.play(fighter, 'BattleIdle', 0);
     });
-    this.shot.reset(this.center);
+    this.shot.reset(this.center, Array.from(this.fighters.values(), ({ actor }) => actor.root.position));
   }
 
   public sync(battle: AmbushBattleState, highlightedTarget: string | null): void {
@@ -194,6 +194,9 @@ export class BalaBattleScene {
     if (marker) {
       const local = root.worldToLocal(marker.getWorldPosition(new THREE.Vector3()));
       reach = THREE.MathUtils.clamp(Math.hypot(local.x, local.z) + 0.18, 0.83, 1.28);
+      // Surface offsets measured on the braced opponents at frame 19.
+      // Keep the tip on the near side of the chest during the contact hold.
+      if (marker.name === 'RokokoCalameContact') reach += action.targetId === 'al-ras-leader' ? 0.055 : 0.025;
       yawOffset = THREE.MathUtils.clamp(-Math.atan2(local.x, local.z), -0.62, 0.62);
     }
     const distance = Math.max(0, gap - reach);
@@ -289,7 +292,7 @@ export class BalaBattleScene {
       this.position(fighter, fighter.home.x, fighter.home.z, fighter.heading);
       this.play(fighter, 'BattleIdle', 0);
     }
-    this.shot.reset(this.center);
+    this.shot.reset(this.center, Array.from(this.fighters.values(), ({ actor }) => actor.root.position));
   }
 
   private updateRing(ring: THREE.Mesh, id: string | null | undefined): void {
@@ -403,8 +406,12 @@ export class BalaBattleScene {
       }
       // Traversal already holds the attacker's exact authored contact frame.
       // Delay the reaction on the same clock, including on slow frames.
-      if (approach?.contactHold) {
-        target.actor.animator.freeze(Math.max(0, timing.impact + approach.contactHold - elapsed));
+      if (approach) {
+        // The calame withdraws past the face in the three frames after
+        // contact. Keep the braced pose until the tip clears the chin.
+        const clearance = approach.marker?.name === 'RokokoCalameContact' && !beat.earlyReaction ? 3 / 30 : 0;
+        const remaining = timing.impact + approach.contactHold + clearance - elapsed;
+        if (remaining > 0) target.actor.animator.freeze(remaining);
       }
       if (approach?.marker) {
         approach.marker.getWorldPosition(this.sparkOrigin);
@@ -430,6 +437,7 @@ export class BalaBattleScene {
       origin: attacker.home, actor: attacker.actor.root.position, target: target.actor.root.position,
       progress: elapsed / timing.duration, impact: timing.impact / timing.duration,
       kind, player: !action.actorId.startsWith('al-ras'),
+      calame: approach?.marker?.name === 'RokokoCalameContact',
     };
   }
 
@@ -452,6 +460,7 @@ export class BalaBattleScene {
 
   public update(dt: number, viewportHeight = window.innerHeight * Math.min(window.devicePixelRatio, 2)): void {
     if (this.fighters.size === 0) return;
+    const impactPending = this.beat && !this.beat.impacted;
     const beat = this.beat ? this.updateBeat(this.beat, performance.now()) : null;
     const active = this.battle?.activeId ? this.fighters.get(this.battle.activeId) : undefined;
     const cameraTarget = this.cameraTarget ? this.fighters.get(this.cameraTarget) : undefined;
@@ -459,13 +468,6 @@ export class BalaBattleScene {
     const command = !beat && active && cameraTarget;
     if (command) this.faceTarget(active, cameraTarget, dt);
     this.shot.update(dt, beat, command ? cameraTarget.actor.root.position : undefined, active?.actor.root.position);
-    const subject = beat?.actor ?? (command ? active.actor.root.position : undefined);
-    const focus = beat?.target ?? (command ? cameraTarget.actor.root.position : undefined);
-    for (const { actor } of this.fighters.values()) {
-      const point = actor.root.position;
-      actor.root.visible = !subject || !focus || point === subject || point === focus
-        || !(this.shot.obscures(point, subject) || this.shot.obscures(point, focus));
-    }
     this.dust.update(dt, viewportHeight);
     this.updateRing(this.activeRing, this.battle?.activeId);
     this.updateRing(this.targetRing, this.highlightedTarget);
@@ -495,6 +497,11 @@ export class BalaBattleScene {
         blade = root.getObjectByName(attack.approach.clip === 'Ability' ? 'BattleCalame' : 'BattleSword')
           ?? root.getObjectByName('AlRasWeapon');
       }
+    }
+    if (impactPending && attack?.impacted && beat?.calame && this.sparks.visible && blade instanceof THREE.Mesh) {
+      // The mixer has now evaluated the exact held pose.
+      this.trail.worldTip(blade, this.sparkOrigin);
+      this.sparks.position.copy(this.sparkOrigin);
     }
     this.trail.update(dt, blade);
 

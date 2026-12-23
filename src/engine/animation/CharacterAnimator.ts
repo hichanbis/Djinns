@@ -51,6 +51,7 @@ export class CharacterAnimator {
   private mode?: Mode;
   private current?: AnimationAction;
   private gait: Gait = 'Idle';
+  private stoppedFor = 0;
   private turn?: { start: number; angle: number };
   private movement?: { speed: number; heading: number };
   private markers: readonly Marker[] = [];
@@ -97,6 +98,7 @@ export class CharacterAnimator {
     if (mode !== 'locomotion') {
       this.turn = this.movement = undefined;
       this.gait = 'Idle';
+      this.stoppedFor = 0;
     }
     if (next === previous && mode === this.mode && !options.restart) {
       next.setEffectiveTimeScale(options.rate ?? 1);
@@ -147,9 +149,17 @@ export class CharacterAnimator {
   private steer(dt: number): void {
     if (!this.movement) return;
     const { speed, heading } = this.movement;
-    this.gait = gaitAtSpeed(speed, this.gait);
     const difference = heading - this.actor.rotation.y;
     const angle = Math.atan2(Math.sin(difference), Math.cos(difference));
+    const next = gaitAtSpeed(speed, this.gait);
+    // Finish the run-to-walk blend before discarding the stride on a
+    // momentary stop. Translation and cycle rate still stop immediately.
+    this.stoppedFor = next === 'Idle' ? this.stoppedFor + dt : 0;
+    this.gait = next === 'Idle' && this.gait !== 'Idle' && this.stoppedFor < 0.18
+      && Math.abs(angle) < Math.PI / 4 ? 'Walk' : next;
+    if (this.gait === 'Idle' && stride(this.current?.getClip().name) && Math.abs(angle) < Math.PI / 4) {
+      this.feet?.beginStop();
+    }
     const moving = this.gait !== 'Idle';
     if (moving || this.current?.paused) this.turn = undefined;
     let lean = 0;
@@ -188,12 +198,13 @@ export class CharacterAnimator {
     const from = action && clip ? action.time / clip.duration : 0;
     const advance = action && clip && !action.paused ? delta * action.timeScale / clip.duration : 0;
     this.mixer.update(delta);
+    const stationary = clip?.name === 'Idle' || clip?.name === 'Listening';
     if (this.mode === 'locomotion') {
       this.base.copy(this.model.quaternion);
       this.model.rotateZ(this.bank);
       this.feet?.update(dt, clip?.name === 'Idle' && !this.turn);
-    } else if (options.grounded && (clip?.name === 'Idle' || stride(clip?.name))) {
-      this.feet?.update(dt, clip?.name === 'Idle');
+    } else if (options.grounded && (stationary || stride(clip?.name))) {
+      this.feet?.update(dt, stationary);
     } else {
       this.feet?.reset();
     }
@@ -254,7 +265,7 @@ export class CharacterAnimator {
     this.mixer.stopAllAction();
     this.weights.clear();
     this.current = this.mode = this.target = this.movement = this.turn = undefined;
-    this.frozen = this.bank = 0;
+    this.stoppedFor = this.frozen = this.bank = 0;
     this.gait = 'Idle';
   }
 }

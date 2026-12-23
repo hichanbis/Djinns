@@ -1492,57 +1492,70 @@ def apply_finger_grip(
     return out
 
 
-def make_relaxed_hand_pose(rig: bpy.types.Object, base_pose: PoseSample, curl_rad: float = 0.22) -> PoseSample:
-    """Return a copy of base_pose with naturally relaxed slightly curled fingers (no stiff splayed palms)."""
-    apply_pose(rig, base_pose)
-    for _, side, sign in SIDES:
-        hand = rig.pose.bones[mixamo(f"{side}Hand")]
-        idx1 = rig.pose.bones[mixamo(f"{side}HandIndex1")]
-        pnk1 = rig.pose.bones[mixamo(f"{side}HandPinky1")]
-        hinge = (idx1.head - pnk1.head).normalized() * sign
-        for digit_idx, digit in enumerate(("Index", "Middle", "Ring", "Pinky")):
-            extra = 1.0 + 0.08 * digit_idx
-            for seg, factor in ((1, 0.85), (2, 1.05), (3, 0.65)):
-                pb = rig.pose.bones.get(mixamo(f"{side}Hand{digit}{seg}"))
-                if pb is None:
-                    continue
-                q_curl = Quaternion(hinge, curl_rad * factor * extra)
-                set_pose_bone_armature_quat(pb, q_curl @ pb.matrix.to_quaternion())
-        # Slight natural thumb opposition
-        for seg, factor in ((1, 0.45), (2, 0.55), (3, 0.35)):
-            pb = rig.pose.bones.get(mixamo(f"{side}HandThumb{seg}"))
-            if pb is None:
-                continue
-            t_axis = (hand.tail - hand.head).normalized()
-            set_pose_bone_armature_quat(pb, Quaternion(t_axis, -sign * curl_rad * factor) @ pb.matrix.to_quaternion())
+def _palm_axes(rig, side, sign):
+    # Mirror the hinge between hands, independent of the imported bone rolls.
+    def joint(name):
+        return rig.data.bones[mixamo(f"{side}Hand{name}")].head_local
+
+    hinge = (joint("Pinky1") - joint("Index1")).normalized() * sign
+    inward = hinge.cross(joint("Middle1") - joint("")).normalized()
+    return hinge, inward.cross(hinge).normalized(), inward
+
+
+def seat_handle(rig, prop, side, depth, offset=0.0):
+    """Place the shaft behind the knuckles without changing its striking axis."""
+    sign = next(sign for _, name, sign in SIDES if name == side)
+    hinge, forward, inward = _palm_axes(rig, side, sign)
+    bones = rig.data.bones
+    center = bones[mixamo(side + "HandIndex1")].head_local.lerp(
+        bones[mixamo(side + "HandPinky1")].head_local, 0.5)
+    pose_position = rig.data.pose_position
+    rig.data.pose_position = "REST"
     bpy.context.view_layer.update()
-    return capture_current_pose(rig)
+    world = prop.matrix_world.copy()
+    world.translation = rig.matrix_world @ (center - forward * 0.009 + inward * depth + hinge * offset)
+    prop.matrix_world = world
+    bpy.context.view_layer.update()
+    rig.data.pose_position = pose_position
+    bpy.context.view_layer.update()
 
 
-def make_weapon_grip_pose(rig: bpy.types.Object, base_pose: PoseSample, sides: tuple[str, ...] = ("Right",)) -> PoseSample:
-    """Create a firm closed finger grip around a held weapon handle on the specified hand(s)."""
-    apply_pose(rig, base_pose)
+def _pose_digits(rig, base_pose, sides, *, weapon=False, curl_rad=0.22):
+    pose = base_pose.copy()
     for _, side, sign in SIDES:
         if side not in sides:
             continue
-        hand = rig.pose.bones[mixamo(f"{side}Hand")]
-        idx1 = rig.pose.bones[mixamo(f"{side}HandIndex1")]
-        pnk1 = rig.pose.bones[mixamo(f"{side}HandPinky1")]
-        hinge = (idx1.head - pnk1.head).normalized() * sign
-        for digit in ("Index", "Middle", "Ring", "Pinky"):
-            for seg, deg in ((1, 56.0), (2, 74.0), (3, 46.0)):
-                pb = rig.pose.bones.get(mixamo(f"{side}Hand{digit}{seg}"))
-                if pb is None:
-                    continue
-                set_pose_bone_armature_quat(pb, Quaternion(hinge, math.radians(deg)) @ pb.matrix.to_quaternion())
-        t_axis = (hand.tail - hand.head).normalized()
-        for seg, deg in ((1, 28.0), (2, 36.0), (3, 24.0)):
-            pb = rig.pose.bones.get(mixamo(f"{side}HandThumb{seg}"))
-            if pb is None:
-                continue
-            set_pose_bone_armature_quat(pb, Quaternion(t_axis, -sign * math.radians(deg)) @ pb.matrix.to_quaternion())
-    bpy.context.view_layer.update()
-    return capture_current_pose(rig)
+        hinge, forward, inward = _palm_axes(rig, side, sign)
+        hand = rig.data.bones[mixamo(side + "Hand")]
+        hand_delta = pose.rotations[hand.name] @ hand.matrix_local.to_quaternion().inverted()
+        # Absolute segment directions in degrees from the palm plane. The
+        # calame is slimmer than a sword and the axe shaft is thicker.
+        if side == "Left":
+            grip = (72, 152, 211)
+        elif rig.name == "Al Ras Axe Mixamo Rig":
+            grip = (42, 105, 158)
+        else:
+            grip = (56, 125, 183)
+        for index, digit in enumerate(("Index", "Middle", "Ring", "Pinky")):
+            for segment, relaxed in enumerate((0.7, 1.8, 2.8), 1):
+                bone = rig.data.bones[mixamo(f"{side}Hand{digit}{segment}")]
+                direction = bone.tail_local - bone.head_local
+                rest = math.atan2(direction.dot(inward), direction.dot(forward))
+                angle = math.radians(grip[segment - 1]) if weapon else curl_rad * (relaxed + 0.22 * index)
+                pose.rotations[bone.name] = hand_delta @ Quaternion(hinge, angle - rest) @ bone.matrix_local.to_quaternion()
+        for segment, degrees in enumerate((8, 22, 42), 1):
+            bone = rig.data.bones[mixamo(f"{side}HandThumb{segment}")]
+            turn = sign * math.radians(degrees) if weapon else 0.0
+            pose.rotations[bone.name] = hand_delta @ Quaternion(forward, turn) @ bone.matrix_local.to_quaternion()
+    return pose
+
+
+def make_relaxed_hand_pose(rig, base_pose, curl_rad=0.22):
+    return _pose_digits(rig, base_pose, ("Left", "Right"), curl_rad=curl_rad)
+
+
+def make_weapon_grip_pose(rig, base_pose, sides=("Right",)):
+    return _pose_digits(rig, base_pose, sides, weapon=True)
 
 
 def build_start_transition(idle_pose: PoseSample, cycle: list[PoseSample], intervals: int = 16) -> list[PoseSample]:

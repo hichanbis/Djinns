@@ -1,10 +1,11 @@
 import { CharacterAnimator } from './animation/CharacterAnimator';
 import { readFile } from 'node:fs/promises';
-import { Group, Line3, Scene, Vector3 } from 'three';
+import { Box3, Group, Line3, PerspectiveCamera, Ray, Scene, Triangle, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 import { BalaCinematicProps } from './BalaCinematicProps';
 import { retargetBalaMotion } from './BalaCinematicActing';
+import { BalaWoundCamera } from './BalaWoundCamera';
 import { BalaWoundJourney } from './BalaWoundJourney';
 
 async function load(name) {
@@ -80,6 +81,50 @@ it('keeps the coin purse attached to Mahdi’s waist in any staging pose', () =>
   props.dispose();
 });
 
+// Restrict triangle checks to the contact area on the two deformed skins.
+function wristSurfaces(actor, wrist) {
+  actor.root.updateMatrixWorld(true);
+  const surfaces = [];
+  const point = new Vector3();
+  actor.root.traverseVisible(mesh => {
+    if (!mesh.isSkinnedMesh) return;
+    const { attributes, index } = mesh.geometry;
+    const vertices = [];
+    for (let i = 0; i < attributes.position.count; i++) {
+      mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
+      if (point.distanceTo(wrist) < 0.20) vertices[i] = point.clone();
+    }
+    const vertex = i => vertices[index ? index.getX(i) : i];
+    const count = index?.count ?? attributes.position.count;
+    for (let i = 0; i < count; i += 3) {
+      const a = vertex(i);
+      if (!a) continue;
+      const b = vertex(i + 1);
+      const c = vertex(i + 2);
+      if (b && c) surfaces.push({ face: new Triangle(a, b, c), box: new Box3().setFromPoints([a, b, c]) });
+    }
+  });
+  expect(surfaces.length).toBeGreaterThan(0);
+  return surfaces;
+}
+
+function wristsIntersect(cassim, mahdi, wrist) {
+  const first = wristSurfaces(cassim, wrist);
+  const second = wristSurfaces(mahdi, wrist);
+  const ray = new Ray();
+  const hit = new Vector3();
+  function crosses({ a, b, c }, face) {
+    return [[a, b], [b, c], [c, a]].some(([start, end]) => {
+      ray.origin.copy(start);
+      ray.direction.subVectors(end, start).normalize();
+      return ray.intersectTriangle(face.a, face.b, face.c, false, hit)
+        && start.distanceToSquared(hit) < start.distanceToSquared(end);
+    });
+  }
+  return first.some(a => second.some(b => a.box.intersectsBox(b.box)
+    && (crosses(a.face, b.face) || crosses(b.face, a.face))));
+}
+
 it('boards the injured rider before Cassim and keeps both saddled on the road to Bala', async () => {
   const [road, camel, cassimModel, mahdiModel, captain] = await Promise.all([
     'bala-road', 'bala-camel', 'cassim-mixamo', 'mahdi-mixamo', 'al-ras-leader-mixamo',
@@ -118,18 +163,59 @@ it('boards the injured rider before Cassim and keeps both saddled on the road to
   const beat = (name, first, last, duration = 1) => {
     for (let frame = first; frame <= last; frame++) journey.update(name, duration * frame / 60, frame / 60, duration / 60);
   };
-  beat('mount', 0, 17, 5.6);
+  const head = mahdi.root.getObjectByName('mixamorigHead');
+  head.rotation.y += 0.85;
+  const before = head.getWorldDirection(new Vector3());
+  journey.beginBoarding();
+  head.rotation.y -= 0.85;
+  journey.update('mount', 1 / 30, 1 / 168, 1 / 30);
+  expect(head.getWorldDirection(new Vector3()).angleTo(before)).toBeLessThan(0.06);
+  beat('mount', 1, 14, 5.6);
+  const backFoot = world(cassim, 'RightFoot');
+  expect(backFoot.y).toBeCloseTo(0.091, 1);
+  beat('mount', 15, 17, 5.6);
   expect(saddleAtRest - saddle.getWorldPosition(new Vector3()).y).toBeGreaterThan(0.60);
   expect(Math.abs(hoof.getWorldPosition(new Vector3()).y - hoofAtRest)).toBeLessThan(0.075);
   expect(world(mahdi, 'LeftFoot').distanceTo(journey.stirrupContact(new Vector3()))).toBeLessThan(0.16);
   expect(world(cassim, 'LeftFoot').y).toBeCloseTo(0.091, 1);
+  expect(world(cassim, 'RightFoot').y).toBeGreaterThan(backFoot.y + 0.045);
+  const loaded = local(mahdi);
+  beat('mount', 18, 21, 5.6);
+  const pushing = local(mahdi);
+  expect(loaded.x - pushing.x).toBeGreaterThan(0.15);
+  expect(pushing.y - loaded.y).toBeGreaterThan(0.4);
+  expect(world(mahdi, 'LeftFoot').distanceTo(journey.stirrupContact(new Vector3()))).toBeLessThan(0.13);
+  beat('mount', 22, 25, 5.6);
+  expect(world(cassim, 'RightFoot').distanceTo(backFoot)).toBeGreaterThan(0.40);
   expect(world(cassim, 'RightFoot').y).toBeCloseTo(0.091, 1);
-  beat('mount', 18, 33, 5.6);
+  beat('mount', 26, 33, 5.6);
   expect(local(mahdi).y).toBeGreaterThan(0.06);
   expect(local(cassim).y).toBeLessThan(-0.49);
   beat('mount', 34, 60, 5.6);
   expect(local(mahdi).z - local(cassim).z).toBeCloseTo(0.49);
-  beat('bala', 0, 60, 1.5);
+  const views = [16 / 9, 9 / 16].map(aspect => {
+    const camera = new PerspectiveCamera(45, aspect, 0.01, 100);
+    return { camera, director: new BalaWoundCamera(camera, cassim, mahdi, null, null, journey, false) };
+  });
+  for (let frame = 0; frame <= 60; frame++) {
+    beat('bala', frame, frame, 1.5);
+    for (const { camera, director } of views) {
+      director.update('bala', frame / 40, frame / 60, 1 / 40);
+      camera.updateMatrixWorld();
+      // Leave space for the spare mount by the trail.
+      expect(camera.position.x).toBeLessThan(3.9);
+      if (camera.aspect < 1) expect(camera.position.x).toBeLessThan(3.6);
+      for (const actor of [cassim, mahdi]) {
+        for (const name of ['RightHand', 'RightHandMiddle1', 'Head']) {
+          const point = world(actor, name).project(camera);
+          expect(Math.abs(point.x)).toBeLessThan(0.95);
+          expect(point.y).toBeLessThan(0.9);
+          // Keep the bottom 35% free for a wrapped line and its advance button.
+          expect(point.y).toBeGreaterThan(-0.3);
+        }
+      }
+    }
+  }
   expect(Math.abs(saddleAtRest - saddle.getWorldPosition(new Vector3()).y)).toBeLessThan(0.12);
   beat('departure', 1, 60, 3.2);
   expect(journey.mount.position.distanceTo(journey.mountFoot)).toBeGreaterThan(4);
@@ -152,6 +238,9 @@ it('boards the injured rider before Cassim and keeps both saddled on the road to
   let previousElbow;
   for (let frame = 1; frame <= 60; frame++) {
     beat('hand', frame, frame, 1.9);
+    if ([4, 27, 43, 48, 59].includes(frame)) {
+      expect(wristsIntersect(cassim, mahdi, world(mahdi, 'RightHand')), `wrist contact at ${frame}`).toBe(false);
+    }
     const pose = (actor, name) => saddle.worldToLocal(world(actor, name));
     const shoulder = pose(mahdi, 'RightArm');
     const elbow = pose(mahdi, 'RightForeArm');
@@ -177,12 +266,25 @@ it('boards the injured rider before Cassim and keeps both saddled on the road to
       }));
       expect(nearestFinger).toBeLessThan(0.073);
     }
+    if (frame === 12) {
+      // The wrist travels around Cassim's thumb before dropping off the sleeve.
+      expect(wrist.x).toBeLessThan(-0.33);
+    }
     if (frame === 30) {
       expect(startHandHeight - wrist.y).toBeGreaterThan(0.052);
       expect(palm(cassim).distanceTo(world(mahdi, 'RightHand'))).toBeGreaterThan(0.07);
     }
     if (frame >= 49) {
-      expect(palm(cassim).distanceTo(world(mahdi, 'RightHand')), `Cassim retains the wrist at ${frame}`).toBeLessThan(0.057);
+      // The fingers close on the sleeve. The palm must stay outside the wrist.
+      const contact = world(mahdi, 'RightHand');
+      const sleeve = new Line3(contact, world(mahdi, 'RightForeArm'));
+      const distances = ['Index2', 'Middle2', 'Ring2', 'Pinky2'].map(finger => {
+        const joint = world(cassim, `RightHand${finger}`);
+        return sleeve.closestPointToPoint(joint, true, new Vector3()).distanceTo(joint);
+      });
+      expect(Math.min(...distances)).toBeGreaterThan(0.035);
+      expect(Math.min(...distances)).toBeLessThan(0.073);
+      expect(palm(cassim).distanceTo(contact)).toBeLessThan(0.082);
     }
   }
   props.dispose();

@@ -183,6 +183,7 @@ export class BalaWoundJourney {
   private readonly mahdiElbow = v();
   private readonly cassimElbow = v();
   private readonly mountTurn = new THREE.Quaternion();
+  private readonly supportPose = new Map<THREE.Object3D, THREE.Quaternion>();
   private mounting = false;
   private campTime = 0;
   private lastHoof = 0;
@@ -220,6 +221,16 @@ export class BalaWoundJourney {
       v(0.18, 0, -12.15), v(0.55, 0, -15.45), v(0.86, 0, -19.4), v(0.62, 0, -24),
     ]);
     this.roadLength = this.road.getLength();
+  }
+
+  /** Preserve the final assisted pose before the ground solver restores the clip. */
+  beginBoarding(): void {
+    for (const { actor } of this.riders) {
+      for (const name of ['Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand']) {
+        const joint = actor.root.getObjectByName(`mixamorig${name}`)!;
+        this.supportPose.set(joint, joint.getWorldQuaternion(new THREE.Quaternion()));
+      }
+    }
   }
 
   settleCamp(dt: number): void {
@@ -300,6 +311,13 @@ export class BalaWoundJourney {
     }
     if (beat === 'mount') {
       this.board(progress, dt);
+      const support = 1 - smoothstep(time, 0, 0.90);
+      // Convert the previous pose into the new torso frame, parents first.
+      for (const [joint, rotation] of this.supportPose) {
+        joint.parent!.getWorldQuaternion(this.mountTurn).invert().multiply(rotation);
+        joint.quaternion.slerp(this.mountTurn, support);
+      }
+      if (!support) this.supportPose.clear();
       return;
     }
 
@@ -307,7 +325,7 @@ export class BalaWoundJourney {
     const reinsUp = beat === 'bala' ? smoothstep(time, 0.57, 0.98) : 1;
     const looksUp = beat === 'crest' ? pulse(progress, 0.20, 0.67, 1) : 0;
     const release = beat === 'hand' ? smoothstep(progress, 0.12, 0.49) : 0;
-    const reachForHand = beat === 'hand' ? smoothstep(progress, 0.34, 0.73) : 0;
+    const reachForHand = beat === 'hand' ? smoothstep(progress, 0.45, 0.81) : 0;
     const recatch = beat === 'hand' ? smoothstep(progress, 0.59, 0.82) : 0;
     const fatigue = beat === 'crest' ? smoothstep(progress, 0.62, 1) : beat === 'hand' ? 1 : 0;
     this.seatRider(this.riders[1], mahdiSeat, 0.07 - fatigue * 0.19 - looksUp * 0.06, dt);
@@ -318,9 +336,11 @@ export class BalaWoundJourney {
     // below the shoulder as the hand moves along the sleeve and slips off.
     const shoulderDepth = this.saddle.worldToLocal(mahdiPose.landmark('rightShoulder', this.palm)).z;
     const gripDepth = Math.max(0.184, shoulderDepth + 0.048);
-    this.saddle.localToWorld(this.mahdiHand.set(-0.286 - 0.012 * release,
+    // Approach the sleeve from outside and clear the thumb on release.
+    this.saddle.localToWorld(this.mahdiHand.set(lerp(-0.318, -0.298, release) - 0.045 * Math.sin(Math.PI * release),
       0.329 - 0.064 * release + 0.024 * recatch, gripDepth + 0.068 * release));
     this.mahdiHand.lerp(this.saddle.localToWorld(this.palm.set(-0.24, 0.22, 0.32)), 1 - assent);
+    this.mahdiHand.add(this.palm.set(-0.075 * Math.sin(Math.PI * assent), 0, 0).applyQuaternion(this.mountTurn));
     this.saddle.localToWorld(this.brace.set(0.23, 0.22, 0.31));
     this.mahdiElbow.set(-0.28, -1, -0.33).applyQuaternion(this.mountTurn);
     this.rightPalmNormal.set(-0.74, -0.66, 0).applyQuaternion(this.mountTurn);
@@ -337,22 +357,25 @@ export class BalaWoundJourney {
 
     // Cassim leaves his forearm in reach until he sees the grip fail. His
     // right palm then comes down onto Mahdi's wrist while his left holds the reins.
-    this.saddle.localToWorld(this.cassimHand.set(-0.295, lerp(0.34, 0.369, assent), lerp(0.30, 0.315, assent)));
+    this.saddle.localToWorld(this.cassimHand.set(-0.270, lerp(0.34, 0.422, assent), lerp(0.30, 0.292, assent)));
     mahdiPose.landmark('rightHand', this.mahdiHand);
-    this.palm.set(-0.023, 0.046, -0.048).applyQuaternion(this.mountTurn);
+    this.palm.set(-0.07, 0.015, -0.078).applyQuaternion(this.mountTurn);
     this.cassimHand.lerp(this.mahdiHand.add(this.palm), reachForHand);
+    // Clear the thumb before settling the fingers around the sleeve.
+    this.cassimHand.add(this.palm.set(-0.066, 0.105, 0).applyQuaternion(this.mountTurn)
+      .multiplyScalar(Math.sin(Math.PI * reachForHand)));
     this.saddle.localToWorld(this.cassimLeft.set(0.32, lerp(0.20, 0.38, reinsUp), lerp(0.22, 0.36, reinsUp)));
     if (beat === 'hand') mahdiPose.landmark('rightHand', this.gaze);
     else if (beat === 'bala') mahdiPose.landmark('head', this.gaze);
     else this.gaze.copy(balaGate).add(this.palm.set(0, 2.8, 0));
-    this.rightPalmNormal.set(lerp(-0.49, -0.23, reachForHand), 0.95, 0).applyQuaternion(this.mountTurn);
+    this.rightPalmNormal.set(lerp(-0.85, 0, reachForHand), lerp(-0.95, 1, reachForHand), 0).applyQuaternion(this.mountTurn);
     this.leftPalmNormal.set(0.7, 0.7, 0).applyQuaternion(this.mountTurn);
     this.cassimElbow.set(-0.70, -0.64, -0.12).applyQuaternion(this.mountTurn);
     this.fingerDirection.set(0, -0.22, 1).applyQuaternion(this.mountTurn);
     cassimPose.apply({
       lookAt: this.gaze,
       rightHand: {
-        target: this.cassimHand, grip: 0.18 + 0.70 * recatch, followContact: true,
+        target: this.cassimHand, grip: 0.07 + 0.23 * recatch, followContact: true,
         surfaceNormal: this.rightPalmNormal, followForearm: true, elbowToward: this.cassimElbow,
       },
       leftHand: {
@@ -373,15 +396,16 @@ export class BalaWoundJourney {
     const cassim = clamp((p - 0.55) / 0.45, 0, 1);
     const tip = pulse(p, 0.40, 0.49, 0.59);
     const shift = smoothstep(p, 0.49, 0.65);
+    const assist = smoothstep(p, 0.24, 0.40);
     this.mountRider(mahdiRider, mahdiSeat, mahdi, 0, tip, 0, dt);
-    this.mountRider(cassimRider, cassimSeat, cassim, shift, 0, pulse(p, 0.16, 0.24, 0.41), dt);
+    this.mountRider(cassimRider, cassimSeat, cassim, shift, 0, pulse(p, 0.16, 0.24, 0.41), dt, assist);
 
     // Both hands support the pelvis during the push, then travel up to steady the forward fall.
     const brace = smoothstep(p, 0.39, 0.51);
     mahdiPose.landmark('waist', this.hips);
     this.saddle.localToWorld(this.head.set(0.34, 0.30, 0.35));
-    this.cassimHand.copy(this.hips).add(this.crewOffset.set(-0.095, 0.11 + 0.20 * brace, 0.11));
-    this.cassimLeft.copy(this.hips).add(this.crewOffset.set(-0.11, 0.06 + 0.19 * brace, -0.15));
+    this.cassimHand.copy(this.hips).add(this.crewOffset.set(-0.095, 0.055 + 0.09 * brace, 0.11));
+    this.cassimLeft.copy(this.hips).add(this.crewOffset.set(-0.11, 0.025 + 0.11 * brace, -0.15));
     const transfer = smoothstep(p, 0.51, 0.68);
     this.cassimHand.lerp(this.saddle.localToWorld(this.palm.set(0.20, 0.09, -0.24)), transfer);
     this.cassimLeft.lerp(this.saddle.localToWorld(this.palm.set(0.16, 0.07, 0.17)), transfer);
@@ -390,8 +414,8 @@ export class BalaWoundJourney {
     this.cassimLeft.lerp(this.saddle.localToWorld(this.palm.set(0.32, 0.20, 0.22)), settle);
     cassimPose.apply({
       lookAt: p < 0.55 ? mahdiPose.landmark('head', this.gaze) : this.head,
-      rightHand: { target: this.cassimHand, grip: 0.42 - 0.24 * settle },
-      leftHand: { target: this.cassimLeft, grip: 0.40 },
+      rightHand: { target: this.cassimHand, followContact: true, grip: 0.42 - 0.24 * settle },
+      leftHand: { target: this.cassimLeft, followContact: true, grip: 0.40 },
       torsoLean: 0.12 - 0.09 * settle,
     }, dt);
 
@@ -416,16 +440,25 @@ export class BalaWoundJourney {
     this.reins.lerp(this.leadOnGround, 1 - smoothstep(p, 0.68, 0.91));
   }
 
-  private mountRider(rider: Rider, seat: THREE.Vector3, p: number, shift: number, tip: number, load: number, dt: number): void {
-    const lift = smoothstep(p, 0.26, 0.61);
-    const swing = smoothstep(p, 0.51, 0.90);
+  private mountRider(rider: Rider, seat: THREE.Vector3, p: number, shift: number, tip: number, load: number, dt: number, assist = 0): void {
+    const front = seat === mahdiSeat;
+    // Transfer weight over the stirrup during extension, before the free leg crosses.
+    const lift = front ? smoothstep(p, 0.28, 0.71) : smoothstep(p, 0.26, 0.61);
+    const swing = front ? smoothstep(p, 0.35, 0.91) : smoothstep(p, 0.51, 0.90);
     const stirrup = smoothstep(p, 0.10, 0.29);
     const standing = this.travel[0].heading - 2.04;
     const onSeat = smoothstep(p, 0.45, 0.99);
-    this.saddle.localToWorld(this.seat.set(lerp(0.57, seat.x, swing), seat.y + 0.29 * pulse(p, 0.26, 0.61, 0.98), seat.z - 0.10 * (1 - swing)));
+    const rise = front ? 0.17 * pulse(p, 0.30, 0.69, 0.98) : 0.29 * pulse(p, 0.26, 0.61, 0.98);
+    this.saddle.localToWorld(this.seat.set(lerp(0.57, seat.x, swing), seat.y + rise, seat.z - 0.10 * (1 - swing)));
     this.hips.copy(rider.start);
+    // Cassim steps under the load as Mahdi rises, then turns to board.
+    if (assist > 0) {
+      this.hips.x += 0.45 * assist;
+      this.hips.z += 0.13 * assist;
+      this.hips.y = lerp(this.hips.y, rider.startLeft.y + 0.655, assist);
+    }
     if (shift > 0) {
-      this.hips.lerp(this.saddle.localToWorld(this.crewOffset.set(0.68, -0.57, seat.z + 0.17)), shift);
+      this.hips.lerp(this.saddle.localToWorld(this.crewOffset.set(0.68, -0.77, seat.z + 0.17)), shift);
     }
     const crouching = rider === this.riders[0] && shift === 0;
     this.hips.y -= 0.085 * pulse(p, 0.08, 0.27, 0.55) + 0.13 * load;
@@ -435,7 +468,6 @@ export class BalaWoundJourney {
     this.poseRider(rider, this.hips, turn(turn(rider.heading, standing, prepare), this.travel[0].heading, onSeat),
       0.03 + 0.14 * pulse(p, 0.16, 0.43, 0.92) + 0.34 * tip + 0.10 * load,
       stepping ? 'Walk' : crouching ? 'Support' : 'Idle', dt, stepping ? 0.82 : 0, p);
-    const front = seat === mahdiSeat;
     const settling = smoothstep(p, 0.68, 0.99);
     if (stirrup > 0) {
       this.stirrupContact(this.stirrupTarget);
@@ -459,7 +491,11 @@ export class BalaWoundJourney {
     if (!front && p === 0) {
       const planted = 1 - smoothstep(shift, 0, 0.30);
       rider.leftLeg.apply(rider.startLeft, planted, rider.heading);
-      rider.rightLeg.apply(rider.startRight, planted, rider.heading);
+      this.stirrupTarget.copy(rider.startRight);
+      this.stirrupTarget.x = lerp(rider.startRight.x, rider.start.x + 0.51, assist);
+      this.stirrupTarget.z = lerp(rider.startRight.z, rider.start.z + 0.28, assist);
+      this.stirrupTarget.y += 0.13 * Math.sin(Math.PI * assist);
+      rider.rightLeg.apply(this.stirrupTarget, planted, rider.heading);
     }
   }
 
@@ -483,7 +519,7 @@ export class BalaWoundJourney {
     actor.root.rotation.set(pitch, heading, 0, 'YXZ');
     actor.terrainPivot.quaternion.slerp(upright, 1 - Math.exp(-13 * dt));
     const front = rider === this.riders[1];
-    if (boardPhase !== undefined && boardPhase > 0) {
+    if (boardPhase !== undefined && (front || boardPhase > 0)) {
       actor.animator.sample([[front ? 'MountCamelFront' : 'MountCamelRear', boardPhase]], dt);
     } else {
       if (motion === 'Ride') {

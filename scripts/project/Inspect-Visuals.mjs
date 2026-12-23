@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Djinns — Inspecteur Visuel & Vidéo Multimodal (sans ffmpeg)
+ * Djinns — Inspecteur Visuel & Vidéo Multimodal
  *
  * Modes :
  *   --mode showroom     Charge les 4 personnages + dromadaire via /src/engine/modelLoader.ts,
@@ -12,6 +12,8 @@
  *   --mode all          Exécute showroom puis playthrough.
  *
  * Options :
+ *   --preview              Parcours de production sur dist/ (sans sonde de collision)
+ *   --capture <mode>       deterministic (30 fps, FFmpeg) ou realtime (MediaRecorder), benchmark sans capture
  *   --out <dir>              Dossier de sortie (par défaut dans os.tmpdir(), hors dépôt)
  *   --actors <csv>           Filtre showroom : cassim,mahdi,leader,axe,camel
  *   --animator             Enregistre les transitions du moteur sur le premier personnage du showroom
@@ -29,7 +31,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { createServer } from 'vite';
+import { captureViewport, createEncoder, FPS, installFrameClock } from './frameCapture.mjs';
+import { measureFrameIntervals, startFrameMonitor } from './frameMonitor.mjs';
+import { measureWebmTiming } from './webmTiming.mjs';
+import { createServer, preview } from 'vite';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(SCRIPT_DIR, '../..');
@@ -39,6 +44,7 @@ const ALL_SEQUENCES = ['exploration-menu', 'scene11', 'battle', 'scene12'];
 function parseArgs(argv) {
   const options = {
     mode: 'showroom',
+    capture: 'deterministic',
     out: null,
     actors: [...ALL_ACTORS],
     clips: null,
@@ -60,6 +66,11 @@ function parseArgs(argv) {
       if (!['showroom', 'playthrough', 'all'].includes(options.mode)) {
         throw new Error(`Mode inconnu : ${options.mode} (attendu : showroom, playthrough ou all)`);
       }
+    } else if (arg === '--preview') {
+      options.preview = true;
+    } else if (arg === '--capture') {
+      options.capture = next();
+      if (!['deterministic', 'realtime', 'benchmark'].includes(options.capture)) throw new Error('Capture inconnue : ' + options.capture);
     } else if (arg === '--out') {
       options.out = path.resolve(next());
     } else if (arg === '--actors') {
@@ -82,7 +93,7 @@ function parseArgs(argv) {
       options.failOnCollision = true;
     } else if (arg === '--help' || arg === '-h') {
       console.log(
-        'Usage: node scripts/project/Inspect-Visuals.mjs [--mode showroom|playthrough|all] [--out <dir>] [--actors cassim,mahdi,leader,axe,camel] [--clips <csv>] [--animator] [--sequences scene11,battle,scene12] [--width 1280] [--height 720] [--fail-on-collision]',
+        'Usage: node scripts/project/Inspect-Visuals.mjs [--mode showroom|playthrough|all] [--capture deterministic|realtime|benchmark] [--preview] [--out <dir>] [--actors cassim,mahdi,leader,axe,camel] [--clips <csv>] [--animator] [--sequences scene11,battle,scene12] [--width 1280] [--height 720] [--fail-on-collision]',
       );
       process.exit(0);
     } else {
@@ -90,6 +101,12 @@ function parseArgs(argv) {
     }
   }
 
+  if (options.capture === 'benchmark' && (options.mode !== 'playthrough' || !options.preview || options.sequences)) {
+    throw new Error('Le benchmark exige --mode playthrough --preview et le parcours complet.');
+  }
+  if (options.preview && (options.mode !== 'playthrough' || options.failOnCollision)) {
+    throw new Error('--preview exige --mode playthrough sans --fail-on-collision.');
+  }
   if (!options.out) {
     options.out = path.join(os.tmpdir(), 'djinns-inspect', `${options.mode}-${Date.now()}`);
   }
@@ -448,14 +465,22 @@ const SHOWROOM_HTML = `<!doctype html>
         await new Promise(resolve => requestAnimationFrame(resolve));
         window.__djinnsRecorder.start('CharacterAnimator', { splitRatio: 0.64, limitFps: 30 });
         // Hold the opening pose while the VP9 encoder starts, before advancing the mixer.
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        const fps = window.__djinnsRecorder.fixedFps;
+        if (!fps) await new Promise(resolve => setTimeout(resolve, 2000));
+        let frame = 0;
         let last = performance.now();
         while (time < 9) {
-          const now = await new Promise(resolve => requestAnimationFrame(resolve));
-          if (now - last < 30) continue;
-          const dt = Math.min(0.05, (now - last) / 1000);
-          last = now;
-          time += dt;
+          let dt;
+          if (fps) {
+            dt = 1 / fps;
+            time = ++frame / fps;
+          } else {
+            const now = await new Promise(resolve => requestAnimationFrame(resolve));
+            if (now - last < 30) continue;
+            dt = Math.min(0.05, (now - last) / 1000);
+            last = now;
+            time += dt;
+          }
           const speed = time < 1.5 || time >= 5.2 ? 0 : time < 2.8 || time > 4.2 ? 1.1 : 4.1;
           const heading = time < 3.2 ? 0 : time < 5.8 ? 0.44 : time < 7.3 ? 2 : 0.44;
           animator.locomote(speed, heading);
@@ -475,6 +500,7 @@ const SHOWROOM_HTML = `<!doctype html>
           sideCamera.position.set(x + 3.35, 1.1, z);
           sideCamera.lookAt(x, 0.93, z);
           renderDual(mainCamera, sideCamera);
+          if (fps) await window.__djinnsRecorder.capture();
         }
         const video = await window.__djinnsRecorder.stop();
         animator.reset();
@@ -689,7 +715,10 @@ const SHOWROOM_HTML = `<!doctype html>
 
           const clip = setClip(entry, clipName, 0);
           if (!clip) continue;
-          const playDuration = Math.min(2.1, Math.max(1.25, clip.duration));
+          const fps = window.__djinnsRecorder.fixedFps;
+          const duration = Math.min(2.1, Math.max(1.25, clip.duration));
+          const playDuration = fps ? Math.ceil(duration * fps) / fps : duration;
+          let frame = 0;
           recordedClips.push({ actor: id, clip: clipName, clipDuration: Number(clip.duration.toFixed(3)), recordedSec: Number(playDuration.toFixed(2)) });
 
           const isCamel = id === 'camel';
@@ -705,10 +734,16 @@ const SHOWROOM_HTML = `<!doctype html>
           const startMs = performance.now();
           let lastMs = startMs;
           while (true) {
-            const now = await new Promise((resolve) => requestAnimationFrame(resolve));
-            const dt = Math.min(0.05, Math.max(0.001, (now - lastMs) / 1000));
-            lastMs = now;
-            const elapsed = (now - startMs) / 1000;
+            let dt, elapsed;
+            if (fps) {
+              dt = 1 / fps;
+              elapsed = ++frame / fps;
+            } else {
+              const now = await new Promise(resolve => requestAnimationFrame(resolve));
+              dt = Math.min(0.05, Math.max(0.001, (now - lastMs) / 1000));
+              lastMs = now;
+              elapsed = (now - startMs) / 1000;
+            }
             entry.mixer.update(dt);
             const blinkPulse = Math.max(0, Math.sin(elapsed * 2.1) - 0.92) / 0.08;
             const morphs = { blink: blinkPulse };
@@ -731,6 +766,7 @@ const SHOWROOM_HTML = `<!doctype html>
               entry.spec.label + ' · ' + clipName + ' (' + elapsed.toFixed(2) + 's) | Gauche: Face 3/4 · Droite: Profil',
             );
             renderDual(mainCamera, sideCamera);
+            if (fps) await window.__djinnsRecorder.capture();
             if (elapsed >= playDuration) break;
           }
         }
@@ -784,7 +820,7 @@ function createInspectVitePlugin() {
   };
 }
 
-const INIT_RECORDER_SCRIPT = () => {
+const INIT_RECORDER_SCRIPT = (fixedFps) => {
   // Ensure WebGL canvases keep their drawing buffer so 2D compositing captures every frame cleanly.
   const originalGetContext = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function patchedGetContext(type, attrs) {
@@ -834,7 +870,8 @@ const INIT_RECORDER_SCRIPT = () => {
       ctx.fillRect(0, 0, recordCanvas.width, recordCanvas.height);
       try {
         ctx.drawImage(src, 0, 0, recordCanvas.width, recordCanvas.height);
-      } catch {
+      } catch (error) {
+        if (fixedFps) throw error;
         // Ignore transient resize frame
       }
       if (splitRatio) {
@@ -857,10 +894,17 @@ const INIT_RECORDER_SCRIPT = () => {
       }
       frameCount += 1;
     }
-    rafId = requestAnimationFrame(drawFrame);
+    if (!fixedFps) rafId = requestAnimationFrame(drawFrame);
   }
 
   window.__djinnsRecorder = {
+    fixedFps,
+    async capture() {
+      const before = frameCount;
+      drawFrame();
+      if (frameCount !== before + 1) throw new Error('Rendu du showroom manquant.');
+      await window.__writeFrame(recordCanvas.toDataURL('image/jpeg', 0.96).split(',')[1]);
+    },
     start(initialLabel = '', options = {}) {
       if (active) throw new Error('Recorder already active');
       const w = options.width || window.innerWidth || 1280;
@@ -876,6 +920,11 @@ const INIT_RECORDER_SCRIPT = () => {
       chunks = [];
       frameCount = 0;
       startedAt = performance.now();
+      if (fixedFps) {
+        intervalMs = 0;
+        active = true;
+        return;
+      }
       selectedMime = pickMimeType();
       const stream = recordCanvas.captureStream(30);
       recorder = new MediaRecorder(stream, {
@@ -899,6 +948,10 @@ const INIT_RECORDER_SCRIPT = () => {
     },
 
     async stop() {
+      if (fixedFps && active) {
+        active = false;
+        return { frames: frameCount, fixed: true };
+      }
       if (!active || !recorder) return null;
       active = false;
       cancelAnimationFrame(rafId);
@@ -931,27 +984,33 @@ const INIT_RECORDER_SCRIPT = () => {
   };
 };
 
-async function saveRecordedVideo(outputDir, fileName, videoPayload, report) {
-  if (!videoPayload || !videoPayload.base64) return null;
+async function saveRecordedVideo(outputDir, fileName, payload, report, encoder) {
   const fullPath = path.join(outputDir, fileName);
-  const buffer = Buffer.from(videoPayload.base64, 'base64');
-  await writeFile(fullPath, buffer);
-  const sizeMB = Number((buffer.length / (1024 * 1024)).toFixed(2));
+  let bytes, timing;
+  if (payload?.fixed) {
+    if (!encoder) throw new Error('Séquence vide : ' + fileName);
+    const result = await encoder.finish();
+    if (result.frames !== payload.frames) throw new Error('Nombre de rendus incorrect : ' + fileName);
+    ({ bytes, timing } = result);
+  } else {
+    if (!payload?.base64) throw new Error('Enregistrement absent : ' + fileName);
+    const buffer = Buffer.from(payload.base64, 'base64');
+    await writeFile(fullPath, buffer);
+    bytes = buffer.length;
+    timing = measureWebmTiming(buffer);
+  }
   const entry = {
-    file: fileName,
-    path: fullPath,
-    bytes: buffer.length,
-    sizeMB,
-    durationMs: videoPayload.durationMs,
-    frames: videoPayload.frames,
-    mimeType: videoPayload.mimeType,
+    file: fileName, path: fullPath, bytes, sizeMB: Number((bytes / 1048576).toFixed(2)),
+    durationMs: timing.durationMs ?? payload.durationMs, frames: timing.frameCount,
+    submittedFrames: payload.frames, timing, mimeType: payload.mimeType ?? 'video/webm;codecs=vp9',
   };
   report.videos.push(entry);
-  console.log(`  [VIDEO] ${fileName} (${sizeMB} Mo, ${(videoPayload.durationMs / 1000).toFixed(1)}s, ${videoPayload.frames} frames)`);
+  console.log(`  [VIDEO] ${fileName} (${entry.frames} images, ${timing.averageFps.toFixed(2)} fps, écart max ${timing.maxGapMs} ms)`);
   return entry;
 }
 
 async function saveScreenshot(page, outputDir, fileName, report) {
+  if (report.capture === 'benchmark') return;
   const fullPath = path.join(outputDir, fileName);
   const buffer = await page.screenshot({ path: fullPath, type: 'png' });
   const entry = { file: fileName, path: fullPath, bytes: buffer.length };
@@ -993,7 +1052,14 @@ async function runShowroom(browser, baseUrl, options, report) {
   console.log(`\n=== Mode SHOWROOM (${options.actors.join(', ')}) ===`);
   const context = await browser.newContext({ viewport: { width: options.width, height: options.height } });
   const page = await context.newPage();
-  await page.addInitScript(INIT_RECORDER_SCRIPT);
+  const fixed = options.capture === 'deterministic';
+  await page.addInitScript(INIT_RECORDER_SCRIPT, fixed ? FPS : 0);
+  let encoder;
+  let fileName;
+  if (fixed) await page.exposeFunction('__writeFrame', async data => {
+    encoder ??= createEncoder(path.join(options.out, fileName));
+    await encoder.write(Buffer.from(data, 'base64'));
+  });
   attachPageTelemetry(page, report);
 
   try {
@@ -1009,9 +1075,11 @@ async function runShowroom(browser, baseUrl, options, report) {
     }
 
     if (options.animator) {
+      fileName = 'showroom-animator.webm';
       const { video, states } = await page.evaluate(() => window.__showroom.recordAnimator());
       report.animatorStates = states;
-      await saveRecordedVideo(options.out, 'showroom-animator.webm', video, report);
+      await saveRecordedVideo(options.out, fileName, video, report, encoder);
+      encoder = undefined;
     }
     await page.evaluate(() => window.__showroom.renderLineup('front'));
     await page.waitForTimeout(80);
@@ -1056,15 +1124,18 @@ async function runShowroom(browser, baseUrl, options, report) {
       }
     }
 
+    fileName = 'showroom-motion.webm';
     const motion = await page.evaluate(
       ({ actors, clips }) => window.__showroom.recordMotionShowcase(actors, clips),
       { actors: options.actors, clips: options.clips },
     );
     if (motion?.video) {
       report.showroomRecordedClips = motion.recordedClips;
-      await saveRecordedVideo(options.out, 'showroom-motion.webm', motion.video, report);
+      await saveRecordedVideo(options.out, fileName, motion.video, report, encoder);
+      encoder = undefined;
     }
   } finally {
+    encoder?.abort();
     await context.close();
   }
 }
@@ -1177,8 +1248,11 @@ async function runPlaythrough(browser, baseUrl, options, report) {
 
   const context = await browser.newContext({ viewport: { width: options.width, height: options.height } });
   const page = await context.newPage();
-  await page.addInitScript(INIT_RECORDER_SCRIPT);
+  const fixed = options.capture === 'deterministic';
+  const benchmark = options.capture === 'benchmark';
+  if (!benchmark) await page.addInitScript(INIT_RECORDER_SCRIPT, fixed ? FPS : 0);
   attachPageTelemetry(page, report);
+  let encoder;
 
   try {
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
@@ -1186,6 +1260,8 @@ async function runPlaythrough(browser, baseUrl, options, report) {
     await newGameBtn.waitFor({ state: 'visible', timeout: 20_000 });
     await saveScreenshot(page, options.out, 'playthrough-title.png', report);
 
+    const step = fixed ? await installFrameClock(page) : null;
+    const cdp = fixed ? await context.newCDPSession(page) : null;
     // Optional direct jump on TitleScreen (Phase 5.2+) when targeting a single non-opening sequence
     if (targetSequences.size === 1 && targetSequences.has('battle')) {
       const battleBtn = page.getByRole('button', { name: /Combat/i });
@@ -1207,8 +1283,9 @@ async function runPlaythrough(browser, baseUrl, options, report) {
 
     await page.locator('main.game-viewport[data-scene-status="ready"]').waitFor({ state: 'visible', timeout: 35_000 });
     const hasDesertColliders = existsSync(path.join(PROJECT_ROOT, 'src/core/exploration/desertColliders.ts'));
-    await installCollisionMonitor(page, hasDesertColliders);
+    if (!options.preview) await installCollisionMonitor(page, hasDesertColliders);
 
+    if (benchmark) await page.evaluate(startFrameMonitor);
     let activeSeq = null;
     let beatIndex = 0;
     let lastBeatKey = '';
@@ -1218,23 +1295,50 @@ async function runPlaythrough(browser, baseUrl, options, report) {
     let explorationTested = false;
     const maxPlaythroughMs = 210_000;
     const startedMs = Date.now();
+    let phase;
+    let ticks = 0;
+    let sequenceFrames = 0;
+    const elapsed = () => fixed ? ticks * 1000 / FPS : Date.now() - startedMs;
+
+    async function wait(ms) {
+      if (!fixed) return page.waitForTimeout(ms);
+      const count = Math.ceil(ms * FPS / 1000);
+      for (let i = 0; i < count; i++) {
+        const nextPhase = await step();
+        ticks++;
+        if (activeSeq) {
+          await captureViewport(cdp, encoder);
+          sequenceFrames++;
+        }
+        if (phase !== nextPhase) break;
+      }
+    }
 
     async function switchSequenceVideo(nextSeq, initialLabel) {
+      if (benchmark) {
+        if (nextSeq) completedSequences.add(nextSeq);
+        return;
+      }
       if (activeSeq === nextSeq) return;
       if (activeSeq) {
-        const video = await page.evaluate(() => window.__djinnsRecorder.stop());
-        await saveRecordedVideo(options.out, `${activeSeq}.webm`, video, report);
+        const video = fixed ? { fixed: true, frames: sequenceFrames }
+          : await page.evaluate(() => window.__djinnsRecorder.stop());
+        await saveRecordedVideo(options.out, `${activeSeq}.webm`, video, report, encoder);
+        encoder = undefined;
         completedSequences.add(activeSeq);
       }
       activeSeq = nextSeq;
       if (activeSeq && targetSequences.has(activeSeq)) {
-        await page.evaluate((lbl) => window.__djinnsRecorder.start(lbl), initialLabel);
+        if (fixed) {
+          encoder = createEncoder(path.join(options.out, activeSeq + '.webm'));
+          sequenceFrames = 0;
+        } else await page.evaluate((lbl) => window.__djinnsRecorder.start(lbl), initialLabel);
       } else {
         activeSeq = null;
       }
     }
 
-    while (Date.now() - startedMs < maxPlaythroughMs) {
+    while (elapsed() < maxPlaythroughMs) {
       const state = await page.evaluate(() => {
         const vp = document.querySelector('main.game-viewport');
         if (!vp) return null;
@@ -1248,7 +1352,8 @@ async function runPlaythrough(browser, baseUrl, options, report) {
         throw new Error(`Scène en état invalide pendant le playthrough : ${JSON.stringify(state)}`);
       }
 
-      const elapsedSec = ((Date.now() - startedMs) / 1000).toFixed(1);
+      phase = state.phase;
+      const elapsedSec = (elapsed() / 1000).toFixed(1);
 
       if (state.phase === 'complete') {
         await switchSequenceVideo(null, '');
@@ -1256,31 +1361,37 @@ async function runPlaythrough(browser, baseUrl, options, report) {
         break;
       }
 
+      if (state.phase === 'intro') {
+        await switchSequenceVideo('exploration-menu', 'Arrivée');
+        await wait(100);
+        continue;
+      }
+
       if (state.phase === 'exploration') {
         await switchSequenceVideo('exploration-menu', `Exploration & Menus · t=${elapsedSec}s`);
-        if (activeSeq) {
+        if (activeSeq && !fixed) {
           await page.evaluate((lbl) => window.__djinnsRecorder.setLabel(lbl), `Exploration · t=${elapsedSec}s`);
         }
         if (!explorationTested) {
           explorationTested = true;
           await page.keyboard.down('KeyW');
-          await page.waitForTimeout(900);
+          await wait(900);
           await saveScreenshot(page, options.out, 'exploration-walk.png', report);
           await page.keyboard.up('KeyW');
 
           await page.keyboard.press('Tab');
-          await page.waitForTimeout(400);
+          await wait(400);
           await saveScreenshot(page, options.out, 'menu-principal.png', report);
           const soulLinkTab = page.getByRole('button', { name: /Lien d.âme/i });
           if (await soulLinkTab.count() > 0 && await soulLinkTab.first().isVisible()) {
             await soulLinkTab.first().click();
-            await page.waitForTimeout(350);
+            await wait(350);
             await saveScreenshot(page, options.out, 'menu-soul-link.png', report);
           }
           await page.keyboard.press('Escape');
-          await page.waitForTimeout(200);
+          await wait(200);
           await page.keyboard.press('Escape');
-          await page.waitForTimeout(250);
+          await wait(250);
           if (targetSequences.size === 1 && targetSequences.has('exploration-menu')) {
             await switchSequenceVideo(null, '');
             break;
@@ -1288,7 +1399,7 @@ async function runPlaythrough(browser, baseUrl, options, report) {
         }
         // Advance along the canyon path toward the lay-by trigger
         await page.keyboard.down('KeyW');
-        await page.waitForTimeout(600);
+        await wait(600);
         await page.keyboard.up('KeyW');
         continue;
       }
@@ -1299,7 +1410,7 @@ async function runPlaythrough(browser, baseUrl, options, report) {
           break;
         }
         await switchSequenceVideo(seqName, `${seqName} · ${state.beat}`);
-        if (activeSeq) {
+        if (activeSeq && !fixed) {
           await page.evaluate((lbl) => window.__djinnsRecorder.setLabel(lbl), `${seqName} · ${state.beat} · t=${elapsedSec}s`);
         }
 
@@ -1308,7 +1419,7 @@ async function runPlaythrough(browser, baseUrl, options, report) {
           lastBeatKey = beatKey;
           beatIndex += 1;
           if (targetSequences.has(seqName)) {
-            await page.waitForTimeout(300);
+            await wait(300);
             const padded = String(beatIndex).padStart(2, '0');
             await saveScreenshot(page, options.out, `${seqName}-${padded}-${state.beat}.png`, report);
           }
@@ -1316,10 +1427,10 @@ async function runPlaythrough(browser, baseUrl, options, report) {
 
         const advanceBtn = page.locator('.opening-dialogue-advance[aria-disabled="false"]');
         if (await advanceBtn.count() > 0 && await advanceBtn.first().isVisible()) {
-          await page.waitForTimeout(220);
+          await wait(220);
           await advanceBtn.first().click();
         } else {
-          await page.waitForTimeout(180);
+          await wait(180);
         }
         continue;
       }
@@ -1330,7 +1441,7 @@ async function runPlaythrough(browser, baseUrl, options, report) {
           break;
         }
         await switchSequenceVideo('battle', `Combat · t=${elapsedSec}s`);
-        if (activeSeq) {
+        if (activeSeq && !fixed) {
           await page.evaluate((lbl) => window.__djinnsRecorder.setLabel(lbl), `Combat Focus Time Battle · t=${elapsedSec}s`);
         }
 
@@ -1344,14 +1455,14 @@ async function runPlaythrough(browser, baseUrl, options, report) {
             break;
           }
           await victoryBtn.first().click();
-          await page.waitForTimeout(600);
+          await wait(600);
           continue;
         }
 
         const retryBtn = page.locator('.battle-result button', { hasText: /Réessayer/i });
         if (await retryBtn.count() > 0 && await retryBtn.first().isVisible()) {
           await retryBtn.first().click();
-          await page.waitForTimeout(600);
+          await wait(600);
           continue;
         }
 
@@ -1363,30 +1474,38 @@ async function runPlaythrough(browser, baseUrl, options, report) {
             const abilityBtn = page.locator('button[data-battle-command="ability"]');
             if (await abilityBtn.count() > 0 && await abilityBtn.first().isVisible()) {
               await abilityBtn.first().hover();
-              await page.waitForTimeout(200);
+              await wait(200);
               await saveScreenshot(page, options.out, 'battle-focus-preview.png', report);
             }
           }
           await attackBtn.first().click();
-          await page.waitForTimeout(450);
+          await wait(450);
           if (!battleActionCaptured && targetSequences.has('battle')) {
             battleActionCaptured = true;
             await saveScreenshot(page, options.out, 'battle-action.png', report);
           }
         } else {
-          await page.waitForTimeout(220);
+          await wait(220);
         }
         continue;
       }
 
-      await page.waitForTimeout(200);
+      await wait(200);
     }
 
     if (activeSeq) {
       await switchSequenceVideo(null, '');
     }
 
+    if (benchmark) {
+      const { intervals, renderer, slowFrames } = await page.evaluate(() => window.__frameMonitor());
+      report.benchmark = { renderer, phases: measureFrameIntervals(intervals), slowFrames };
+    }
     report.playthroughSequences = [...completedSequences];
+    if (elapsed() >= maxPlaythroughMs) throw new Error('Délai du parcours dépassé.');
+    for (const name of targetSequences) {
+      if (!completedSequences.has(name)) throw new Error('Séquence non enregistrée : ' + name);
+    }
     report.rockCollisions = await page.evaluate(() => window.__djinnsCollisionMonitor?.stop() ?? null);
     if (report.rockCollisions) {
       console.log(
@@ -1399,6 +1518,7 @@ async function runPlaythrough(browser, baseUrl, options, report) {
       }
     }
   } finally {
+    encoder?.abort();
     await context.close();
   }
 }
@@ -1410,6 +1530,8 @@ async function main() {
 
   const report = {
     mode: options.mode,
+    capture: options.capture,
+    preview: Boolean(options.preview),
     outputDir: options.out,
     timestamp: new Date().toISOString(),
     browser: executablePath,
@@ -1432,7 +1554,10 @@ async function main() {
   console.log(`Navigateur : ${executablePath}`);
 
   const freePort = await findFreePort();
-  const viteServer = await createServer({
+  const viteServer = options.preview ? await preview({
+    root: PROJECT_ROOT, logLevel: 'error',
+    preview: { host: '127.0.0.1', port: freePort, strictPort: true },
+  }) : await createServer({
     root: PROJECT_ROOT,
     logLevel: 'error',
     server: {
@@ -1445,7 +1570,7 @@ async function main() {
 
   let browser = null;
   try {
-    await viteServer.listen();
+    if (!options.preview) await viteServer.listen();
     const address = viteServer.httpServer?.address();
     const port = typeof address === 'object' && address ? address.port : 5173;
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -1471,6 +1596,9 @@ async function main() {
     if (options.mode === 'playthrough' || options.mode === 'all') {
       await runPlaythrough(browser, baseUrl, options, report);
     }
+  } catch (error) {
+    report.failure = String(error);
+    console.error(error);
   } finally {
     if (browser) await browser.close();
     await viteServer.close();
@@ -1481,7 +1609,7 @@ async function main() {
     report.consoleErrors.length === 0
     && report.pageErrors.length === 0
     && report.httpErrors.length === 0
-    && !collisionFail;
+    && !report.failure && !collisionFail;
 
   const reportPath = path.join(options.out, 'report.json');
   await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');

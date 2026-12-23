@@ -49,7 +49,7 @@ it.each([16 / 9, 1, 390 / 844])('frames the active shoulder and chosen enemy at 
   }
 });
 
-it('pivots smoothly and only masks intervening silhouettes', () => {
+it('pivots smoothly and rises over an intervening silhouette', () => {
   const camera = new PerspectiveCamera(50, 16 / 9);
   const shot = new BalaBattleCamera(camera, false);
   shot.reset(center);
@@ -60,9 +60,42 @@ it('pivots smoothly and only masks intervening silhouettes', () => {
   for (let i = 0; i < 80; i++) shot.update(1 / 60, null, henchman, cassim);
   expect(first).toBeGreaterThan(0);
   expect(first).toBeLessThan(camera.position.distanceTo(before) / 3);
-  expect(shot.obscures(camera.position.clone().lerp(henchman, 0.6), henchman)).toBe(true);
-  expect(shot.obscures(camera.position.clone().lerp(henchman, 1.2), henchman)).toBe(false);
-  expect(shot.obscures(captain, henchman)).toBe(false);
+  const baseline = camera.position.clone();
+  const obstacle = baseline.clone().lerp(henchman, 0.55).setY(0);
+  shot.reset(center, [cassim, henchman, obstacle]);
+  for (let i = 0; i < 80; i++) shot.update(1 / 60, null, henchman, cassim);
+  expect(camera.position.y).toBeGreaterThan(baseline.y + 0.5);
+  obstacle.copy(henchman).lerp(baseline, -0.5);
+  for (let i = 0; i < 80; i++) shot.update(1 / 60, null, henchman, cassim);
+  expect(camera.position.distanceTo(baseline)).toBeLessThan(0.001);
+});
+
+it.each([16 / 9, 390 / 844])('shows the left hand from the side for both calame targets at aspect %s', aspect => {
+  const camera = new PerspectiveCamera(50, aspect);
+  const shot = new BalaBattleCamera(camera, false);
+  for (const target of [captain, henchman]) {
+    shot.reset(center, [cassim, mahdi, captain, henchman]);
+    const axis = target.clone().sub(cassim).normalize();
+    const actor = target.clone().addScaledVector(axis, -0.88);
+    const beat: BattleCameraBeat = {
+      actor, target, origin: cassim, progress: 0.53, impact: 0.53, kind: 'ability', player: true, calame: true,
+    };
+    shot.update(1 / 30, beat);
+    camera.updateMatrixWorld();
+    const right = axis.clone().cross(camera.up);
+    expect(camera.position.clone().sub(actor).dot(right)).toBeLessThan(-1.7);
+    for (const point of [actor, target]) {
+      const chest = point.clone().setY(1.2).project(camera);
+      expect(Math.abs(chest.x)).toBeLessThan(0.85);
+      expect(Math.abs(chest.y)).toBeLessThan(0.5);
+    }
+    const reduced = new PerspectiveCamera(50, aspect);
+    const still = new BalaBattleCamera(reduced, true);
+    still.reset(center);
+    const before = reduced.position.clone();
+    still.update(1 / 30, beat);
+    expect(reduced.position.distanceTo(before)).toBeLessThan(0.001);
+  }
 });
 
 it('returns from a strike to the same view of the two rows', () => {

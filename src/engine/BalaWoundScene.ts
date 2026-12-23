@@ -30,10 +30,10 @@ export class BalaWoundScene {
 
   public enter(beat: Scene12Beat): void {
     if (beat === this.beat) return;
+    if (beat === 'mount') this.journey.beginBoarding();
     this.beat = beat;
     this.elapsed = 0;
     this.finished = false;
-    if (beat === 'mount') this.groundActing.release();
   }
 
   public update(dt: number): string {
@@ -43,6 +43,8 @@ export class BalaWoundScene {
     const progress = duration === undefined ? 0 : this.elapsed / duration;
     this.retreat.update(beat, progress, dt);
     if (beat === 'mount' || beat === 'bala' || beat === 'departure' || beat === 'crest' || beat === 'hand') {
+      // The support shot is still rendered on the tick that enters mount.
+      if (beat === 'mount') this.groundActing.release();
       this.journey.update(beat, this.elapsed, progress, dt);
     } else {
       this.journey.settleCamp(dt);

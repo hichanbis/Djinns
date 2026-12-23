@@ -8,6 +8,7 @@ export interface BattleCameraBeat {
   impact: number;
   kind: 'attack' | 'ability' | 'guard' | 'heal';
   player: boolean;
+  calame?: boolean;
 }
 
 const { lerp, smoothstep } = THREE.MathUtils;
@@ -23,10 +24,14 @@ export class BalaBattleCamera {
   private readonly sight = new THREE.Vector3();
   private readonly obstruction = new THREE.Vector3();
   private aspect = 0;
+  private insert = false;
+  private participants: readonly THREE.Vector3[] = [];
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly reducedMotion: boolean) {}
 
-  public reset(center: THREE.Vector3): void {
+  public reset(center: THREE.Vector3, participants: readonly THREE.Vector3[] = []): void {
+    this.participants = participants;
+    this.insert = false;
     this.center.copy(center);
     this.aspect = 0;
     this.update(0, null);
@@ -55,7 +60,24 @@ export class BalaBattleCamera {
       this.aimGoal.y += 1.06;
     }
 
-    const resized = aspect !== this.aspect;
+    // Cassim strikes with the far hand. Cut to the other side for the
+    // thrust, staying inside the opposite row rather than flying through it.
+    const insert = !!beat?.calame && !this.reducedMotion && beat.progress >= beat.impact - 0.19
+      && beat.progress < beat.impact + 0.15;
+    if (insert) {
+      this.axis.subVectors(beat.target, beat.actor).setY(0).normalize();
+      this.right.crossVectors(this.axis, THREE.Object3D.DEFAULT_UP);
+      this.aimGoal.copy(beat.actor).lerp(beat.target, 0.53);
+      this.aimGoal.y += 1.31;
+      this.positionGoal.copy(this.aimGoal).addScaledVector(this.right, -2.03 - portrait * 0.65);
+      this.positionGoal.y += 0.30;
+    } else {
+      const subject = beat?.actor ?? active;
+      const focus = beat?.target ?? commandTarget;
+      if (subject && focus) this.clearForeground(subject, focus);
+    }
+    const resized = aspect !== this.aspect || this.insert !== insert;
+    this.insert = insert;
     const response = beat ? 13 : 10;
     const blend = resized || this.reducedMotion ? 1 : 1 - Math.exp(-response * Math.min(dt, 0.1));
     this.aspect = aspect;
@@ -72,15 +94,26 @@ export class BalaBattleCamera {
     }
   }
 
-  /** A nonparticipant only obstructs a shot when in front of its subject. */
-  public obscures(extra: THREE.Vector3, subject: THREE.Vector3): boolean {
-    this.sight.subVectors(subject, this.camera.position).setY(0);
-    this.obstruction.subVectors(extra, this.camera.position).setY(0);
-    const depth = this.obstruction.dot(this.sight) / Math.max(this.sight.lengthSq(), 0.001);
-    if (depth <= 0 || depth >= 1) return false;
-    const clearance = this.obstruction.addScaledVector(this.sight, -depth).length();
-    return clearance < 0.72 + 0.30 * (1 - depth);
+  /** Lift the shot over intervening silhouettes without hiding actors. */
+  private clearForeground(actor: THREE.Vector3, target: THREE.Vector3): void {
+    let lift = 0;
+    for (const extra of this.participants) {
+      if (extra === actor || extra === target) continue;
+      lift = Math.max(lift, this.clearanceLift(extra, actor), this.clearanceLift(extra, target));
+    }
+    this.positionGoal.y += lift;
+  }
 
+  private clearanceLift(extra: THREE.Vector3, subject: THREE.Vector3): number {
+    this.sight.subVectors(subject, this.positionGoal).setY(0);
+    this.obstruction.subVectors(extra, this.positionGoal).setY(0);
+    const depth = this.obstruction.dot(this.sight) / Math.max(this.sight.lengthSq(), 0.001);
+    if (depth <= 0 || depth >= 1) return 0;
+    const distance = this.obstruction.addScaledVector(this.sight, -depth).length();
+    const weight = (1 - smoothstep(distance, 0.35, 0.95)) * smoothstep(depth, 0, 0.15)
+      * (1 - smoothstep(depth, 0.82, 1));
+    const height = lerp(this.positionGoal.y, subject.y + 1.05, depth);
+    return weight * THREE.MathUtils.clamp((extra.y + 1.90 - height) / (1 - depth), 0, 2.4);
   }
 
   private frameAction(beat: BattleCameraBeat | null, portrait: number, wide: number, horizontalFrustum: number): void {

@@ -552,7 +552,7 @@ body,
 .road-marker:has(p) { color: var(--parchment); background: #10182df5; padding: 1rem; border: 1px solid var(--gold); }
 .road-marker h2 { font: 1.3rem Georgia,serif; color: var(--gold-bright); }
 .road-marker p { margin: .75rem 0; font-size: .9rem; }
-.game-viewport:is([data-phase="exploration"],[data-beat="return"]) .canvas-host { animation: road-fade .48s ease-out; }
+.game-viewport[data-beat="return"] .canvas-host { animation: road-fade .48s ease-out; }
 @keyframes road-fade { from { opacity: 0; } }
 @media (any-pointer: coarse), (max-width: 650px) {
   .road-guide { top: calc(var(--hud-top) + 3.4rem); bottom: auto; padding: .4rem 1.8rem .4rem .65rem; }
@@ -560,5 +560,5 @@ body,
   .road-guide span, .road-menu kbd, .road-marker kbd { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .game-viewport:is([data-phase="exploration"],[data-beat="return"]) .canvas-host { animation: none; }
+  .game-viewport[data-beat="return"] .canvas-host { animation: none; }
 }

@@ -57,6 +57,7 @@ from djinns_rig_pipeline import (
     import_prepared_prop,
     load_mocap_take,
     make_relaxed_hand_pose,
+    seat_handle,
     make_weapon_grip_pose,
     measure_sole_floor,
     mixamo,
@@ -728,6 +729,7 @@ def main() -> None:
 
     soles = find_sole_vertices(body, rig)
     rest_pose = PoseSample(rest_rotations(rig), Vector())
+    seat_handle(rig, sword, "Right", 0.031, 0.018)
     relaxed_fingers = make_relaxed_hand_pose(rig, rest_pose, curl_rad=0.22)
     weapon_fingers = make_weapon_grip_pose(rig, rest_pose, sides=("Right",))
 

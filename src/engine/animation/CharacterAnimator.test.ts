@@ -55,6 +55,28 @@ describe('CharacterAnimator', () => {
     expect(walk.time / 2).toBeCloseTo(run.time);
   });
 
+  it('keeps phase over a short stop, settles on a sustained stop and turns immediately', () => {
+    const { animator, events } = fixture();
+    animator.locomote(4.1, 0);
+    animator.update(0.31);
+    animator.locomote(0, 0);
+    for (let frame = 0; frame < 5; frame++) animator.update(1 / 30);
+    expect(animator.state.clip).toBe('Walk');
+    expect(animator.action!.time).toBeCloseTo(0.62);
+    expect(events).toHaveLength(0);
+    animator.locomote(4.1, 0);
+    animator.update(0.04);
+    expect(animator.action!.time).toBeCloseTo(0.35);
+    animator.locomote(0, 0);
+    animator.update(0.2);
+    expect(animator.state.clip).toBe('Idle');
+    animator.locomote(1, 0);
+    animator.update(0.1);
+    animator.locomote(0, Math.PI / 2);
+    animator.update(1 / 30);
+    expect(animator.state.clip).toBe('TurnLeft90');
+  });
+
   it.each([1, -1])('turns only past 50 degrees, then retains heading (%i)', sign => {
     const { root, animator } = fixture();
     animator.locomote(0, sign * MathUtils.degToRad(50));

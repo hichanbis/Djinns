@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { scene11Timeline, type Scene11Beat } from '../core/exploration/opening';
-import { BalaCinematicActing, retargetBalaMotion } from './BalaCinematicActing';
+import { prepareListeningPose, BalaCinematicActing, retargetBalaMotion } from './BalaCinematicActing';
 import type { BalaCinematicProps } from './BalaCinematicProps';
 import { BalaOpeningCamera } from './BalaOpeningCamera';
 import { balaGate } from './BalaSkyline';
@@ -18,6 +18,8 @@ interface Direction {
 const { smoothstep, lerp } = THREE.MathUtils;
 const point = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const up = point(0, 1, 0);
+const gripAt = 0.46;
+const reinTaken = 0.38;
 const captainRelease = 10 / 48;
 const leaveTreeAt = 0.21;
 
@@ -47,6 +49,10 @@ export class BalaOpeningScene {
   private readonly purse: THREE.Object3D;
   private readonly sword?: THREE.Object3D;
   private readonly stowedSword?: THREE.Object3D;
+  private readonly swordGrip = new THREE.Vector3();
+  private readonly drawRotation = new THREE.Quaternion();
+  private readonly wristRotation = new THREE.Quaternion();
+  private readonly bladeAngles = new THREE.Euler();
   private beat: Scene11Beat = 'arrival';
   private time = 0;
   private finished = false;
@@ -62,17 +68,22 @@ export class BalaOpeningScene {
     private readonly direct: Direction,
     reducedMotion: boolean,
   ) {
+    prepareListeningPose(cassim.clips);
+    prepareListeningPose(mahdi.clips);
     this.actors = [cassim, mahdi, captain, guard];
-    this.acting = this.actors.map(({ terrainPivot }) => new BalaCinematicActing(terrainPivot.children[0]));
+    this.acting = this.actors.map(actor => new BalaCinematicActing(
+      actor.terrainPivot.children[0],
+      actor === cassim || actor === mahdi ? actor.clips.get('BattleIdle') : undefined,
+    ));
     this.shot = new BalaOpeningCamera(camera, reducedMotion);
     this.purse = props.attachPurse(mahdi.root);
     this.sword = cassim.root.getObjectByName('BattleSword');
     if (this.sword) {
       this.stowedSword = this.sword.clone();
       this.stowedSword.name = 'OpeningStowedSword';
-      this.stowedSword.position.set(-0.2, 0.79, 0.035);
+      this.stowedSword.position.set(-0.31, 0.84, 0.10);
       this.stowedSword.scale.copy(this.sword.getWorldScale(point(0, 0, 0)));
-      this.stowedSword.rotation.set(0.16, -0.12, -0.26);
+      this.stowedSword.rotation.set(0.16, 0.58, -0.10);
       cassim.root.add(this.stowedSword);
     }
 
@@ -120,7 +131,9 @@ export class BalaOpeningScene {
     mahdi.animator.setSpeaking(speaking && speaker === 'Mahdi');
     this.captain.animator.setSpeaking(speaking && speaker === 'Homme d’Al Ras');
     cassim.animator.setExpression('serious');
-    mahdi.animator.setExpression(['relief', 'banter', 'new-city', 'fresh-start'].includes(beat) ? 'smile' : 'serious');
+    const smiles = ['relief', 'banter', 'new-city', 'gravel', 'fresh-start'].includes(beat)
+      || beat === 'ridge' && this.time > 0.45;
+    mahdi.animator.setExpression(smiles ? 'smile' : 'serious');
     this.captain.animator.setExpression('serious');
     const previous = this.time;
     this.time += dt;
@@ -156,7 +169,7 @@ export class BalaOpeningScene {
     }
     this.stageAttackers(progress, dt);
     if (!riding) this.stageActing(progress, dt);
-    const drawn = beat === 'warning' || beat === 'battle-reframe' || beat === 'protect' && progress > 0.59;
+    const drawn = beat === 'warning' || beat === 'battle-reframe' || beat === 'protect' && progress >= gripAt;
     if (this.sword) this.sword.visible = drawn;
     if (this.stowedSword) this.stowedSword.visible = !drawn;
     this.sound(previous);
@@ -185,16 +198,18 @@ export class BalaOpeningScene {
     const approach = returning ? smoothstep(progress, leaveTreeAt, 1) : arriving ? 0 : 1;
     const beforeTalk = arriving || returning;
     const protect = beat === 'protect' ? progress : beat === 'warning' || beat === 'battle-reframe' ? 1 : 0;
-    const close = smoothstep(protect, 0.12, 0.75);
+    const close = smoothstep(protect, 0.28, 0.80);
+    const regroup = beat === 'battle-reframe' ? smoothstep(progress, 0, 0.86) : 0;
+    const shelter = close * (1 - regroup);
     const giveGround = smoothstep(protect, 0, 0.28) - smoothstep(protect, 0.28, 0.7);
     const flank = beat === 'flank' ? progress : beat === 'captain-draw' || beat === 'demand' || protect > 0 ? 1 : 0;
-    const mahdiX = lerp(-4.23, -0.73, approach) + giveGround * 0.1 - close * 0.28;
-    const mahdiZ = lerp(-9.57, -9.63, approach) + flank * 0.09 + giveGround * 0.23 + close * 0.25;
+    const mahdiX = lerp(-4.23, -0.73, approach) + giveGround * 0.18 - close * 0.28 - shelter * 0.16;
+    const mahdiZ = lerp(-9.57, -9.63, approach) + flank * 0.09 + giveGround * 0.29 + close * 0.25 - shelter * 1.10;
     const pace = dt > 0 ? Math.hypot(mahdiX - mahdi.root.position.x, mahdiZ - mahdi.root.position.z) / dt : 0;
     const reach = smoothstep(protect, 0, 0.27) * (1 - smoothstep(protect, 0.40, 0.95));
     const braceStep = beat === 'battle-reframe' ? smoothstep(progress, 0.1, 0.64) : 0;
-    const cassimX = lerp(0.04, 0.36, close) - reach * 0.49 - braceStep * 0.15;
-    const cassimZ = lerp(-10.23, -10.53, close) + reach * 0.58;
+    const cassimX = lerp(0.04, 0.36, close) - reach * 0.22 - braceStep * 0.15 - shelter * 0.59;
+    const cassimZ = lerp(-10.23, -10.53, close) + reach * 0.58 + shelter * 0.37;
     const cassimPace = dt > 0 ? Math.hypot(cassimX - cassim.root.position.x, cassimZ - cassim.root.position.z) / dt : 0;
     this.direct.place(cassim, cassimX, cassimZ);
     this.direct.place(mahdi, mahdiX, mahdiZ);
@@ -205,12 +220,13 @@ export class BalaOpeningScene {
     const offeringRein = beat === 'principle' || leadOfferBeats.has(beat) || beat === 'ridge';
     const hearsThreat = beat === 'gravel' || beat === 'fresh-start' || beat === 'offscreen';
     const mahdiLook = beforeTalk && approach < 0.85 ? this.targets[8].set(0.08, 0, -9.53)
-      : beat === 'ridge' && progress <= 0.34 ? cassim.root.position
+      : beat === 'ridge' && progress <= reinTaken ? cassim.root.position
         : beat === 'ridge' || beat === 'new-city' || beat === 'gravel' ? balaGate
         : flank > 0 ? this.targets[8].set(flank > 0.72 ? 0.1 : 3.65, 0, flank > 0.72 ? -7.7 : -12.56)
           : cassim.root.position;
     if (protect > 0) {
-      this.face(cassim, reach > 0.44 ? mahdi.root.position : noiseSource, dt, 3.2);
+      // Reach across with the left arm while keeping the sword side clear.
+      this.turn(cassim, lerp(0.12, 2.15, smoothstep(protect, 0.32, 0.78)), dt, 6);
     } else {
       // Keep Cassim open to the mounts until he drops his rope. His gaze can
       // follow the road, Mahdi or the attackers independently of his stance.
@@ -220,16 +236,24 @@ export class BalaOpeningScene {
     this.face(mahdi, mahdiLook, dt, 5);
 
     const cassimMotion = protect > 0.43 ? 'Cover' : protect > 0 && cassimPace > 0.25 ? 'Walk' : 'Idle';
-    const mahdiMotion = protect >= 0.7 ? 'Cover'
+    const stepping = (beat === 'protect' && protect < 0.72) || (beat === 'battle-reframe' && pace > 0.1);
+    const mahdiMotion = protect >= 0.72 ? 'Cover'
       : returning && pace > 0.1 && approach > 0 ? 'Walk'
-        : protect > 0 && pace > 0.23 ? 'BattleRetreat'
-          : beat === 'relief' || beat === 'new-city' ? 'Talk' : 'Idle';
+        : beat === 'relief' || beat === 'new-city' ? 'Talk' : 'Idle';
     if (cassimMotion === 'Cover') cassim.animator.play('cinematic', 'ProtectMahdi', { once: true });
     else if (beat === 'principle') cassim.animator.play('cinematic', 'TalkCalm');
+    else if (cassimMotion === 'Idle') cassim.animator.play('cinematic', 'Listening');
     else this.direct.play(cassim, cassimMotion, Math.min(2.42, cassimPace));
-    if (mahdiMotion === 'Cover') mahdi.animator.play('cinematic', 'ProtectedStepBack', { once: true });
+    if (stepping) {
+      // The combat retreat is a leap. Reverse the grounded stride while
+      // Cassim pulls Mahdi back, then resume forward travel to the battle mark.
+      const backward = beat === 'protect' && protect > 0.28;
+      const rate = mahdi.animator.gaitRate('Walk', pace);
+      mahdi.animator.play('cinematic', 'Walk', { rate: backward ? -rate : rate });
+    } else if (mahdiMotion === 'Cover') mahdi.animator.play('cinematic', 'ProtectedStepBack', { once: true });
     else if (beat === 'banter' || beat === 'new-city') mahdi.animator.play('cinematic', 'TalkUpbeat');
     else if (beat === 'dry-reply') mahdi.animator.play('cinematic', 'TalkShrug', { once: true });
+    else if (mahdiMotion === 'Idle') mahdi.animator.play('cinematic', 'Listening');
     else this.direct.play(mahdi, mahdiMotion, Math.min(2.42, pace));
     cassim.animator.update(dt, { grounded: true });
     mahdi.animator.update(dt, { grounded: true });
@@ -248,12 +272,12 @@ export class BalaOpeningScene {
     const behind = lookoutBeats.has(beat);
     const offer = leadOfferBeats.has(beat);
     const transferring = beat === 'ridge';
-    const handoff = transferring ? smoothstep(progress, 0.28, 0.38) : 0;
+    const handoff = transferring ? smoothstep(progress, 0.28, reinTaken) : 0;
     const mahdiHoldsLead = leadHeldBeats.has(beat) && (beat !== 'protect' || progress < 0.47);
     const cassimHoldsLead = beat !== 'protect' && beat !== 'warning' && beat !== 'battle-reframe';
     const afterReveal = beat === 'flank' || beat === 'captain-draw' || beat === 'demand'
       || beat === 'protect' || beat === 'warning' || beat === 'battle-reframe';
-    const protectContact = beat === 'protect' && progress > 0.15 && progress < 0.64;
+    const protectContact = beat === 'protect' && progress > 0.08 && progress < 0.62;
     const belt = beat === 'return' && progress > leaveTreeAt && progress < 0.44;
     const speaker = scene11Timeline[beat].line?.speaker;
     const towardsNoise = beat === 'gravel' || beat === 'fresh-start' || beat === 'offscreen';
@@ -263,20 +287,22 @@ export class BalaOpeningScene {
     const cassimLook = beat === 'purse' ? purse : behind ? roadBehind
       : checksFlank ? this.head(guard, this.targets[9])
       : towardsNoise ? noiseSource : afterReveal ? this.head(captain, this.targets[9]) : mahdiHead;
-    const mahdiLook = beat === 'ridge' || beat === 'new-city' || beat === 'gravel' ? balaGate
-      : beat === 'offscreen' && this.time > 0.22 ? noiseSource
-        : checksRein ? mahdiPose.landmark('rightPalm', this.targets[10])
-          : beat === 'flank' && progress < 0.73 ? noiseSource
-          : afterReveal ? this.head(guard, this.targets[10]) : cassimHead;
-
     leadMeet.copy(cassimWaist).lerp(mahdiWaist, 0.49);
     leadMeet.y += 0.20;
     leadMeet.z += 0.055;
+    const mahdiLook = transferring && progress < reinTaken ? leadMeet
+      : transferring || beat === 'new-city' || beat === 'gravel' ? balaGate
+        : beat === 'offscreen' && this.time > 0.22 ? noiseSource
+          : checksRein ? mahdiPose.landmark('rightPalm', this.targets[10])
+            : beat === 'flank' && progress < 0.73 ? noiseSource
+              : afterReveal ? this.head(guard, this.targets[10]) : cassimHead;
+
     this.reinHand(this.mahdi, mahdiWaist, hand, -0.25, 0.08, 0.26);
     if (belt) this.reinHand(this.mahdi, mahdiWaist, hand, -0.12, 0.035, 0.1);
     if (transferring) {
       const reachRein = smoothstep(progress, 0, 0.25) * (1 - smoothstep(progress, 0.41, 0.85));
-      hand.lerp(leadMeet, reachRein);
+      // Mahdi takes the lead just below Cassim's fist, leaving room for both wrists.
+      hand.lerp(wrist.set(-0.073, -0.074, 0.076).add(leadMeet), reachRein);
     }
     otherHand.copy(mahdiWaist).add(wrist.set(-0.2, -0.02, -0.11));
     if (protectContact) otherHand.copy(mahdiWaist).lerp(cassimWaist, 0.5).add(wrist.set(0, 0.18, 0));
@@ -295,15 +321,17 @@ export class BalaOpeningScene {
     }
     if (protectContact) {
       mahdiPose.landmark('leftForearm', wrist);
-      wrist.lerp(mahdiPose.landmark('leftHand', otherHand), 0.5).lerp(cassimWaist, 0.11);
+      wrist.lerp(mahdiPose.landmark('leftHand', otherHand), 0.5).lerp(cassimWaist, 0.06);
     }
+    const draw = beat === 'protect' ? progress : beat === 'warning' || beat === 'battle-reframe' ? 1 : 0;
+    const swordHand = draw > 0 ? this.drawSword(draw) : undefined;
     cassimPose.apply({
       lookAt: cassimLook,
       torsoTurn: towardsNoise ? -0.14 : 0,
-      leftHand: protectContact ? { target: wrist, grip: 0.93 }
+      leftHand: protectContact ? { target: wrist, grip: 0.93, followContact: progress >= 0.24 }
         : cassimHoldsLead ? { target: otherHand, grip: 0.88 } : undefined,
-      rightHand: cassimHoldsLead && (!mahdiHoldsLead || transferring && handoff < 1)
-        ? { target: hand, grip: 0.83 * (1 - handoff) } : undefined,
+      rightHand: swordHand ?? (cassimHoldsLead && (!mahdiHoldsLead || transferring && handoff < 1)
+        ? { target: hand, grip: 0.83 * (1 - handoff) } : undefined),
     }, dt);
 
     this.leadEnds[0] = cassimHoldsLead ? cassimPose.landmark('leftPalm', this.targets[0]) : null;
@@ -314,6 +342,29 @@ export class BalaOpeningScene {
       this.leadEnds[1] = mahdiHoldsLead ? mahdiPose.landmark('rightPalm', this.targets[1])
         : cassimHoldsLead ? cassimPose.landmark('rightPalm', this.targets[1]) : null;
     }
+  }
+
+  private drawSword(progress: number) {
+    if (!this.sword || !this.stowedSword) return;
+    const { root } = this.cassim;
+    const reach = smoothstep(progress, 0.12, gripAt);
+    const lift = smoothstep(progress, gripAt, 0.8);
+    const guard = smoothstep(progress, 0.68, 1);
+    // Keep the tip down until the hilt clears the belt, then sweep outside
+    // the right leg. Solve the wrist backwards from the hand's weapon socket.
+    this.swordGrip.copy(this.stowedSword.position);
+    this.swordGrip.x -= 0.13 * lift;
+    this.swordGrip.y += 0.32 * lift - 0.13 * guard;
+    this.swordGrip.z += 0.18 * lift + 0.12 * guard;
+    root.localToWorld(this.swordGrip);
+    this.bladeAngles.set(0.16 - 2.28 * smoothstep(progress, 0.55, 0.96), 0.58 - 2.2 * smoothstep(progress, 0.60, 0.96), -0.10);
+    root.getWorldQuaternion(this.wristRotation)
+      .multiply(this.drawRotation.setFromEuler(this.bladeAngles))
+      .multiply(this.drawRotation.copy(this.sword.quaternion).invert());
+    this.swordGrip.sub(this.targets[5].copy(this.sword.position).applyQuaternion(this.wristRotation));
+    this.acting[0].landmark('rightHand', this.targets[5]).lerp(this.swordGrip, reach);
+    return { target: this.targets[5], followContact: true, grip: reach * 0.86,
+      wristRotation: this.wristRotation, wristWeight: reach };
   }
 
   private reinHand(actor: Actor, hips: THREE.Vector3, target: THREE.Vector3, side: number, height: number, forward: number): void {
@@ -336,7 +387,8 @@ export class BalaOpeningScene {
     const roundCorner = Math.min(1, along * 2);
     const crossPath = Math.max(0, along * 2 - 1);
     this.direct.place(captain, lerp(lerp(2.03, 1.66, roundCorner), 2.26, crossPath), lerp(-13.45, -11.76, along));
-    this.direct.place(guard, lerp(-3.06, -0.06, behind) + flankAdvance * 0.72, lerp(-7.12, -7.91, behind) + flankAdvance * 0.1);
+    this.direct.place(guard, lerp(-3.06, 0.61, behind) + flankAdvance * 0.05,
+      lerp(-7.12, -8.67, behind) + flankAdvance * 0.86);
     this.face(captain, cassim.root.position, dt, 9);
     this.face(guard, mahdi.root.position, dt, 8);
 

@@ -1,6 +1,6 @@
 # Plan Directeur de Refonte — Djinns (Visual, Animation & Staging Overhaul)
 
-> **Statut :** Plan validé intégralement par l’utilisateur le 21 décembre 2026.  
+> **Statut :** Phases 0 à 5 validées le 21 décembre 2026. Audit 6.1 demandé le 22 décembre 2026. Étapes 6.2 et 6.3 demandées le 22 décembre. Étapes 6.4 à 6.8 demandées le 23 décembre. Phase 6 réalisée et contrôlée par l’agent. La validation visuelle finale revient à l’utilisateur.
 > **Référence d’audit :** Voir [AUDIT.md](AUDIT.md) pour le détail des causes racines et de l’inventaire.  
 > **Suivi d’exécution :** Voir [PROGRESS.md](PROGRESS.md) pour l’état exact étape par étape.
 
@@ -8,7 +8,7 @@
 
 ## Décisions utilisateur confirmées
 
-1. **Skills et revue visuelle.** Capturer en jeu une vidéo des mouvements concernés et la revoir à vitesse réelle selon la [procédure QA](../.agents/skills/djinns-qa-playtesting/SKILL.md#revue-du-mouvement-continu). Après correction, enregistrer et revoir le même passage. Laisser la validation ouverte si l’agent ne peut pas visionner le mouvement à vitesse réelle ou si la couverture est incomplète. La synchronisation automatique remplace la procédure manuelle Google Drive dans `djinns-game-design`.
+1. **Skills et revue visuelle.** Capturer et examiner les mouvements en jeu selon la [procédure QA](../.agents/skills/djinns-qa-playtesting/SKILL.md#revue-du-mouvement-continu). Répéter ce contrôle après correction. L’examen des vidéos par images suffit pour clôturer la revue de l’agent. L’utilisateur assure la validation visuelle finale. La synchronisation automatique remplace la procédure manuelle Google Drive dans `djinns-game-design`.
 2. **Arme de Mahdi** : Validé — remplacer le Bowie occidental de 63 cm (`dagger.glb`) par un **cimeterre court courbe arabe** (~42 cm) fidèle à `references/concept-art/Character - Art - Mahdi.jpeg`, `Menu - principal.jpeg` et `GDD.md §2.6.2`.
 3. **Périmètre personnages** : Concentrer 100 % du rigging et des animations sur les **personnages vus dans la vertical slice** (`Cassim`, `Mahdi`, `Chef d’Al Ras`, `Sbire à la hache` + `Dromadaire`). Ne **pas** rigger `Lina` ni `Karb` maintenant (archiver leurs GLB bruts dans `sources/3d/meshy-originals/` pour plus tard).
 4. **Marche jouable & menus de gestion** : Intégrer une **courte marche jouable** dans *Nouvelle Partie* (permettant de tester locomotion + **menus de gestion** fidèles à `Menu - principal.jpeg`, `Menu - lien d'âme.jpeg` et `GDD.md §4.1.2`), plus des accès rapides de test sur l’écran titre (`Exploration & Menus`, `Combat — Focus Time Battle`, `Cinématiques`).
@@ -71,7 +71,7 @@
   - **Dialogues (Rokoko `*_mixamo.fbx`)** : `TalkCalm`, `TalkEmphatic`, `TalkArmsCrossed` (Cassim), `TalkUpbeat`, `TalkShrug` (Mahdi).
   - **Combat complet** : `DrawWeapon`, `BattleIdle` (100 % mocap dynamique), `FocusLoop`, `DashIn`, **`LeapBack`** (remplaçant la marche arrière glissée), `Attack` (poids et récupération préservés, hache lourde 42 frames), `Ability` (`RokokoCalame` nettoyé sans épée derrière l’oreille), `Guard`, `Brace`, `Block`, `Dodge` (vrai pas latéral avec appuis), `Hit`, `Defeat` + `DefeatLoop` bas au sol, `Item`, `Victory`.
   - **Cinématiques & Montures co-animées dans Blender** : `RideIdle/Trot/Gallop` (amortissement synchronisé au dromadaire), `MountCamel*` / `DismountCamel`, `ProtectMahdi` / `ProtectedStepBack` (lame basse dégagée de la tête), `WoundStumbleKneel` / `WoundRevealFlank` / `WoundArmGiveOut` + `CrouchInspectWound` / `CatchShoulders` / `SupportedWalkLoop` + `BattleWound` élargie et lisible sur le flanc de Mahdi.
-- **3.5 Revue du mouvement.** Enregistrer les clips en jeu et les revoir en entier à vitesse réelle, avec plusieurs angles quand le geste le demande. Vérifier leurs raccords, le skinning et les contacts. Capturer et revoir les corrections selon la procédure QA.
+- **3.5 Revue du mouvement.** Enregistrer les clips en jeu et examiner les vidéos, avec plusieurs angles quand le geste le demande. Vérifier leurs raccords, le skinning et les contacts. Capturer et revoir les corrections selon la procédure QA.
 
 ### Phase 4 (PRIORITÉ ABSOLUE #1B) — Moteur d’Animation Three.js (`src/engine/animation/`)
 - **4.1 `src/engine/animation/CharacterAnimator.ts`** :
@@ -79,7 +79,7 @@
 - **4.2 `src/engine/animation/FootPlacementIK.ts` & `LookAtController.ts`** :
   - Foot-IK sur relief `WalkableGround` + foot-pinning à l’arrêt ; regard multi-articulations étagé (Tête 55 % → Cou 25 % → Torse 20 %).
 - **4.3 Tests unitaires** `src/engine/animation/CharacterAnimator.test.ts`.
-- **4.4 Revue du moteur intégré.** Capturer en jeu et revoir à vitesse réelle les raccords repos, marche et course, les pivots, le regard et les gestes affectés dans les scènes 1.1, combat et 1.2. Vérifier les retours indésirables en pose de repos, les bras et les rotations tête-cou. Capturer et revoir les passages corrigés, puis consigner la couverture réelle avant de clôturer la phase.
+- **4.4 Revue du moteur intégré.** Capturer en jeu et examiner sur vidéo les raccords repos, marche et course, les pivots, le regard et les gestes affectés dans les scènes 1.1, combat et 1.2. Vérifier les retours indésirables en pose de repos, les bras et les rotations tête-cou. Capturer et revoir les passages corrigés, puis consigner la couverture réelle avant de clôturer la phase.
 
 ### Phase 5 — Marche Jouable, Menus de Gestion, Caméra Combat GDD & Refonte Cinématiques
 - **5.1 Menus de Gestion (`src/core/party/management.ts`, `src/ui/PauseMenu.tsx`, `pauseMenu.css`)** :
@@ -93,4 +93,17 @@
 - **5.4 Refonte Scènes 1.1 & 1.2 (`BalaOpeningScene.ts`, `BalaOpeningCamera.ts`, `BalaWoundScene.ts`, `BalaWoundCamera.ts`)** :
   - Trajectoires validées à `> 0,35 m` de tout `RockCollider`, longes fines naturelles, focales cinématographiques `50–70 mm` sur les gros plans, expressions faciales synchronisées par réplique, gros plan `entaille` lisible (Storyboard Acte 3 Panel 3), soutien/montée en selle/main retenue sur clips Blender propres.
 - **5.5 Tests et build.** Mettre à jour la suite, exécuter `npm.cmd test` et `npm.cmd run build` et vérifier les six GLB dans `dist/models/`.
-- **5.6 Revue finale du mouvement.** Capturer sur le build la marche et les menus, les scènes 1.1 et 1.2 et le combat. Revoir la vidéo à vitesse réelle selon la procédure QA. Examiner les transitions et les plans concernés, capturer et revoir les corrections, puis consigner la couverture dans `PROGRESS.md`.
+- **5.6 Revue finale du mouvement.** Capturer sur le build la marche et les menus, les scènes 1.1 et 1.2 et le combat. Examiner la vidéo selon la procédure QA. Examiner les transitions et les plans concernés, capturer et revoir les corrections, puis consigner la couverture dans `PROGRESS.md`.
+
+### Phase 6 — Finition des animations et validation cinématographique
+
+- **6.1 Audit à 30 images/s.** Établir un [état initial illustré](ANIMATION_AUDIT.md) avec les temps locaux, les mesures, la gravité et les critères de reprise. Distinguer les défauts visibles des hypothèses.
+- **6.2 Locomotion et transitions.** Reprendre la mise en marche des frères et le pivot du soutien (A05, A06). Comparer les trajectoires des avant-pieds au sol sur le départ, les arrêts et les changements de direction.
+- **6.3 Regards et expressions.** Isoler les retournements de tête (A01, A02) en comparant les mêmes images avec et sans guidage du regard. Préserver la réaction à la menace et la fatigue.
+- **6.4 Scène 1.1.** Raccorder le dégainé, la prise de longe et la protection de Mahdi (A04, A07, A08).
+- **6.5 Combat.** Conserver les silhouettes au premier plan et dégager les impacts (A03). Examiner la frappe du calame de côté (V03).
+- **6.6 Scène 1.2.** Rejouer le soutien après 6.2 et 6.3, puis rendre la poussée vers la selle lisible (A02, A06, A09). Contrôler la main et la découverte de la blessure (V01, V02).
+- **6.7 Caméra et interface.** Revoir le fondu de prise de contrôle et le cadrage avec sous-titres (A10, A11).
+- **6.8 Validation.** Rejouer les parcours sur le build, vérifier les tests, les performances en temps réel et les vidéos des mouvements. Consigner la couverture de 4.4 et 5.6 et les éventuels écarts restants.
+
+Pour chaque correction, comparer les prises avant et après à 30 images/s au même instant du geste, puis examiner le plan avec ses raccords. Conserver les preuves initiales.
