@@ -28,7 +28,7 @@ const paths = [
     seated: 0.86,
   },
   {
-    onFoot: [[0.66, -7.81], [1.22, -9.83], [1.41, -12.25], [1.47, -14.45], [2.53, -16.61]],
+    onFoot: [[0.66, -7.81], [1.22, -9.83], [1.41, -12.25], [1.47, -14.45], [2.43, -16.53]],
     riding: [[2.28, -17.35], [-0.3, -17.35], [-4.3, -15.8], [-5.6, -11.1], [-5.8, -6.5], [-5.9, 2.0]],
     move: [0.055, 0.62],
     seated: 0.98,
@@ -84,7 +84,6 @@ export class BalaWoundRetreat {
   private readonly leftLeg: readonly BalaGroundContact[];
   private readonly rightLeg: readonly BalaGroundContact[];
   private readonly stirrup: readonly ReturnType<typeof rigContact>[];
-  private readonly bow: readonly ReturnType<typeof rigContact>[];
   private readonly reins: readonly (readonly { line: Lead; ring: ReturnType<typeof rigContact> }[])[];
   private readonly approaches = paths.map(({ onFoot }) => makeRoute(onFoot));
   private readonly escapeRoutes = paths.map(({ riding }) => makeRoute(riding));
@@ -99,7 +98,10 @@ export class BalaWoundRetreat {
   private readonly mountingForward = new THREE.Vector3();
   private readonly startHip: THREE.Vector3[] = [];
   private readonly purseWrist = new THREE.Vector3();
-  private readonly reinWrist = new THREE.Vector3();
+  private readonly rightNormal = new THREE.Vector3();
+  private readonly leftElbow = new THREE.Vector3();
+  private readonly leftNormal = new THREE.Vector3();
+  private readonly leftPalm = new THREE.Vector3();
   private readonly shape = new THREE.Quaternion();
   private readonly seatRotation = new THREE.Quaternion();
   private readonly climbHeading = new THREE.Quaternion().setFromAxisAngle(up, climbYaw);
@@ -119,12 +121,13 @@ export class BalaWoundRetreat {
     this.cordOffset.y += 0.018;
     this.cordOffset.z += 0.032;
     direction.scene.add(this.brokenCord);
-    this.acting = direction.fugitives.map((actor) => new BalaCinematicActing(actor.terrainPivot.children[0]));
+    this.acting = direction.fugitives.map((actor) => new BalaCinematicActing(
+      actor.terrainPivot.children[0], undefined, actor.clips.get('Ride'),
+    ));
     this.crouching = direction.mounts.map((mount) => new CrouchingDromedary(mount.root, mount.clips));
     this.leftLeg = direction.fugitives.map((actor) => new BalaGroundContact(actor.root, 'Left'));
     this.rightLeg = direction.fugitives.map((actor) => new BalaGroundContact(actor.root, 'Right'));
     this.stirrup = direction.mounts.map((mount) => rigContact(mount.root, 'Left_brass_stirrup'));
-    this.bow = direction.mounts.map((mount) => rigContact(mount.root, 'Front_saddle_bow'));
     const leather = createDjinnsCelMaterial({ color: 0x623f2c, roughness: 0.86, rimIntensity: 0.18 });
     this.reins = direction.mounts.map((mount) => ['Left_halter_ring', 'Right_halter_ring'].map((name) => {
       const line = new Lead(leather);
@@ -214,12 +217,8 @@ export class BalaWoundRetreat {
       this.direction.place(mount, this.point.x, this.point.z);
       this.ride(index, speed * pace, traveled, dt);
     });
-    this.acting[1].apply({
-      leftHand: { target: this.positionPurseHand(beat === 'purse' ? 1 : 1 - smoothstep(distance, 1.6, 4.2)), grip: 0.93 },
-      rightHand: { target: this.reinTarget(1), grip: 0.7 },
-      torsoTurn: 0.09,
-    }, dt);
-    this.positionReins(1, dt);
+    const reveal = beat === 'purse' ? 1 : 1 - smoothstep(distance, 1.6, 4.2);
+    this.riderHands(1, 1, reveal, dt);
     this.positionPurse();
     this.fleeAim.copy(this.direction.mounts[0].root.position).lerp(this.direction.mounts[1].root.position, 0.5);
   }
@@ -297,20 +296,40 @@ export class BalaWoundRetreat {
     this.rightLeg[index].plant(this.boot, this.mountingForward,
       smoothstep(climbing, 0.03, 0.19) * (1 - smoothstep(climbing, 0.80, 0.99)));
 
-    const gathersReins = smoothstep(climbing, 0.77, 0.98);
-    const holdsPurse = index === 1 && climbing > 0.69;
-    const bow = this.bow[index];
-    bow.mesh.localToWorld(this.support.copy(bow.center));
-    this.support.add(this.offset.set(0.12, 0.07, 0).applyAxisAngle(up, mountHeading));
+    this.riderHands(index, climbing, smoothstep(climbing, 0.68, 1), dt);
+    if (index === 1 && climbing > 0.69) this.positionPurse();
+  }
+
+  private riderHands(index: number, climb: number, reveal: number, dt: number): void {
+    const socket = this.saddle[index];
+    const pose = this.acting[index];
+    const yaw = this.direction.mounts[index].root.rotation.y;
+    const gather = smoothstep(climb, 0.48, 0.92);
+    const lift = smoothstep(climb, 0.57, 0.96);
+    // Facing across the camel, the right hand is aft and the left hand forward.
+    // Release the rear support first and clear the lap before gathering the reins.
+    socket.localToWorld(this.support.set(0.11, 0.122, -0.225));
+    this.support.lerp(socket.localToWorld(this.point.set(index ? -0.15 : -0.125, 0.36, 0.56)), gather);
+    this.support.add(this.offset.set(-0.15, 0.19, 0.15).applyAxisAngle(up, yaw)
+      .multiplyScalar(Math.sin(Math.PI * gather)));
+    socket.localToWorld(this.extraSupport.set(0.11, 0.06, 0.19));
+    this.extraSupport.lerp(index ? this.positionPurseHand(reveal)
+      : socket.localToWorld(this.point.set(0.125, 0.34, 0.55)), lift);
+    this.extraSupport.add(this.offset.set(0, 0.10, index ? 0.14 : 0.04).applyAxisAngle(up, yaw)
+      .multiplyScalar(Math.sin(Math.PI * lift)));
+    this.rightNormal.set(-gather, 1 - 0.75 * gather, -(1 - gather) * 0.45).applyAxisAngle(up, yaw);
+    this.leftNormal.set(lift, 1 - 0.68 * lift, (1 - lift) * 0.45 + 0.42 * Math.sin(Math.PI * lift)).applyAxisAngle(up, yaw);
+    // Keep the leading elbow outside the saddle while the torso turns.
+    this.leftElbow.set(0.78, -0.8, lerp(0.76, -0.21, lift)).applyAxisAngle(up, yaw);
     pose.apply({
-      rightHand: { target: this.support.lerp(this.reinTarget(index), gathersReins), grip: 0.7 },
-      leftHand: holdsPurse ? { target: this.positionPurseHand(smoothstep(climbing, 0.75, 1)), grip: 0.81 }
-        : gathersReins < 0.7 ? { target: this.extraSupport.copy(this.support)
-          .add(this.offset.set(0.02, -0.04, -0.22).applyAxisAngle(up, mountHeading)), grip: 0.5 } : undefined,
-      torsoLean: 0.17 * (1 - gathersReins),
+      rightHand: { target: this.support, surfaceNormal: this.rightNormal, followForearm: true,
+        followContact: true, ridingGrip: true, grip: lerp(0.35, 1, gather) },
+      leftHand: { target: this.extraSupport, elbowToward: this.leftElbow, surfaceNormal: this.leftNormal, followForearm: true,
+        followContact: true, ridingGrip: true, grip: lerp(0.35, index ? 0.86 : 1, lift) },
+      torsoLean: 0.17 * (1 - gather),
+      torsoTurn: index ? 0.09 * reveal : 0,
     }, dt);
-    if (holdsPurse) this.positionPurse();
-    if (climbing > 0.85) this.positionReins(index, dt);
+    if (climb > 0.85) this.positionReins(index, dt);
   }
 
   private runToSaddle(index: number, progress: number, dt: number): void {
@@ -373,10 +392,7 @@ export class BalaWoundRetreat {
     if (motion && speed >= 1.1) motion.time = period * cycle;
     mount.animator.update(dt, { sampled: speed >= 1.1 });
     rider.animator.update(dt);
-    if (index === 0) {
-      this.acting[index].apply({ rightHand: { target: this.reinTarget(index), grip: 0.7 } }, dt);
-      this.positionReins(index, dt);
-    }
+    if (index === 0) this.riderHands(index, 1, 0, dt);
     if (speed >= 1.1 && crossedFootfall(previous, cycle, [0, 0.5])) {
       const strength = Math.max(0.13, 0.78 - distance * 0.045);
       this.direction.sound?.('hoof', strength);
@@ -388,13 +404,13 @@ export class BalaWoundRetreat {
 
   private positionPurseHand(reveal: number): THREE.Vector3 {
     this.acting[1].landmark('waist', this.purseWrist);
-    this.point.set(lerp(0.33, 0.58, reveal), lerp(0.16, 0.24, reveal), lerp(0.16, 0.38, reveal));
+    this.point.set(lerp(0.34, 0.48, reveal), lerp(0.22, 0.45, reveal), lerp(0.38, 0.29, reveal));
     return this.purseWrist.add(this.point.applyAxisAngle(up, this.direction.mounts[1].root.rotation.y));
   }
 
   private positionPurse(): void {
     this.purse.visible = true;
-    this.purse.position.copy(this.acting[1].landmark('leftPalm', this.palm));
+    this.purse.position.copy(this.acting[1].gripPoint('Left', this.palm));
     this.purse.rotation.set(Math.sin(this.time * 6.8) * 0.22, this.direction.mounts[1].root.rotation.y, -0.08);
   }
 
@@ -404,16 +420,13 @@ export class BalaWoundRetreat {
     this.fleeAim.y = (this.direction.mounts[0].root.position.y + this.direction.mounts[1].root.position.y) * 0.5;
   }
 
-  private reinTarget(index: number): THREE.Vector3 {
-    return this.saddle[index].localToWorld(this.reinWrist.set(-0.20, 0.50, 0.51));
-  }
-
   private positionReins(index: number, dt: number): void {
-    const palm = this.acting[index].landmark('rightPalm', this.palm);
-    for (const { line, ring } of this.reins[index]) {
+    const right = this.acting[index].gripPoint('Right', this.palm);
+    const left = index === 0 ? this.acting[index].gripPoint('Left', this.leftPalm) : right;
+    for (const [side, { line, ring }] of this.reins[index].entries()) {
       line.mesh.visible = true;
       ring.mesh.localToWorld(this.point.copy(ring.center));
-      line.update(dt, this.point, palm, 0, () => 0, 0.37);
+      line.update(dt, this.point, side === 0 ? left : right, 0, () => 0, 0.37);
     }
   }
 

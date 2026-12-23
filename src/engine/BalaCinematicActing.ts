@@ -5,9 +5,11 @@ type Side = 'Left' | 'Right';
 type Landmark = 'head' | 'waist' | 'leftHand' | 'rightHand' | 'leftForearm' | 'rightForearm' | 'leftPalm' | 'rightPalm' | 'rightShoulder';
 
 interface HandCue {
-  /** World-space position of the wrist joint. */
+  /** World-space wrist position, or middle knuckle for a riding grip. */
   target: THREE.Vector3;
   grip?: number;
+  /** Curl a relaxed riding hand around a narrow strap, including thumb opposition. */
+  ridingGrip?: boolean;
   /** A rigid prop can constrain wrist orientation as the fingers close. */
   wristRotation?: THREE.Quaternion;
   wristWeight?: number;
@@ -36,6 +38,7 @@ interface FingerJoint {
   curlAxis: THREE.Vector3;
   curl: number;
   closed?: THREE.Quaternion;
+  relaxed?: THREE.Quaternion;
 }
 
 interface Arm {
@@ -49,6 +52,7 @@ interface Arm {
   weight: number;
   target: THREE.Vector3;
   grip: number;
+  previousNormal: THREE.Vector3;
 }
 
 const up = new THREE.Vector3(0, 1, 0);
@@ -60,7 +64,7 @@ function bone(root: THREE.Object3D, name: string): THREE.Bone {
   return joint;
 }
 
-function createArm(root: THREE.Object3D, side: Side, gripPose?: THREE.AnimationClip): Arm {
+function createArm(root: THREE.Object3D, side: Side, gripPose?: THREE.AnimationClip, ride?: THREE.AnimationClip): Arm {
   const wrist = bone(root, `${side}Hand`);
   const middle = bone(root, `${side}HandMiddle1`);
   const wristPosition = wrist.getWorldPosition(new THREE.Vector3());
@@ -78,16 +82,32 @@ function createArm(root: THREE.Object3D, side: Side, gripPose?: THREE.AnimationC
   const palmFrame = new THREE.Quaternion().setFromRotationMatrix(frame).invert()
     .multiply(wrist.getWorldQuaternion(new THREE.Quaternion())).normalize();
   const digits = ['Index', 'Middle', 'Ring', 'Pinky'];
-  if (gripPose) digits.push('Thumb');
-  const fingers = digits.flatMap((digit) => [1, 2, 3].map((segment) => {
-    const joint = bone(root, `${side}Hand${digit}${segment}`);
-    const axis = joint.getWorldQuaternion(new THREE.Quaternion()).invert();
-    const localCurlAxis = palmForward.clone().cross(palmNormal).normalize().applyQuaternion(axis);
-    const track = gripPose?.tracks.find(t => t.name === joint.name + '.quaternion');
-    const closed = track && new THREE.Quaternion().fromArray(track.values);
-    const curl = digit === 'Thumb' ? 0 : segment === 1 ? 0.62 : segment === 2 ? 0.82 : 0.42;
-    return { bone: joint, curlAxis: localCurlAxis, curl, closed };
-  }));
+  if (gripPose || ride) digits.push('Thumb');
+  const fingers = digits.flatMap((digit) => {
+    // The riding clip supplies a neutral base even while the mixer is still
+    // fading out a combat clip. Convert the palm hinge to each joint's space once.
+    const thumb = digit === 'Thumb';
+    const local = wrist.getWorldQuaternion(new THREE.Quaternion());
+    const hinge = thumb ? palmForward : palmForward.clone().cross(palmNormal).normalize();
+    return [1, 2, 3].map((segment) => {
+      const joint = bone(root, `${side}Hand${digit}${segment}`);
+      const name = joint.name + '.quaternion';
+      const track = gripPose?.tracks.find(t => t.name === name);
+      const neutral = ride?.tracks.find(t => t.name === name);
+      const relaxed = neutral && new THREE.Quaternion().fromArray(neutral.values);
+      if (relaxed) local.multiply(relaxed);
+      else joint.getWorldQuaternion(local);
+      const curlAxis = hinge.clone().applyQuaternion(local.clone().invert());
+      const curl = thumb ? 0 : segment === 1 ? 0.62 : segment === 2 ? 0.82 : 0.42;
+      let closed = track && new THREE.Quaternion().fromArray(track.values);
+      if (relaxed) {
+        const angle = thumb ? (side === 'Left' ? 1 : -1) * [0.2, 0.28, 0.39][segment - 1]
+          : [0.9, 1.12, 0.73][segment - 1];
+        closed = relaxed.clone().multiply(new THREE.Quaternion().setFromAxisAngle(curlAxis, angle));
+      }
+      return { bone: joint, curlAxis, curl, closed, relaxed };
+    });
+  });
   return {
     upper: bone(root, `${side}Arm`),
     elbow: bone(root, `${side}ForeArm`),
@@ -99,6 +119,7 @@ function createArm(root: THREE.Object3D, side: Side, gripPose?: THREE.AnimationC
     weight: 0,
     target: new THREE.Vector3(),
     grip: 0,
+    previousNormal: new THREE.Vector3(),
   };
 }
 
@@ -162,13 +183,13 @@ export class BalaCinematicActing {
   private torsoLean = 0;
   private acting = false;
 
-  constructor(private readonly root: THREE.Object3D, rightGrip?: THREE.AnimationClip) {
+  constructor(private readonly root: THREE.Object3D, rightGrip?: THREE.AnimationClip, ride?: THREE.AnimationClip) {
     this.head = bone(root, 'Head');
     this.neck = bone(root, 'Neck');
     this.torso = bone(root, 'Spine1');
     this.hips = bone(root, 'Hips');
-    this.left = createArm(root, 'Left');
-    this.right = createArm(root, 'Right', rightGrip);
+    this.left = createArm(root, 'Left', undefined, ride);
+    this.right = createArm(root, 'Right', rightGrip, ride);
     for (const joint of [
       this.neck, this.head, this.torso,
       this.left.upper, this.left.elbow, this.left.wrist, this.right.upper, this.right.elbow, this.right.wrist,
@@ -191,6 +212,13 @@ export class BalaCinematicActing {
       rightShoulder: this.right.upper,
     };
     return points[name].getWorldPosition(out);
+  }
+
+  /** Centre of the closed grip, inside the knuckles rather than on the metacarpals. */
+  gripPoint(side: Side, out: THREE.Vector3): THREE.Vector3 {
+    const arm = side === 'Left' ? this.left : this.right;
+    arm.wrist.getWorldQuaternion(this.rotation).multiply(this.parentRotation.copy(arm.palmFrame).invert());
+    return arm.knuckle.getWorldPosition(out).add(this.palm.set(0, 0.032, -0.006).applyQuaternion(this.rotation));
   }
 
   /** Restore authored joints before updating the mixer. */
@@ -269,7 +297,10 @@ export class BalaCinematicActing {
     arm.elbow.getWorldPosition(this.elbow);
     arm.wrist.getWorldPosition(this.wrist);
     const upperLength = this.shoulder.distanceTo(this.elbow);
-    const lowerLength = this.wrist.distanceTo(this.elbow);
+    // A straight wrist extends the forearm to the knuckles. The two riders'
+    // hand bones are about 18 cm long, enough to miss the saddle entirely.
+    const handLength = cue?.ridingGrip ? arm.knuckle.getWorldPosition(this.palm).distanceTo(this.wrist) : 0;
+    const lowerLength = this.wrist.distanceTo(this.elbow) + handLength * arm.weight;
     this.wristTarget.copy(this.wrist).lerp(arm.target, arm.weight);
     this.reachDirection.subVectors(this.wristTarget, this.shoulder);
     const distance = this.reachDirection.length();
@@ -305,6 +336,19 @@ export class BalaCinematicActing {
       if (cue.followForearm) {
         this.contactForward.copy(this.aimDirection);
         this.contactNormal.addScaledVector(this.contactForward, -this.contactNormal.dot(this.contactForward)).normalize();
+        if (cue.ridingGrip) {
+          // Near a vertical forearm the projected saddle normal can flip.
+          // Transport the last palm orientation before rolling toward the strap.
+          const previous = arm.previousNormal;
+          previous.addScaledVector(this.contactForward, -previous.dot(this.contactForward));
+          if (!wasReleased && previous.lengthSq() > 0.01) {
+            previous.normalize();
+            const roll = Math.atan2(this.contactAcross.crossVectors(previous, this.contactNormal).dot(this.contactForward),
+              previous.dot(this.contactNormal));
+            this.contactNormal.copy(previous).applyAxisAngle(this.contactForward, THREE.MathUtils.clamp(roll, -7 * dt, 7 * dt));
+          }
+          previous.copy(this.contactNormal);
+        }
       } else if (fingersToward) {
         this.contactForward.copy(fingersToward)
           .addScaledVector(this.contactNormal, -fingersToward.dot(this.contactNormal)).normalize();
@@ -330,7 +374,10 @@ export class BalaCinematicActing {
     }
     for (const finger of arm.fingers) {
       // Match the authored grip even if the source clip already closes the hand.
-      if (finger.closed) finger.bone.quaternion.slerp(finger.closed, cue?.wristWeight ?? arm.grip);
+      if (cue?.ridingGrip && finger.relaxed && finger.closed) {
+        this.rotation.copy(finger.relaxed).slerp(finger.closed, arm.grip);
+        finger.bone.quaternion.slerp(this.rotation, arm.weight);
+      } else if (finger.closed) finger.bone.quaternion.slerp(finger.closed, cue?.wristWeight ?? arm.grip);
       else finger.bone.quaternion.multiply(this.rotation.setFromAxisAngle(finger.curlAxis, finger.curl * arm.grip));
     }
   }

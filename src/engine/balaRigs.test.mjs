@@ -305,6 +305,26 @@ it('boards both riders, takes the purse into the desert and leaves the broken co
   const ankle = guard.root.getObjectByName('mixamorigLeftFoot');
   const captainHip = captain.root.getObjectByName('mixamorigHips');
   const captainSeat = first.root.getObjectByName('RiderSocket');
+  const joint = (actor, name) => actor.root.getObjectByName('mixamorig' + name).getWorldPosition(new Vector3());
+  function checkHands(actor, seated) {
+    for (const side of ['Right', 'Left']) {
+      const wrist = joint(actor, side + 'Hand');
+      const knuckle = joint(actor, side + 'HandMiddle1');
+      const forearm = wrist.clone().sub(joint(actor, side + 'ForeArm'));
+      const hand = knuckle.clone().sub(wrist);
+      expect(forearm.angleTo(hand), side + ' wrist').toBeLessThan(0.25);
+      const finger = joint(actor, side + 'HandMiddle2').sub(knuckle);
+      expect(finger.angleTo(hand), side + ' grip').toBeLessThan(seated ? 1.4 : 1);
+      if (seated) {
+        expect(finger.angleTo(hand)).toBeGreaterThan(0.8);
+      } else {
+        const saddle = actor.root.parent;
+        const rear = side === 'Right';
+        const bow = saddle.localToWorld(new Vector3(0.11, rear ? 0.09 : 0.03, rear ? -0.22 : 0.19));
+        expect(knuckle.distanceTo(bow), side + ' saddle contact').toBeLessThan(0.085);
+      }
+    }
+  }
   let closestStirrup = Infinity;
   for (let frame = 30; frame <= 60; frame++) {
     retreat.update('retreat', frame / 60, 1 / 60);
@@ -312,6 +332,8 @@ it('boards both riders, takes the purse into the desert and leaves the broken co
       expect(captainHip.getWorldPosition(new Vector3()).y - captainSeat.getWorldPosition(new Vector3()).y)
         .toBeLessThan(0.26);
     }
+    if (frame === 40) checkHands(captain, false);
+    if (frame === 46) checkHands(guard, false);
     if (frame > 40 && frame < 49) {
       const step = stirrup.localToWorld(stirrup.geometry.boundingBox.getCenter(new Vector3()));
       closestStirrup = Math.min(closestStirrup, step.distanceTo(ankle.getWorldPosition(new Vector3())));
@@ -324,8 +346,20 @@ it('boards both riders, takes the purse into the desert and leaves the broken co
   const mounts = [first, second];
   const starts = mounts.map(({ root }) => root.position.clone());
   retreat.update('purse', 0.4, 1 / 60);
-  const wrist = guard.root.getObjectByName('mixamorigLeftHand').getWorldPosition(new Vector3());
-  expect(purse.position.distanceTo(wrist)).toBeLessThan(0.14);
+  for (const actor of [captain, guard]) checkHands(actor, true);
+  // The captain divides the reins. The other rider needs his left hand for the purse.
+  for (const [index, actor] of [captain, guard].entries()) {
+    for (const [ring, { line }] of retreat.reins[index].entries()) {
+      const side = actor === guard || ring === 1 ? 'Right' : 'Left';
+      expect(line.mesh.visible).toBe(true);
+      expect(line.getEnd(new Vector3()).distanceTo(joint(actor, side + 'HandMiddle1'))).toBeLessThan(0.045);
+    }
+  }
+  // The actual wrist is 19 cm behind the fingers. Check the neck of the purse
+  // against the fingers that hold it, including the opposing thumb.
+  for (const digit of ['Middle1', 'Middle3', 'Thumb3']) {
+    expect(purse.position.distanceTo(joint(guard, 'LeftHand' + digit))).toBeLessThan(0.07);
+  }
   expect(purse.visible).toBe(true);
   retreat.update('stumble', 0.7, 1 / 60);
   mounts.forEach(({ root }, index) => {

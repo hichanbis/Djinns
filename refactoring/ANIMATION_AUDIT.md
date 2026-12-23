@@ -212,3 +212,13 @@ Les sources Blender et leurs exports reprennent les actions existantes avec les 
 Les tests contrôlent le sens de flexion à mi-parcours des 160 clips des quatre GLB, la proximité des phalanges avec les armes en garde et la transition vers la prise de combat. Les mesures de distance aux os ne garantissent pas le contact exact de la peau avec chaque accessoire.
 
 Revue par échantillons avec Video Understanding sur les vidéos du build à 30 images/s. Exploration de 0,5 à 2,5 s, scène 1.1 de 11,1 à 11,86 s puis de 22,95 à 24,5 s, combat de 0,25 à 2,1 s, scène 1.2 de 25 à 26,8 s puis de 33,8 s à la fin. La scène 1.1 a été recapturée après la dernière correction de la rêne. La validation continue à vitesse réelle reste à l’utilisateur.
+
+## Mains des deux fuyards en scène 1.2
+
+[Appuis et prises avant et après correction](animation-audit/prises-al-ras.jpg). Gros plans de diagnostic dans la scène de jeu aux images 106, 117 et 155 de la capture à 30 images/s. La caméra suit chaque main.
+
+Après la correction des phalanges, les poignets des deux hommes restaient fléchis en selle. À l’image 155, l’angle entre le segment coude–poignet et le segment poignet–base du majeur atteignait 45° à droite et 39° à gauche pour le chef, 53° et 49° pour son compagnon. Les quatre angles sont désormais inférieurs à 1° sur cette pose. Cette mesure décrit l’alignement des os, sans garantir le contact exact de la peau avec le cuir.
+
+Les deux mains prennent appui sur les arceaux avant et arrière. La main arrière se dégage la première. Le chef répartit les rênes entre ses mains, le garde les rassemble à droite pour présenter la bourse à gauche. Le plan de la bourse est pris légèrement de l’avant pour séparer les mains à l’écran. Le test de montée contrôle les appuis, la flexion, les extrémités des rênes et la proximité de la bourse avec les doigts.
+
+Build de production `index-Dt-5iYna.js`, 210 tests réussis. Capture de la scène 1.2 à 960 × 540, 1 070 images à 30 images/s. Revue par échantillons avec Video Understanding de 2,90 à 6,45 s, de l’approche des selles au départ. Le cadrage de jeu masque en partie les mains pendant la montée. Les gros plans complètent la revue des poses. Validation finale à vitesse réelle par l’utilisateur.

@@ -54,9 +54,9 @@ export class BalaWoundCamera {
         flight.purse.getWorldPosition(this.anchor);
         const heading = flight.purseHeading;
         this.frame(this.anchor, [
-          Math.cos(heading) * 1.90 - Math.sin(heading) * 0.72,
+          Math.cos(heading) * 1.90 + Math.sin(heading) * 0.48,
           0.27,
-          -Math.sin(heading) * 1.90 - Math.cos(heading) * 0.72,
+          -Math.sin(heading) * 1.90 + Math.cos(heading) * 0.48,
         ], 40, 0.24);
         break;
       case 'stumble':
