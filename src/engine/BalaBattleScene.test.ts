@@ -91,9 +91,10 @@ it.each([
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const onImpact = vi.fn();
+  const onWeapon = vi.fn();
   const onComplete = vi.fn();
   const scene = new BalaBattleScene(new PerspectiveCamera(), new Scene(),
-    (actor, x, z) => actor.root.position.set(x, 0, z), { onImpact, onComplete, onFootstep: vi.fn() });
+    (actor, x, z) => actor.root.position.set(x, 0, z), { onImpact, onComplete, onWeapon, onFootstep: vi.fn() });
 
   const attack = new AnimationClip('Attack', 29 / 30);
   const ability = new AnimationClip('Ability', 31 / 30);
@@ -152,6 +153,7 @@ it.each([
   const strikeAction = attacker.animator.mixer.existingAction(strike);
   expect(strikeAction?.time).toBeCloseTo(strike.duration * contactPhase - 0.001, 6);
   expect(onImpact).not.toHaveBeenCalled();
+  expect(onWeapon.mock.calls).toEqual([['swing']]);
 
   updateAt(impact + 0.001);
   expect(strikeAction?.time).toBeCloseTo(strike.duration * contactPhase, 6);
@@ -175,5 +177,6 @@ it.each([
   expect(attacker.root.position).toEqual(home);
   expect(onImpact).toHaveBeenCalledExactlyOnceWith(1);
   expect(onComplete).toHaveBeenCalledExactlyOnceWith(1);
+  expect(onWeapon.mock.calls).toEqual([['swing'], ['hit']]);
   scene.dispose();
 });

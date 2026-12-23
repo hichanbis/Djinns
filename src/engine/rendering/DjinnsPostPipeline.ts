@@ -42,7 +42,7 @@ uniform vec3 uAoTintColor;
 varying vec2 vUv;
 
 float readViewZ( vec2 uv ) {
-	float d = texture2D( tDepth, clamp( uv, vec2( 0.0005 ), vec2( 0.9995 ) ) ).x;
+	float d = textureLod( tDepth, clamp( uv, vec2( 0.0005 ), vec2( 0.9995 ) ), 0.0 ).x;
 	return perspectiveDepthToViewZ( d, uCameraNear, uCameraFar );
 }
 
@@ -86,7 +86,7 @@ void main() {
 	vec3 nc = reconstructNormal( vUv, zc, pc );
 
 	// Distance fade so distant horizon dunes stay smooth and painterly.
-	float nearMask = smoothstep( 68.0, 14.0, dist );
+	float nearMask = 1.0 - smoothstep( 14.0, 68.0, dist );
 
 	// 1) Depth/Normal Crease Outlines for environment sandstone strata, cliffs & props
 	vec2 offX = vec2( uTexelSize.x * 1.15, 0.0 );
@@ -233,10 +233,10 @@ const WarmColorGradeShader = {
   name: 'DjinnsWarmColorGradeShader',
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
-    uWarmLift: { value: new THREE.Vector3(1.025, 1.004, 0.968) },
-    uShadowBalance: { value: new THREE.Vector3(0.985, 0.982, 1.02) },
-    uSaturation: { value: 1.055 },
-    uContrast: { value: 1.035 },
+    uWarmLift: { value: new THREE.Vector3(1.018, 1.002, 0.989) },
+    uShadowBalance: { value: new THREE.Vector3(0.91, 0.985, 1.15) },
+    uSaturation: { value: 1.025 },
+    uContrast: { value: 1.018 },
   },
   vertexShader: /* glsl */`
 varying vec2 vUv;
@@ -323,7 +323,7 @@ export class DjinnsPostPipeline {
     this.renderPass = new RenderPass(scene, camera);
     this.creaseAoPass = new DjinnsCreaseAoPass(camera, {
       compactRendering: this.compactRendering,
-      creaseOpacity: options.creaseOpacity ?? 0.46,
+      creaseOpacity: options.creaseOpacity ?? 0.28,
       contactAoStrength: options.contactAoStrength ?? (this.compactRendering ? 0.52 : 0.68),
     });
     this.bloomPass = new UnrealBloomPass(

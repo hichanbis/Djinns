@@ -6,7 +6,7 @@ import { BalaOpeningCamera } from './BalaOpeningCamera';
 import { balaGate } from './BalaSkyline';
 import type { Actor, ActorMotion } from './DesertScene';
 
-export type OpeningSound = 'hoof' | 'breath' | 'gravel' | 'scrape' | 'knee' | 'gasp';
+export type OpeningSound = 'hoof' | 'camel' | 'breath' | 'gravel' | 'scrape' | 'knee' | 'gasp';
 
 interface Direction {
   place(actor: Actor, x: number, z: number): void;
@@ -431,7 +431,8 @@ export class BalaOpeningScene {
         this.direct.sound('hoof', lerp(0.97, 0.42, this.cue / stepTimes.length));
         this.cue++;
       }
-      if ((previous < 3.8 && this.time >= 3.8) || (previous < 4.67 && this.time >= 4.67)) this.direct.sound('breath', 0.7);
+      if (previous < 3.8 && this.time >= 3.8) this.direct.sound('breath', 0.7);
+      if (previous < 4.67 && this.time >= 4.67) this.direct.sound('camel', 0.7);
     }
     if (this.beat === 'gravel' && previous <= 0.12 && this.time > 0.12) this.direct.sound('gravel', 0.83);
     if (this.beat === 'flank' && Math.floor(this.time / 0.48) > Math.floor(previous / 0.48)) this.direct.sound('gravel', 0.19);

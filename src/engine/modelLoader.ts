@@ -1,3 +1,4 @@
+import { applyBalaSurfaces } from './rendering/BalaSurfaces';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DjinnsCelMaterial, createDjinnsCelMaterial } from './rendering/DjinnsCelMaterial';
@@ -93,11 +94,12 @@ export function convertObjectToCelShading(
   });
 
   const rimIntensity = options.rimIntensity ?? 0.34;
-  const baseWidthPx = options.baseOutlineWidthPx ?? 1.75;
+  const baseWidthPx = options.baseOutlineWidthPx ?? 1.25;
   const fineWidthPx = options.fineOutlineWidthPx ?? 1.25;
   const enableFaceSoften = options.enableFaceSoften ?? false;
 
   for (const mesh of targetMeshes) {
+    if (mesh.material instanceof THREE.MeshStandardMaterial && 'baseColorScan' in mesh.material) continue;
     if (options.setShadows) {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -146,6 +148,7 @@ export function convertObjectToCelShading(
  */
 export async function loadEnvironment(url: string): Promise<THREE.Group> {
   const gltf = await gltfLoader.loadAsync(url);
+  await applyBalaSurfaces(gltf.scene);
   convertObjectToCelShading(gltf.scene, {
     attachOutlines: false,
     rimIntensity: 0.14,
@@ -167,13 +170,13 @@ export async function loadCelModel(url: string, outlineThickness = 1.035): Promi
     ? 0
     : outlineThickness >= 1.5
       ? outlineThickness
-      : 1.75;
+      : 1.18;
 
   convertObjectToCelShading(root, {
     attachOutlines: baseOutlineWidthPx > 0,
     baseOutlineWidthPx,
     fineOutlineWidthPx: Math.min(baseOutlineWidthPx, 1.25),
-    rimIntensity: 0.34,
+    rimIntensity: 0.19,
     enableFaceSoften: true,
     setShadows: true,
   });

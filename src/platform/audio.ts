@@ -5,18 +5,40 @@ const muteKey = 'djinns.audio.muted';
 const audioDirectory = `${import.meta.env.BASE_URL}audio/`;
 const footstepFiles = ['bala-sand-step-1.wav', 'bala-sand-step-2.wav', 'bala-sand-step-3.wav'];
 
+const fieldRecordings = {
+  wind: 'bala-wind.mp3', camel: 'camel.wav', exhale: 'exhale.wav',
+  cloth: 'cloth.wav', rustle: 'rustle.wav',
+  hoof1: 'hoof1.wav', hoof2: 'hoof2.wav', hoof3: 'hoof3.wav',
+  swing1: 'swing1.wav', swing2: 'swing2.wav', clash: 'clash.wav', hit: 'hit.wav',
+} as const;
+type Recording = keyof typeof fieldRecordings;
+
+// Overlap the last second with the intro before looping back to the end of
+// the overlap. This also keeps encoder padding out of the repeating section.
+export function blendWindSeam(samples: Float32Array, overlap: number): void {
+  for (let i = 0; i < overlap; i++) {
+    const phase = i / (overlap - 1) * Math.PI / 2;
+    const tail = samples.length - overlap + i;
+    samples[tail] = samples[tail] * Math.cos(phase) + samples[i] * Math.sin(phase);
+  }
+}
+
 interface AudioMix {
   context: AudioContext;
   music: HTMLAudioElement;
   musicGain: GainNode;
   footsteps: AudioBuffer[];
   breath: AudioBuffer;
+  recordings: Partial<Record<Recording, AudioBuffer>>;
+  wind?: AudioBufferSourceNode;
   effects: Set<AudioBufferSourceNode>;
 }
 
 export class GameAudio {
   private active = false;
   private mix: AudioMix | null = null;
+  private hoof = 0;
+  private cloth = false;
   private lastFootstep = -1;
   private soundMuted = platformStorage.getItem(muteKey) === 'true';
 
@@ -58,14 +80,57 @@ export class GameAudio {
     const offset = 1 + Math.floor(Math.random() * (count - 1));
     this.lastFootstep = (this.lastFootstep + offset) % count;
     const rate = 0.96 + strength * 0.05 + Math.random() * 0.04;
-    this.playEffect(mix, mix.footsteps[this.lastFootstep], 0.07 + strength * 0.09, rate);
+    this.playEffect(mix, mix.footsteps[this.lastFootstep], 0.068 + strength * 0.109, rate);
+    this.cloth = !this.cloth;
+    this.sample(mix, this.cloth ? 'cloth' : 'rustle', 0.019 + strength * 0.045, rate * (0.85 + strength * 0.24));
+  }
+
+  private sample(mix: AudioMix, key: Recording, volume: number, rate: number): void {
+    const buffer = mix.recordings[key];
+    if (buffer) this.playEffect(mix, buffer, volume, rate);
+  }
+
+  public playWeapon(cue: 'swing' | 'hit' | 'clash'): void {
+    const mix = this.mix;
+    if (!mix) return;
+    const key = cue === 'swing' ? (Math.random() < 0.5 ? 'swing1' : 'swing2') : cue;
+    this.sample(mix, key, cue === 'swing' ? 0.22 : 0.39, 0.88 + 0.19 * Math.random());
+    if (cue !== 'swing') this.sample(mix, 'hoof1', 0.18, 0.66);
+  }
+
+  private startWind(mix: AudioMix): void {
+    const buffer = mix.recordings.wind;
+    if (!buffer || mix.wind || !this.active || this.soundMuted || document.hidden) return;
+    const source = mix.context.createBufferSource();
+    const gain = mix.context.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopStart = 1;
+    source.connect(gain).connect(mix.context.destination);
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(0.74, mix.context.currentTime, 0.6);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    source.start(0, 1);
+    mix.wind = source;
   }
 
   public playOpeningSound(cue: OpeningSound, intensity: number): void {
     const mix = this.mix;
     if (!mix) return;
-    if (cue === 'breath' || cue === 'gasp') {
-      this.playEffect(mix, mix.breath, intensity * (cue === 'gasp' ? 0.33 : 0.28), cue === 'gasp' ? 1.65 : 0.93);
+    if (cue === 'hoof' && mix.recordings.hoof1) {
+      const keys = ['hoof1', 'hoof2', 'hoof3'] as const;
+      this.hoof = (this.hoof + 1 + Math.floor(Math.random() * 2)) % keys.length;
+      this.sample(mix, keys[this.hoof], intensity * 0.32, 0.78 + Math.random() * 0.15);
+      this.sample(mix, 'rustle', intensity * 0.055, 0.71);
+      return;
+    }
+    if (cue === 'camel' || cue === 'breath') {
+      if (cue === 'camel') this.sample(mix, 'camel', intensity * 0.14, 1.02);
+      else this.sample(mix, 'exhale', intensity * 0.18, 0.93);
+      return;
+    }
+    if (cue === 'gasp') {
+      this.playEffect(mix, mix.breath, intensity * 0.33, 1.65);
       return;
     }
     if (cue === 'gravel') {
@@ -87,6 +152,8 @@ export class GameAudio {
       const { context, music, musicGain, effects } = this.mix;
       musicGain.gain.setValueAtTime(0, context.currentTime);
       music.pause();
+      this.mix.wind?.stop();
+      this.mix.wind = undefined;
       for (const effect of effects) effect.stop();
       effects.clear();
       return;
@@ -96,8 +163,9 @@ export class GameAudio {
     if (!mix) return;
     const { context, music, musicGain } = mix;
     if (context.state !== 'running') void context.resume().catch(() => undefined);
+    this.startWind(mix);
     if (music.paused) {
-      musicGain.gain.setTargetAtTime(0.33, context.currentTime, 0.3);
+      musicGain.gain.setTargetAtTime(0.24, context.currentTime, 0.3);
       // The first play request must stay in the gesture handler for mobile browsers.
       void music.play().catch(() => undefined);
     }
@@ -117,10 +185,21 @@ export class GameAudio {
       musicGain.connect(context.destination);
 
       const mix: AudioMix = {
-        context, music, musicGain, footsteps: [],
+        context, music, musicGain, footsteps: [], recordings: {},
         breath: this.createBreath(context), effects: new Set(),
       };
       this.mix = mix;
+      for (const key of Object.keys(fieldRecordings) as Recording[]) {
+        void this.loadSound(context, fieldRecordings[key]).then(buffer => {
+          if (!buffer) return;
+          if (key === 'wind') {
+            if (buffer.duration <= 2) return;
+            for (let i = 0; i < buffer.numberOfChannels; i++) blendWindSeam(buffer.getChannelData(i), buffer.sampleRate);
+          }
+          mix.recordings[key] = buffer;
+          if (key === 'wind') this.startWind(mix);
+        });
+      }
       void Promise.all(footstepFiles.map((file) => this.loadSound(context, file))).then((buffers) => {
         mix.footsteps = buffers.filter((buffer) => buffer !== null);
       });

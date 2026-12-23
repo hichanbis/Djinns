@@ -1,0 +1,16 @@
+Route de Bala — textures PBR de Poly Haven
+Licence CC0 1.0 pour les quatre matériaux — https://polyhaven.com/license
+
+Rock Face 03 — Dario Barresi et Rico Cilliers
+https://polyhaven.com/a/rock_face_03
+Sandstone Cracks — Rob Tuytel
+https://polyhaven.com/a/sandstone_cracks
+Gravelly Sand — Dario Barresi
+https://polyhaven.com/a/gravelly_sand
+Sand 03 — Charlotte Baglioni
+https://polyhaven.com/a/sand_03
+
+Adaptation pour Djinns à partir des JPG 2K Diffuse, nor_gl et arm.
+-color.jpg : albédo sRGB multiplié par 0,74 + 0,26 × occlusion ambiante.
+-surface.jpg : normales OpenGL en rouge et vert, rugosité en bleu, données linéaires.
+Les couches principales sont en 2048² et les détails en 1024².

@@ -31,6 +31,7 @@ interface SceneEvents {
   onRoadFinished: (intro: boolean) => void;
   onStatus: (status: SceneStatus) => void;
   onFootstep: (intensity: number) => void;
+  onWeapon: (cue: 'swing' | 'hit' | 'clash') => void;
   onOpeningSound: (cue: OpeningSound, intensity: number) => void;
   onCinematicBeatFinished: (beat: Scene11Beat) => void;
   onAftermathBeatFinished: (beat: Scene12Beat) => void;
@@ -86,7 +87,7 @@ export class DesertScene {
   private renderer: THREE.WebGLRenderer;
   private postPipeline: DjinnsPostPipeline;
   private animationFrameId = 0;
-  private clock = new THREE.Clock();
+  private clock = new THREE.Timer();
   private compactRendering = window.matchMedia('(pointer: coarse)').matches;
   private resizeObserver: ResizeObserver;
   private raycaster = new THREE.Raycaster();
@@ -120,7 +121,7 @@ export class DesertScene {
     private events: SceneEvents,
     private phase: ScenePhase,
   ) {
-    this.scene.fog = new THREE.FogExp2(0xe8c79c, 0.0082);
+    this.scene.fog = new THREE.FogExp2(0xf3d2bc, 0.0095);
     this.camera = new THREE.PerspectiveCamera(51, 1, 0.1, 3500);
     this.camera.position.set(0, 2.85, 6.4);
     this.battleScene = new BalaBattleScene(
@@ -129,6 +130,7 @@ export class DesertScene {
       (actor, x, z) => this.placeActorOnGround(actor, x, z),
       {
         onImpact: events.onBattleImpact,
+        onWeapon: events.onWeapon,
         onComplete: events.onBattleBeatComplete,
         onFootstep: events.onFootstep,
         onHudAnchors: events.onBattleHudAnchors,
@@ -140,7 +142,7 @@ export class DesertScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.container.appendChild(this.renderer.domElement);
     this.postPipeline = new DjinnsPostPipeline(this.renderer, this.scene, this.camera, {
       compactRendering: this.compactRendering,
@@ -159,23 +161,24 @@ export class DesertScene {
 
   private setupLights(): void {
     // Warm-lavender sky hemisphere fill + terracotta sand bounce avoids greenish shadow tint on dunes.
-    this.scene.add(new THREE.HemisphereLight(0xb9c5f0, 0x9c6244, 1.15));
+    this.scene.add(new THREE.HemisphereLight(0xb6d6ff, 0xe59a75, 1.48));
 
-    const sun = new THREE.DirectionalLight(0xffe1b0, 2.62);
-    sun.position.set(15, 21, 4);
+    const sun = new THREE.DirectionalLight(0xffe3bd, 2.83);
+    sun.position.set(10, 25, 7);
     sun.target.position.set(0, 0, -8);
     sun.castShadow = true;
-    sun.shadow.mapSize.setScalar(this.compactRendering ? 1024 : 2048);
+    sun.shadow.mapSize.setScalar(this.compactRendering ? 2048 : 4096);
     sun.shadow.camera.left = -32;
     sun.shadow.camera.right = 32;
     sun.shadow.camera.top = 34;
     sun.shadow.camera.bottom = -34;
     sun.shadow.camera.far = 88;
-    sun.shadow.bias = -0.0002;
+    sun.shadow.radius = 2.4;
+    sun.shadow.bias = -0.00012;
     sun.shadow.normalBias = 0.014;
     this.scene.add(sun, sun.target);
 
-    const skyCounterFill = new THREE.DirectionalLight(0xb2bce8, 0.30);
+    const skyCounterFill = new THREE.DirectionalLight(0xb3cafe, 0.48);
     skyCounterFill.position.set(-12, 8, -14);
     this.scene.add(skyCounterFill);
   }
@@ -186,9 +189,9 @@ export class DesertScene {
       depthWrite: false,
       fog: false,
       uniforms: {
-        zenith: { value: new THREE.Color(0x2e73b8) },
-        midSky: { value: new THREE.Color(0x6ab0de) },
-        horizon: { value: new THREE.Color(0xf0cca0) },
+        zenith: { value: new THREE.Color(0x184f9d) },
+        midSky: { value: new THREE.Color(0x62b5f0) },
+        horizon: { value: new THREE.Color(0xffdcad) },
         haze: { value: new THREE.Color(0xffe9ba) },
         cloudTint: { value: new THREE.Color(0xf5ecd9) },
       },
@@ -206,27 +209,37 @@ export class DesertScene {
         uniform vec3 haze;
         uniform vec3 cloudTint;
         varying vec3 skyPosition;
+        float cloudNoise(vec2 p) {
+          vec2 cell = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          vec4 n = dot(cell, vec2(37.0, 139.0)) + vec4(0., 37., 139., 176.);
+          vec4 h = fract(sin(n) * 43758.5453);
+          return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+        }
         void main() {
           vec3 direction = normalize(skyPosition - cameraPosition);
           float y = direction.y;
           // Three-stop azure -> clear sky blue -> golden desert horizon gradient
-          float lowerBlend = smoothstep(-0.02, 0.22, y);
+          float lowerBlend = smoothstep(-0.025, 0.18, y);
           float upperBlend = smoothstep(0.16, 0.62, y);
           vec3 skyColor = mix(horizon, midSky, lowerBlend);
           skyColor = mix(skyColor, zenith, upperBlend);
 
           // Warm solar scattering band toward the eastern desert sun
-          vec3 sunDir = normalize(vec3(0.56, 0.36, -0.74));
+          vec3 sunDir = normalize(vec3(10.0, 25.0, 15.0));
           float sunDot = max(dot(direction, sunDir), 0.0);
           float sunHalo = pow(sunDot, 5.0) * 0.42 + pow(sunDot, 28.0) * 0.26;
           float horizonBand = (1.0 - smoothstep(0.0, 0.28, max(y, 0.0))) * 0.32;
           skyColor = mix(skyColor, haze, clamp(sunHalo + horizonBand * pow(sunDot, 2.0), 0.0, 0.62));
 
-          // Painterly high-altitude cirrus wisps
-          float cloudBand = smoothstep(0.10, 0.28, y) * (1.0 - smoothstep(0.45, 0.72, y));
-          float wisp = sin(direction.x * 7.5 + direction.z * 3.8) * cos(direction.z * 5.2 - direction.x * 2.4);
-          wisp = smoothstep(0.32, 0.78, wisp * 0.5 + 0.5) * cloudBand * 0.22;
-          skyColor = mix(skyColor, cloudTint, wisp);
+          // Layered, wind-sheared cloud banks with a bright upper edge.
+          vec2 p = direction.xz / (0.13 + max(y, 0.0)) * vec2(1.7, 2.6);
+          float mass = cloudNoise(p) * 0.54 + cloudNoise(p * 2.13) * 0.25
+            + cloudNoise(p * 4.7) * 0.12 + cloudNoise(p * 9.5) * 0.06 + cloudNoise(p * 19.0) * 0.03;
+          float cloud = smoothstep(0.54, 0.66, mass) * smoothstep(0.01, 0.15, y);
+          vec3 shade = mix(vec3(0.52, 0.63, 0.78), cloudTint, smoothstep(0.50, 0.78, mass));
+          skyColor = mix(skyColor, shade, cloud * 0.86);
 
           // Keep linear sky peak strictly below the 0.92 selective HDR bloom threshold
           float peak = max(skyColor.r, max(skyColor.g, skyColor.b));
@@ -432,7 +445,11 @@ export class DesertScene {
   private handleResize = (): void => {
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
-    const pixelRatio = Math.min(window.devicePixelRatio, this.compactRendering ? 1.5 : 2);
+    // Supersample fine hair, foliage and animated ink on 1x desktop displays.
+    // Avoid oversizing all HDR targets on high-DPI and ultrawide monitors.
+    const native = Math.min(window.devicePixelRatio, this.compactRendering ? 1.5 : 2);
+    const pixelRatio = this.compactRendering ? native
+      : Math.max(1, Math.min(Math.max(1.5, native), Math.sqrt(5_000_000 / (width * height))));
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(pixelRatio);
@@ -548,6 +565,7 @@ export class DesertScene {
 
   private animate = (): void => {
     this.animationFrameId = requestAnimationFrame(this.animate);
+    this.clock.update();
     const dt = Math.min(this.clock.getDelta(), 0.16);
     if (this.exploration && (this.phase === 'intro' || this.phase === 'exploration')) {
       if (this.paused) return;
@@ -577,6 +595,7 @@ export class DesertScene {
     this.battleScene.dispose();
     disposeModel(this.scene);
     this.postPipeline.dispose();
+    this.clock.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

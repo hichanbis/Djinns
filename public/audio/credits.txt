@@ -12,3 +12,34 @@ Aperçu haute qualité utilisé : https://cdn.freesound.org/previews/388/388289_
 Licence Creative Commons Attribution 4.0 International : https://creativecommons.org/licenses/by/4.0/
 Adaptation pour Djinns : trois appuis isolés, égalisation douce, niveau harmonisé et courts fondus. Conversion en WAV mono à 32 kHz.
 Fichiers distribués : bala-sand-step-1.wav, bala-sand-step-2.wav et bala-sand-step-3.wav
+
+Ambiance et bruitages additionnels de Bala — Freesound
+Enregistrements sous CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+Les extraits proviennent des aperçus MP3 haute qualité. Bruitages isolés, convertis en mono, normalisés et fondus aux extrémités. Variations de vitesse et de niveau dans le moteur. Le vent reste en stéréo avec un fondu croisé d’une seconde à la boucle.
+
+bala-wind.mp3 — Looping Gentle Wind Ambience on an Open Desert Plain.wav — dhallcomposer
+https://freesound.org/people/dhallcomposer/sounds/697217/
+
+camel.wav — S28-06 Camel moaning in distance.wav — craigsmith
+https://freesound.org/people/craigsmith/sounds/675448/
+
+exhale.wav — R13-05-Horse Breathing.wav — craigsmith
+https://freesound.org/people/craigsmith/sounds/479677/
+
+hoof1.wav, hoof2.wav, hoof3.wav — R13-16-Soft Hoof Sounds.wav — craigsmith
+https://freesound.org/people/craigsmith/sounds/479688/
+
+cloth.wav — Denim_And_Cloth_Step_Foley_07 — BlondPanda
+https://freesound.org/people/BlondPanda/sounds/778509/
+
+rustle.wav — Denim_And_Cloth_Step_Foley_16 — BlondPanda
+https://freesound.org/people/BlondPanda/sounds/778518/
+
+swing1.wav, swing2.wav — swoosh.wav — PorkMuncher
+https://freesound.org/people/PorkMuncher/sounds/263595/
+
+clash.wav — Sword Clash — loudernoises
+https://freesound.org/people/loudernoises/sounds/334169/
+
+hit.wav — Single Sword Hit.wav — MTJohnson
+https://freesound.org/people/MTJohnson/sounds/426322/

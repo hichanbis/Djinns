@@ -120,6 +120,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
           if (beat === 'battle-reframe') setTransition(mode === 'cinematics' ? 'leave' : 'enter');
           else advance({ type: 'cinematic-beat-finished', beat });
         },
+        onWeapon: cue => audio.playWeapon(cue),
         onOpeningSound: (cue, intensity) => audio.playOpeningSound(cue, intensity),
         onAftermathBeatFinished: (beat) => advance({ type: 'aftermath-beat-finished', beat }),
         onBattleImpact: setImpactedSequence,

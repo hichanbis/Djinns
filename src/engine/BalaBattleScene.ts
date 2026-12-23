@@ -34,6 +34,7 @@ interface AnimationBeat {
   timing: { impact: number; duration: number };
   approach: Approach | null;
   impacted: boolean;
+  swung: boolean;
   braced: boolean;
   earlyReaction: boolean;
 }
@@ -57,6 +58,7 @@ interface Approach {
 
 interface BattlePresentationEvents {
   onImpact: (sequence: number) => void;
+  onWeapon?: (cue: 'swing' | 'hit' | 'clash') => void;
   onComplete: (sequence: number) => void;
   onFootstep: (intensity: number) => void;
   onHudAnchors?: (anchors: BattleHudAnchors | null) => void;
@@ -174,7 +176,7 @@ export class BalaBattleScene {
     } : action.kind === 'heal' ? { impact: 0.33, duration: 0.69 } : { impact: 0.23, duration: 0.45 };
     this.beat = {
       action, attacker, target, startedAt: performance.now(), timing, approach,
-      impacted: false, braced: false, earlyReaction: false,
+      impacted: false, swung: false, braced: false, earlyReaction: false,
     };
     if (!approach) this.play(attacker, action.kind === 'guard' ? 'Guard' : 'Item', 0.1, timing.duration, action.kind === 'heal');
   }
@@ -386,6 +388,10 @@ export class BalaBattleScene {
     const { attacker, target, action, timing, approach } = beat;
     if (approach) {
       this.updateTraversal(beat, approach, elapsed);
+      if (!beat.swung && elapsed >= timing.impact - 0.15) {
+        this.events.onWeapon?.('swing');
+        beat.swung = true;
+      }
       if (!beat.braced && elapsed >= approach.arrivesAt * 0.38) {
         beat.braced = true;
         this.play(target, target.actor.clips.has('Brace') ? 'Brace' : 'Guard', 0.12);
@@ -400,6 +406,7 @@ export class BalaBattleScene {
 
     if (!beat.impacted && elapsed >= timing.impact) {
       beat.impacted = true;
+      if (approach && action.kind !== 'miss') this.events.onWeapon?.(action.blocked ? 'clash' : 'hit');
       if (approach && !beat.earlyReaction) {
         const recoil = action.defeated ? 'Defeat' : action.kind === 'miss' ? 'Dodge' : 'Hit';
         this.play(target, target.actor.clips.has(recoil) ? recoil : 'Hit', 0.045, action.defeated ? 0.67 : 0.38, true);

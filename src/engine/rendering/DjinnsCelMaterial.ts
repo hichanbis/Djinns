@@ -79,11 +79,15 @@ void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryP
 	float halfNl = nl * 0.5 + 0.5;
 	float fw = clamp( fwidth( halfNl ) * 1.15, 0.008, 0.075 );
 
-	float bandMid = smoothstep( 0.42 - fw, 0.42 + fw, halfNl );
-	float bandHigh = smoothstep( 0.72 - fw, 0.72 + fw, halfNl );
-
-	vec3 shadowStep = mix( uShadowTint * 0.36, vec3( 0.60 ), bandMid );
-	vec3 toonRamp = mix( shadowStep, vec3( 0.95 ), bandHigh );
+	// One designed terminator over a continuous form gradient. A wider,
+	// warmer transition on faces keeps the eyes legible against backlight.
+	float edge = 0.52 - material.faceMask * 0.045;
+	float width = max(fw, mix(0.028, 0.075, material.faceMask));
+	float lightShape = smoothstep(edge - width, edge + width, halfNl);
+	vec3 shade = mix(uShadowTint * 0.36, vec3(0.44, 0.30, 0.32), material.faceMask);
+	vec3 halftone = mix(shade, vec3(0.86, 0.83, 0.79), lightShape);
+	vec3 toonRamp = halftone * (0.72 + 0.5 * halfNl);
+	toonRamp += vec3(0.085, 0.027, 0.013) * (1.0 - smoothstep(0.0, 0.11, abs(halfNl - edge)));
 
 	reflectedLight.directDiffuse += directLight.color * toonRamp * BRDF_Lambert( material.diffuseColor );
 
@@ -91,7 +95,7 @@ void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryP
 	if ( uRimIntensity > 0.001 ) {
 		float fresnel = 1.0 - saturate( dot( geometryNormal, geometryViewDir ) );
 		float rimFw = clamp( fwidth( fresnel ) * 1.3, 0.02, 0.12 );
-		float rimBand = smoothstep( 0.68 - rimFw, 0.68 + rimFw, fresnel );
+		float rimBand = smoothstep( 0.78 - rimFw, 0.78 + rimFw, fresnel );
 		float lightAlign = smoothstep( -0.20, 0.55, nl );
 		float faceAtten = mix( 1.0, 0.45, material.faceMask );
 		reflectedLight.directDiffuse += directLight.color * RECIPROCAL_PI * uRimColor * ( rimBand * lightAlign * faceAtten * uRimIntensity );
@@ -107,7 +111,7 @@ void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryP
 		float specFw = clamp( fwidth( specRaw ) * 1.25, 0.015, 0.12 );
 		float specBand = smoothstep( 0.52 - specFw, 0.52 + specFw, specRaw ) * smoothstep( -0.05, 0.15, nl );
 		vec3 specTint = mix( vec3( 1.0 ), material.diffuseColor, material.metalness * 0.72 );
-		float specStrength = mix( 0.06, 0.52, gloss * gloss ) * ( 1.0 + material.metalness * 0.65 );
+		float specStrength = mix( 0.035, 0.42, gloss * gloss ) * ( 1.0 + material.metalness * 0.65 );
 		reflectedLight.directSpecular += directLight.color * RECIPROCAL_PI * specTint * ( specBand * specStrength );
 	}
 
@@ -164,6 +168,11 @@ const OUTGOING_LIGHT_REPLACEMENT = /* glsl */`
 	vec3 albedoFloor = max( diffuseColor.rgb, vec3( 0.048, 0.038, 0.044 ) );
 	vec3 minChromaticShadow = albedoFloor * uShadowTint * uShadowFloor;
 	baseDiffuseLight = max( baseDiffuseLight, minChromaticShadow );
+	// Preserve the folds of dark fabrics through the filmic toe. Weight the
+	// cool skylight by albedo so black ink and facial features stay dark.
+	float cloth = 1.0 - smoothstep(0.01, 0.18, dot(diffuseColor.rgb, vec3(0.25, 0.60, 0.15)));
+	baseDiffuseLight += sqrt(max(diffuseColor.rgb, vec3(0.0))) * vec3(0.077, 0.088, 0.12) * cloth;
+	baseDiffuseLight += diffuseColor.rgb * vec3(0.18, 0.13, 0.1) * djinnsFaceMask;
 
 	// Soft rational shoulder keeps non-emissive sunlit diffuse below the 0.92 selective HDR bloom threshold.
 	float diffPeak = max( baseDiffuseLight.r, max( baseDiffuseLight.g, baseDiffuseLight.b ) );
@@ -186,7 +195,7 @@ const OUTGOING_LIGHT_REPLACEMENT = /* glsl */`
 /**
  * Modern JRPG cel-shading material (SMT V / Persona 5 inspired) built on MeshToonMaterial.
  * Preserves Three.js skinning, morphTargets, normalMap, shadowMap, vertexColors and fog,
- * while adding derivative anti-aliased 3-step shading, chromatic shadow floor, facial normal
+ * while adding derivative anti-aliased painted shadow shapes, chromatic shadow floor, facial normal
  * softening, roughness-driven toon specular, and directional / Focus Fresnel rim lighting.
  */
 export class DjinnsCelMaterial extends THREE.MeshToonMaterial {
@@ -208,7 +217,7 @@ export class DjinnsCelMaterial extends THREE.MeshToonMaterial {
       roughness = 0.74,
       metalness = 0.0,
       roughnessMap = null,
-      shadowTint = 0x463556,
+      shadowTint = 0x9488b1,
       shadowFloor = 0.26,
       rimColor = 0xffe3b3,
       rimIntensity = 0.34,
