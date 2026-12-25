@@ -62,18 +62,16 @@ it('keeps Bala’s gate in view across both scenes on the exported road', async 
   for (const aspect of [1280 / 720, 390 / 844]) {
     const camera = new PerspectiveCamera(50, aspect, 0.1, 3500);
     const framing = new BalaOpeningCamera(camera, true);
-    for (const [time, expected] of [[0.8, 'arrivee'], [3.05, 'halte']]) {
-      props.update(1 / 60, time / 5.2, 0);
-      scene.updateMatrixWorld(true);
-      const shot = framing.update('arrival', time, time / 5.2, 1 / 60, props.mounts, new Group());
-      expect(shot).toBe(expected);
-      isVisible(camera, wallTop, `${expected} at ${aspect}`, [road, camp, vista]);
-      const west = new Vector3(townBounds.min.x, wallTop.y, balaGate.z).project(camera);
-      const east = new Vector3(townBounds.max.x, wallTop.y, balaGate.z).project(camera);
-      const frameWidth = (east.x - west.x) / 2;
-      expect(frameWidth).toBeGreaterThan(0.075);
-      expect(frameWidth, `${expected} at ${aspect}`).toBeLessThan(aspect > 1 ? 0.16 : 0.40);
-    }
+    props.update(1 / 60, 1, 0);
+    scene.updateMatrixWorld(true);
+    const shot = framing.update('halt', 0.5, 0.33, 1 / 60, props.mounts, new Group());
+    expect(shot).toBe('halte');
+    isVisible(camera, wallTop, `halte at ${aspect}`, [road, camp, vista]);
+    const west = new Vector3(townBounds.min.x, wallTop.y, balaGate.z).project(camera);
+    const east = new Vector3(townBounds.max.x, wallTop.y, balaGate.z).project(camera);
+    const frameWidth = (east.x - west.x) / 2;
+    expect(frameWidth).toBeGreaterThan(0.075);
+    expect(frameWidth, `halte at ${aspect}`).toBeLessThan(aspect > 1 ? 0.16 : 0.40);
 
     expect(framing.update('new-city', 0.9, 0.8, 1 / 60, props.mounts, new Group())).toBe('bala');
     isVisible(camera, wallTop, `Bala dialogue at ${aspect}`, [road, camp, vista]);
@@ -88,8 +86,8 @@ it('keeps Bala’s gate in view across both scenes on the exported road', async 
     }
 
     mount.position.set(0.78, groundY(0.78, -21.5), -21.5);
-    expect(approach.update('crest', 3, 0.80, 1 / 60)).toBe('remparts-de-bala');
-    isVisible(camera, wallTop, `ridge at ${aspect}`, [road, camp, vista]);
+    expect(approach.update('title-card', 2.4, 0.70, 1 / 60)).toBe('logo-titre');
+    isVisible(camera, wallTop, `title-card at ${aspect}`, [road, camp, vista]);
   }
   props.dispose();
 });

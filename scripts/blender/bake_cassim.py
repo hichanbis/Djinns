@@ -456,7 +456,8 @@ def main() -> None:
 
     # 4. Load & process locomotion mocap
     idle_raw = load_mocap_take(
-        (ACTION_ADV, "idle.fbx"), rig, fps=FPS, intervals=90, unyaw=True, close_seam=True, seam_blend_frames=8,
+        (MIXAMO_DIR / "al-ras/Pro Melee Axe Pack.zip", "unarmed idle.fbx"),
+        rig, fps=FPS, intervals=90, unyaw=True, close_seam=True, seam_blend_frames=8,
     )
     idle_frames = stabilize_pelvis_and_feet(
         rig, body, apply_finger_grip(idle_raw, relaxed_fingers), soles, cyclic=True, lock_stationary_feet=True,

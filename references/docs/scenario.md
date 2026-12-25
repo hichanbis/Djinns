@@ -18,10 +18,7 @@
 
 - **Cassim (grandiloquent brandissant maintenant le vieux calame d'Hichem de la main gauche) :** “Que la flamme te consume\!\!”.&nbsp;
 
-\[Derrière le paravent, Mahdi projette une flamme via un appareil pyrotechnique. La flamme recouvre totalement l'ombre du djinn. Puis de l'autre main Mahdi tire sur une cordelette pour faire monter la silhouette dans les flammes. 
-Malheureusement une fois la silhouette dans les flammes la corde cède d'un coup sec. 
-La silhouette brulée et enfumée tombe et rebondit sur la machine pyrotechnique puis arrive sur Mahdi qui est propulsé vers le paravent.
-La lanterne, la machine, la silhouette de cuir et Mahdi lui-même s'écrasent contre le paravent et Mahdi ainsi que tous les débris atterissent au milieu de la cour dans un fracas métallique. La musique épique s’arrête\]
+\[Derrière le paravent, Mahdi projette une flamme via un appareil pyrotechnique. La flamme recouvre totalement l'ombre du djinn. Puis de l'autre main Mahdi tire sur une cordelette pour faire monter la silhouette dans les flammes. Malheureusement une fois la silhouette dans les flammes la corde cède d'un coup sec. La silhouette brulée et enfumée tombe et rebondit sur la machine pyrotechnique puis arrive sur Mahdi qui est propulsé vers le paravent. La lanterne, la machine, la silhouette de cuir et Mahdi lui-même s'écrasent contre le paravent et Mahdi ainsi que tous les débris atterissent au milieu de la cour dans un fracas métallique. La musique épique s’arrête\]
 
 - **Mahdi (se relevant en toussant, un sourire gêné) :** « Euh... je crois que le djinn est banni. Il avait pris possession de cette machine de cuir et de métal\! Incroyable hein… non? »  
 - **Marchand (rouge de rage) :** « Des charlatans \! Des voleurs \! Gardes \! »  
@@ -33,79 +30,83 @@ La lanterne, la machine, la silhouette de cuir et Mahdi lui-même s'écrasent co
 
 - **Scène 1.1 — La pause sur la route de Bala**
 
-*Le galop de la fuite hors de Damas se prolonge sur le premier plan du désert. Les chameaux ralentissent en quittant la piste, puis s’arrêtent à l’ombre d’un massif rocheux. Leur souffle reste audible. Plus loin, la piste remonte vers la crête derrière laquelle se trouve Bala.*
+*Les chameaux sont arrêtés à l’ombre d’un massif rocheux. Leur souffle reste audible. Plus loin, la piste continue  vers Bala qu'on aperçoit au loin derrière la déflagration.*
 
-*Mahdi finit d’uriner derrière un arbre, de profil. Quand il revient en rajustant sa ceinture, Cassim tient déjà les deux longes. Il regarde la piste par laquelle ils sont arrivés.*
+Cassim observe en arrière pour voir s’ils ont été suivis pendant que  *Mahdi est en train d’uriner derrière un arbre, de profil.&nbsp;*
+
+Gameplay bref: cassim doit rejoindre la halte où sont mahdi et les chameaux. Il peut se déplacer et ouvrir les menus. Les menus accessibles à ce moment là sont Objets, Aptitudes, Charger/sauvegarder et paramètres. *Quand il arrive à hauteur de la halte, déclenchement de la cinématique :, cassim est positionné à coté des chameaux et mahdi revient en rajustant sa ceinture, Cassim tient les deux longes.*
 
 - **Mahdi :** « Ah, ça va mieux \!»
 
-*Mahdi cherche le regard de son frère. Cassim continue de scruter la piste.*
+*Mahdi cherche le regard de son frère. Cassim continue de scruter la piste en arrière.*
 
-- **Mahdi :** «Avoue que tu stressais pour rien, Cassim. Même les hommes d'Al Ras ne traverseraient pas ce désert pour quelques pièces d'or. »
-
-*Au mot « or », Cassim baisse brièvement les yeux vers la bourse qui pend à la ceinture de Mahdi.*
-
-- **Cassim :** « Al Ras se fiche de la distance, Mahdi. C'est une question de principe pour lui.»
+- **Mahdi :** «Avoue que tu stressais pour rien, Cassim. Même les hommes d'Al Ras ne traverseraient pas ce désert pour quelques pièces d'or. »  
+- **Cassim :** « Al Ras se fiche de la distance, Mahdi. C'est une question de principe pour lui.»  
+- Cassim: «Tant qu'on n'aura pas remboursé la dette, il ne lâchera pas l’affaire.”  
+- Cassim : «Remonte en selle, on ne traîne pas. »
 
 *Il tend sa longe à Mahdi.*
 
-- **Cassim :** «Tant qu'on n'aura pas remboursé la dette, il ne lâchera pas l'affaire. Remonte en selle, on ne traîne pas. »
-
 - **Mahdi :** « Toujours aussi joyeux...»
 
-*Mahdi prend la longe et se tourne vers la crête. Son sourire revient.*
+*Mahdi prend la longe et se tourne vers Bala. Son sourire revient.*
 
 - **Mahdi :** « On va enfin voir une nouvelle ville \! À Bala, personne ne connaît notre réputation. »
 
-*Du gravier crisse derrière les rochers. Une oreille du chameau pivote. Cassim tourne la tête vers le bruit au moment où Mahdi se retourne vers lui, tout à son enthousiasme.*
+*Du gravier crisse derrière les rochers. Une oreille du chameau pivote.*
 
-- **Mahdi :** « On repart à zéro \! »
-
+- **Mahdi (enthousiaste) :** « On repart à zéro \! »  
 - **Homme d'Al Ras (hors champ) :** « Vous repartez surtout à Damas.»
 
-*Le sourire de Mahdi tombe. Il suit enfin le regard de Cassim. Le premier homme contourne le massif et débouche sur la piste, la main au pommeau. Pendant que les deux frères le regardent, le second passe de l’autre côté du massif, entre eux et les chameaux. La longe se tend dans la main de Mahdi. Il baisse les yeux, puis aperçoit l’homme à quelques pas de lui.*
+*Le sourire de Mahdi tombe. Le premier homme contourne le massif et débouche sur la piste, la main au pommeau. Pendant que les deux frères le regardent, le second passe de l’autre côté du massif, entre eux et les chameaux.&nbsp;*
 
-*Le premier homme s’arrête. Son regard descend à son tour vers la bourse. Il tire sa lame.*
+*Le premier homme s’arrête. Il tire sa lame.*
 
 - **Homme d'Al Ras :** « Al Ras veut son or... et il veut avoir une petite conversation avec vous. »
 
-*Cassim voit Mahdi reculer vers le second homme. Il le retient par l’avant-bras, le ramène derrière son épaule et dégaine de l’autre main. Mahdi lâche la longe.*
+*Les deux lâchent leur longe. Cassim dégaine.*
 
-- **Cassim :** « Reste derrière moi, Mahdi. »
+- **Cassim :** « Mahdi, fais attention»
 
-*Cassim garde les yeux sur le premier homme. Derrière son épaule, Mahdi surveille le second, qui continue de se décaler. Cassim ajuste son appui pour garder les deux hommes en vue. Le cadrage s’élargit dans le même mouvement, jusqu’à retrouver la vue de combat avec les quatre personnages à leur place.*
+Transition en combat.
 
-*Combat tutoriel face aux deux hommes d’Al Ras. Apprentissage du Focus Time Battle, des attaques simples, des objets et de la timeline.*
+*Combat tutoriel face aux deux hommes d’Al Ras. Cassim enseigne à Mahdi les rudiments du Focus Time Battle: des attaques simples, des objets et de la timeline.*
 
 ## Acte 3 — La course contre le poison
 
 - **Scène 1.2 — La lame empoisonnée**
 
-*À la fin du combat, les deux hommes décrochent et rejoignent leurs montures derrière le massif. Le second se hisse en selle. En reprenant ses rênes, il laisse voir la bourse dans sa main. Mahdi la reconnaît, porte la main à sa ceinture et ne trouve que le cordon rompu.*
+*À la fin du combat, cinématique :*
 
-*Cassim fait un pas pour les suivre. Derrière lui, une semelle racle la pierre, puis un genou heurte le sol. Il s’arrête. Le bruit des sabots s’éloigne pendant qu’il se retourne.*
+*Cassim est face caméra, on aperçoit la fin du mouvement de coup d’épée qu’il vient de donner pour faire tomber l'homme d’Al Ras. Les 2 hommes sont sur leur chameaux et partent très vite. Gros plan sur la bourse dans la main du second homme . L’homme d’Al Ras crie “Hehe, on reviendra pour le reste de la dette\!” .*
 
-*Mahdi est à genoux. Il relève les yeux vers son frère et tente un sourire, mais son souffle se coupe. Cassim s’accroupit devant lui. Son regard descend vers la main que Mahdi presse contre son flanc. Entre ses doigts, le tissu s’assombrit. Mahdi écarte légèrement la main et Cassim découvre l’entaille.*
+*&nbsp;Mahdi reconnaît la bourse, porte la main à sa ceinture et ne trouve que le cordon rompu.*
 
-*Mahdi voit le regard de Cassim s’arrêter sur l’entaille. Il ramène sa main sur son flanc et jette un coup d’œil vers la piste. Les deux hommes s’éloignent déjà à dos de chameau.*
+*Mahdi met un genou à terre et porte la main sur son flanc. Cassis se precipite vers lui et met aussi un genou à terre.*
+
+*Mahdi relève les yeux vers son frère et tente un sourire, mais son souffle se coupe. Le regard de cassim descend vers la main que Mahdi presse contre son flanc. Entre ses doigts, le tissu s’assombrit. Mahdi écarte légèrement la main et Cassim découvre l’entaille.*
 
 - **Mahdi (blêmissant, essayant de sourire) :** « Aïe... Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc... »
 
-*Sur les derniers mots, Mahdi pose une main au sol pour se relever. Son bras cède. Cassim le rattrape sous les épaules. Le mot « venin » lui échappe presque à mi-voix. Le reste sort trop fort.*
+*Sur les derniers mots, Mahdi pose une main au sol pour se relever. Son bras cède. Cassim le rattrape sous les épaules.&nbsp;*
 
 - **Cassim :** « Du venin… Je t'avais dit de rester derrière moi \! »
 
 *Mahdi baisse les yeux. De sa main libre, il cherche le cordon rompu à sa ceinture et le montre à Cassim, comme s’il lui devait encore une explication.*
 
-- **Mahdi (la voix pâteuse) :** « Désolé… en plus il a pris la bourse. »
+- **Mahdi (la voix pâteuse) :** « Désolé… en plus il a pris la bourse du marchand.»
 
-*Cassim regarde le cordon, puis la main que Mahdi presse contre sa plaie. Ses doigts tremblent. Cassim passe le bras de son frère autour de ses épaules et le remet debout. Sous le massif, le chameau de Mahdi a reculé dans l’ombre. Celui de Cassim est encore près de la piste, sa longe au sol.*
+*Cassim regarde le cordon, puis la main que Mahdi presse contre sa plaie. Ses doigts tremblent.&nbsp;*
+
+- Cassim (le visage fermé) : « On s’en fiche de la bourse, tiens-toi à moi.»
+
+*Cassim passe le bras de son frère autour de ses épaules et le remet debout.&nbsp;*
 
 *Cassim aide Mahdi à prendre appui sur l’étrier, puis le hisse sur la selle. Mahdi bascule en avant. Cassim le retient et monte derrière lui. Il lui fait passer un bras autour du sien avant de prendre les rênes.*
 
-- **Cassim (le visage fermé) :** « On s’en fiche de la bourse, tiens-toi à moi. Bala est au bout de cette route. On va trouver quelqu'un pour te soigner. »
+- **Cassim (le visage fermé) :** « Bala est au bout de cette route. On va trouver quelqu'un pour te soigner. »
 
-*Mahdi serre l’avant-bras de son frère. Cassim attend de sentir sa prise avant de lancer le chameau. Ils partent en direction des remparts de Bala. Mahdi relève la tête à peine assez longtemps pour les voir, puis s’appuie de nouveau contre Cassim. Sa main glisse sur la manche. Cassim la rattrape.*
+*Ils partent en direction des remparts de Bala. La caméra prend de la hauteur derrière eux pendant que les deux s’éloignent. Affichage du logo titre.*
 
 # Chapitre 2 — Imposteurs à Bala (Exploration, premier donjon léger & premier choc magique)
 

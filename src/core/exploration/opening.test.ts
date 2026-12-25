@@ -13,15 +13,15 @@ describe('Route de Bala opening', () => {
     expect(advanceOpening(road, 'advance')).toBe(road);
     expect(advanceOpening(road, 'camp-reached')).toEqual({ phase: 'cinematic', beat: 'return' });
     expect(startOpening('battle')).toEqual({ phase: 'battle' });
-    expect(advanceOpening({ phase: 'cinematic', beat: 'battle-reframe' }, 'skip-battle'))
-      .toEqual({ phase: 'aftermath', beat: 'retreat' });
+    expect(advanceOpening({ phase: 'cinematic', beat: 'battle-transition' }, 'skip-battle'))
+      .toEqual({ phase: 'aftermath', beat: 'final-slash' });
   });
 
   it('plays every staged action and spoken line in order before enabling battle', () => {
     const expectedBeats: Scene11Beat[] = [
-      'arrival', 'return', 'relief', 'banter', 'purse', 'principle', 'offer-rein', 'debt',
-      'dry-reply', 'ridge', 'new-city', 'gravel', 'fresh-start', 'offscreen', 'flank',
-      'captain-draw', 'demand', 'protect', 'warning', 'battle-reframe',
+      'halt', 'return', 'relief', 'banter', 'principle', 'debt', 'remount-order',
+      'offer-rein', 'dry-reply', 'ridge', 'new-city', 'gravel', 'fresh-start',
+      'offscreen', 'flank', 'captain-draw', 'demand', 'draw-blade', 'warning', 'battle-transition',
     ];
     const lines: string[] = [];
     let opening = startOpening('cinematics');
@@ -45,32 +45,34 @@ describe('Route de Bala opening', () => {
       'Ah, ça va mieux !',
       "Avoue que tu stressais pour rien, Cassim. Même les hommes d'Al Ras ne traverseraient pas ce désert pour quelques pièces d'or.",
       "Al Ras se fiche de la distance, Mahdi. C'est une question de principe pour lui.",
-      "Tant qu'on n'aura pas remboursé la dette, il ne lâchera pas l'affaire. Remonte en selle, on ne traîne pas.",
+      "Tant qu'on n'aura pas remboursé la dette, il ne lâchera pas l’affaire.",
+      'Remonte en selle, on ne traîne pas.',
       'Toujours aussi joyeux...',
       'On va enfin voir une nouvelle ville ! À Bala, personne ne connaît notre réputation.',
       'On repart à zéro !',
       'Vous repartez surtout à Damas.',
       'Al Ras veut son or... et il veut avoir une petite conversation avec vous.',
-      'Reste derrière moi, Mahdi.',
+      'Mahdi, fais attention.',
     ]);
     expect(opening).toEqual({ phase: 'battle' });
     expect(advanceOpening(opening)).toBe(opening);
   });
 
   it('ignores a delayed completion from the previous shot', () => {
-    const arrivalCompletion = { type: 'cinematic-beat-finished', beat: 'arrival' } as const;
-    const returnShot = advanceOpening(startOpening('cinematics'), arrivalCompletion);
+    const haltCompletion = { type: 'cinematic-beat-finished', beat: 'halt' } as const;
+    const returnShot = advanceOpening(startOpening('cinematics'), haltCompletion);
 
     expect(returnShot).toEqual({ phase: 'cinematic', beat: 'return' });
-    expect(advanceOpening(returnShot, arrivalCompletion)).toBe(returnShot);
+    expect(advanceOpening(returnShot, haltCompletion)).toBe(returnShot);
   });
 
-  it('stages the escape, injury and departure in order after the tutorial victory', () => {
+  it('stages the final slash, flight, injury, mount and title card in order after victory', () => {
     expect(advanceOpening(initialOpeningState, 'battle-won')).toBe(initialOpeningState);
 
     const expectedBeats: Scene12Beat[] = [
-      'retreat', 'purse', 'stumble', 'reveal', 'burn', 'catch', 'venom', 'cord', 'apology',
-      'support', 'mount', 'bala', 'departure', 'crest', 'hand',
+      'final-slash', 'flee', 'taunt', 'empty-belt', 'stumble', 'reveal', 'burn',
+      'catch', 'venom', 'cord', 'apology', 'reassure', 'support', 'mount',
+      'bala', 'departure', 'title-card',
     ];
     let opening = advanceOpening({ phase: 'battle' }, 'battle-won');
     const lines: string[] = [];
@@ -91,17 +93,19 @@ describe('Route de Bala opening', () => {
     }
 
     expect(lines).toEqual([
+      'Hehe, on reviendra pour le reste de la dette !',
       'Aïe... Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc...',
       "Du venin… Je t'avais dit de rester derrière moi !",
-      'Désolé… en plus il a pris la bourse.',
-      "On s’en fiche de la bourse, tiens-toi à moi. Bala est au bout de cette route. On va trouver quelqu'un pour te soigner.",
+      'Désolé… en plus il a pris la bourse du marchand.',
+      "On s’en fiche de la bourse, tiens-toi à moi.",
+      "Bala est au bout de cette route. On va trouver quelqu'un pour te soigner.",
     ]);
     expect(opening).toEqual({ phase: 'complete' });
     expect(advanceOpening(opening)).toBe(opening);
   });
 
-  it('ignores a completion from the first scene during the stolen purse shot', () => {
-    const purse = { phase: 'aftermath', beat: 'purse' } as const;
-    expect(advanceOpening(purse, { type: 'cinematic-beat-finished', beat: 'purse' })).toBe(purse);
+  it('ignores a completion from the first scene during the empty belt shot', () => {
+    const emptyBelt = { phase: 'aftermath', beat: 'empty-belt' } as const;
+    expect(advanceOpening(emptyBelt, { type: 'cinematic-beat-finished', beat: 'halt' })).toBe(emptyBelt);
   });
 });

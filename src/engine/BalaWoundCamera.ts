@@ -29,53 +29,62 @@ export class BalaWoundCamera {
     private readonly reducedMotion: boolean,
   ) {}
 
-  public update(beat: Scene12Beat, time: number, progress: number, dt: number): string {
+  public update(beat: Scene12Beat, _time: number, progress: number, dt: number): string {
     const { camera, flight, journey, mahdi, cassim } = this;
-    const { lerp } = THREE.MathUtils;
-    this.portrait = 1 - THREE.MathUtils.smoothstep(camera.aspect, 0.53, 1.53);
-    const movement = this.reducedMotion ? 0 : progress;
+    const { lerp, smoothstep } = THREE.MathUtils;
+    this.portrait = 1 - smoothstep(camera.aspect, 0.53, 1.53);
     let shot: string = beat;
 
     switch (beat) {
-      case 'retreat':
-        if (progress < 0.56) {
-          shot = 'decrochage';
-          this.anchor.copy(cassim.root.position).lerp(flight.fleeAim, 0.47);
-          this.anchor.y += 1.05;
-          this.frame(this.anchor, [-4.35, 1.16, 5.85], 49, 0.55);
-        } else {
-          shot = 'montures-fuyards';
-          flight.mountingMark(this.anchor).add(this.second.set(lerp(-0.25, -0.62, this.portrait), 1.30, 0));
-          this.frame(this.anchor, [-0.52 + 0.20 * movement, 0.35, 4.75], 47, 0.48);
-        }
+      case 'final-slash':
+        // Front-facing dramatic shot on Cassim finishing his sword strike.
+        shot = 'coup-final';
+        this.head(cassim, this.anchor);
+        this.anchor.y -= 0.22;
+        this.frame(this.anchor, [0.42, -0.04, 1.85], 40, 0.25);
         break;
-      case 'purse':
+      case 'flee':
+        // Both Al Ras men already mounted and galloping away fast.
+        shot = 'fuite-chameaux';
+        this.anchor.copy(flight.fleeAim);
+        this.anchor.y += 1.35;
+        this.frame(this.anchor, [2.8, 0.85, 5.2], 46, 0.45);
+        break;
+      case 'taunt':
+        // Tight close-up on the stolen purse in the second man's hand.
         shot = 'bourse-volee';
         flight.purse.getWorldPosition(this.anchor);
         const heading = flight.purseHeading;
         this.frame(this.anchor, [
-          Math.cos(heading) * 1.90 + Math.sin(heading) * 0.48,
-          0.27,
-          -Math.sin(heading) * 1.90 + Math.cos(heading) * 0.48,
-        ], 40, 0.24);
+          Math.cos(heading) * 1.78 + Math.sin(heading) * 0.45,
+          0.25,
+          -Math.sin(heading) * 1.78 + Math.cos(heading) * 0.45,
+        ], 38, 0.22);
+        break;
+      case 'empty-belt':
+        // Cut to Mahdi touching his belt and finding only the broken cord.
+        shot = 'ceinture-vide';
+        this.head(mahdi, this.anchor);
+        this.anchor.y -= 0.32;
+        this.frame(this.anchor, [1.35, 0.14, 1.15], 40, 0.28);
         break;
       case 'stumble':
-        shot = time < 0.54 ? 'poursuite-interrompue' : 'genou-au-sol';
-        this.anchor.copy(mahdi.root.position).lerp(cassim.root.position, time < 0.54 ? 0.59 : 0.36);
-        if (time < 0.54) {
-          this.anchor.x = lerp(this.anchor.x, flight.fleeAim.x, 0.30);
-          this.anchor.z = lerp(this.anchor.z, flight.fleeAim.z, 0.16);
-          this.anchor.y += 1.22;
-          this.frame(this.anchor, [-1.95, 0.72, 4.15], 49, 0.60);
+        if (progress < 0.52) {
+          shot = 'genou-au-sol';
+          this.anchor.copy(mahdi.root.position);
+          this.anchor.y += 0.72;
+          this.frame(this.anchor, [lerp(1.54, 1.84, this.portrait), 0.48, lerp(1.66, 0.25, this.portrait)], 44, 0.50);
         } else {
-          this.anchor.y += 0.69;
-          this.frame(this.anchor, [lerp(1.54, 1.84, this.portrait), 0.53, lerp(1.66, 0.12, this.portrait)], 46, 0.56);
+          shot = 'cassim-accourt';
+          this.groundPair(0.76, [lerp(1.62, 1.84, this.portrait), 0.49, lerp(1.55, 0.18, this.portrait)], 43);
         }
         break;
       case 'reveal':
-        if (progress < 0.46) {
-          shot = 'cassim-s-accroupit';
-          this.groundPair(0.82, [lerp(1.62, 1.84, this.portrait), 0.49, lerp(1.55, 0.11, this.portrait)], 43);
+        if (progress < 0.45) {
+          shot = 'regard-mahdi';
+          this.head(mahdi, this.anchor);
+          this.anchor.y -= 0.12;
+          this.frame(this.anchor, [1.55, 0.18, 0.92], 40, 0.25);
         } else {
           shot = 'entaille';
           this.rescue.woundPoint(this.anchor);
@@ -95,9 +104,14 @@ export class BalaWoundCamera {
         this.frame(this.anchor, [1.7, 0.17, 0.86], 40, 0.25);
         break;
       case 'catch':
-      case 'venom':
         shot = 'soutien-au-sol';
         this.groundPair(0.73, [1.83, 0.56, lerp(1.04, 0.10, this.portrait)], 44);
+        break;
+      case 'venom':
+        shot = 'venin-cassim';
+        this.head(cassim, this.anchor);
+        this.anchor.y -= 0.14;
+        this.frame(this.anchor, [-1.45, 0.16, 1.05], 40, 0.25);
         break;
       case 'cord':
       case 'apology':
@@ -107,32 +121,40 @@ export class BalaWoundCamera {
         if (this.rescue.cordHand) this.anchor.lerp(this.rescue.cordHand, 0.37);
         this.frame(this.anchor, [1.54, 0.28, 1.15], 42, 0.27);
         break;
+      case 'reassure':
+        shot = 'cassim-ferme';
+        this.head(cassim, this.anchor);
+        this.anchor.y -= 0.14;
+        this.frame(this.anchor, [-1.25, 0.18, 1.32], 39, 0.25);
+        break;
       case 'support':
-        shot = 'vers-la-selle';
-        this.groundPair(0.79 + progress * 0.22, [lerp(-3.02, -2.15, this.portrait), 0.62, 0.68], 47);
+        shot = 'relever';
+        this.groundPair(0.88 + progress * 0.25, [lerp(-2.55, -2.0, this.portrait), 0.56, 0.72], 45);
         break;
       case 'mount':
-        if (progress < 0.43) {
+        if (progress < 0.48) {
           shot = 'etrier';
-          // Look past Cassim's shoulder, along the line of the supporting leg.
           this.anchor.copy(journey.mountFoot);
-          this.anchor.y += 1.15 + 0.48 * THREE.MathUtils.smoothstep(progress, 0.22, 0.36);
-          this.frame(this.anchor, [-2.18, 0.28, 1.92], 48, 0.56);
+          this.anchor.y += 1.25;
+          this.frame(this.anchor, [-2.18, 0.28, 1.92], 48, 0.52);
           break;
         }
-        shot = 'mise-en-selle';
-        this.anchor.copy(journey.mount.position).lerp(mahdi.root.getWorldPosition(this.second), 0.52);
-        this.anchor.y = journey.mount.position.y + 1.58;
-        this.frame(this.anchor, [-3.40, 0.34, -0.57], 47, 0.48);
+        shot = 'en-selle';
+        journey.armContact(this.anchor);
+        this.mountAxes();
+        this.aim.copy(this.anchor);
+        this.aim.y -= 0.08;
+        this.lens.copy(this.aim).addScaledVector(this.side, lerp(2.05, 1.72, this.portrait))
+          .addScaledVector(this.forward, lerp(0.85, 1.35, this.portrait));
+        this.lens.y += 0.28;
+        this.fov = 43 + 7 * this.portrait;
         break;
       case 'bala':
-        shot = 'tiens-toi-a-moi';
+        shot = 'route-de-bala';
         journey.armContact(this.anchor);
-        // Frame the grasp on the riders’ right, above the subtitle panel.
         this.mountAxes();
         this.aim.copy(this.anchor);
         this.aim.y -= 0.12;
-        // The spare camel stands alongside. Move forward instead of backing into its head.
         this.lens.copy(this.aim).addScaledVector(this.side, lerp(1.98, 1.65, this.portrait))
           .addScaledVector(this.forward, lerp(0.82, 1.35, this.portrait));
         this.lens.y += 0.26;
@@ -146,39 +168,28 @@ export class BalaWoundCamera {
         this.frameAlongRoad(5.2, 0.16);
         this.fov = 46 + this.portrait * 10;
         break;
-      case 'crest':
+      case 'title-card': {
+        // Rising high-angle crane shot behind them as they ride toward Bala's ramparts.
+        shot = 'logo-titre';
+        const lift = this.reducedMotion ? 0.7 : smoothstep(progress, 0, 1);
         this.anchor.copy(journey.mount.position);
-        this.mountAxes();
-        if (progress < 0.55) {
-          shot = 'vers-la-crete';
-          this.lens.copy(this.anchor).addScaledVector(this.side, 4.65 + this.portrait * 2.8).addScaledVector(this.forward, 1.34);
-          this.lens.y += 2.04;
-          this.aim.copy(this.anchor).add(this.second.set(0, 1.42, 0));
-          this.fov = 44 + this.portrait * 9;
-        } else {
-          shot = 'remparts-de-bala';
-          this.lens.copy(this.anchor).add(this.second.set(lerp(-1.8, -0.78, this.portrait), 2.80, lerp(7.5, 10.1, this.portrait)));
-          this.frameAlongRoad(11.8, 2.3);
-          this.fov = 43 + this.portrait * 9;
-        }
+        this.lens.copy(this.anchor).add(this.second.set(
+          lerp(-1.4, -0.5, this.portrait),
+          lerp(2.6, 6.4, lift),
+          lerp(6.8, 11.2, lift) + this.portrait * 2.2,
+        ));
+        this.frameAlongRoad(12.5, lerp(2.1, 3.8, lift));
+        this.fov = 44 + this.portrait * 9;
         break;
-      case 'hand':
-        shot = 'main-retenue';
-        journey.armContact(this.anchor);
-        this.mountAxes();
-        this.lens.copy(this.anchor).addScaledVector(this.side, 1.18 + this.portrait * 0.42)
-          .addScaledVector(this.forward, 0.44);
-        this.lens.y += 0.22;
-        this.aim.copy(this.anchor);
-        this.fov = 37 + this.portrait * 8;
-        break;
+      }
     }
 
-    const focalLength = shot === 'entaille' ? 65 : shot === 'main-retenue' ? 52
-      : shot === 'brulure' || shot === 'cordon' ? 50 : 0;
+    const focalLength = shot === 'entaille' ? 65
+      : shot === 'bourse-volee' ? 56
+        : ['coup-final', 'ceinture-vide', 'regard-mahdi', 'brulure', 'venin-cassim', 'cordon', 'cassim-ferme'].includes(shot) ? 50
+          : 0;
     if (focalLength) {
       this.fov = THREE.MathUtils.radToDeg(2 * Math.atan(camera.getFilmHeight() / (2 * focalLength)));
-      if (shot === 'main-retenue') this.lens.sub(this.aim).multiplyScalar(1.19).add(this.aim);
     }
     const blend = shot !== this.shot || this.reducedMotion ? 1 : 1 - Math.exp(-13 * dt);
     this.shot = shot;
@@ -192,8 +203,6 @@ export class BalaWoundCamera {
   }
 
   private frameAlongRoad(distance: number, height: number): void {
-    // Keep the riders composed against the horizon independently of where
-    // the city sits along the route.
     this.aim.copy(balaGate).sub(this.anchor).setY(0).setLength(distance).add(this.anchor);
     this.aim.y += height;
   }

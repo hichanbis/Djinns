@@ -3,6 +3,7 @@ import type { OpeningState } from '../core/exploration/opening';
 interface GameHUDProps {
   sceneStatus: 'loading' | 'ready' | 'error';
   phase: OpeningState['phase'];
+  showTitleCard?: boolean;
   line: { speaker: string; text: string } | null;
   readyToAdvance: boolean;
   muted: boolean;
@@ -15,6 +16,7 @@ interface GameHUDProps {
 export function GameHUD({
   sceneStatus,
   phase,
+  showTitleCard = false,
   line,
   readyToAdvance,
   muted,
@@ -74,6 +76,16 @@ export function GameHUD({
 
       {sceneStatus === 'loading' && (
         <div className="opening-loading" role="status">Chargement de la route de Bala…</div>
+      )}
+
+      {sceneStatus === 'ready' && showTitleCard && (
+        <section className="cinematic-title-card" aria-label="Djinns">
+          <img
+            className="cinematic-title-logo-img"
+            src={`${import.meta.env.BASE_URL}ui/djinns-logo.png`}
+            alt="DJINNS — Ilā mārij min nār"
+          />
+        </section>
       )}
 
       {sceneStatus === 'ready' && (

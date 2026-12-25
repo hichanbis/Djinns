@@ -94,8 +94,10 @@ export class GameAudio {
     const mix = this.mix;
     if (!mix) return;
     const key = cue === 'swing' ? (Math.random() < 0.5 ? 'swing1' : 'swing2') : cue;
-    this.sample(mix, key, cue === 'swing' ? 0.22 : 0.39, 0.88 + 0.19 * Math.random());
-    if (cue !== 'swing') this.sample(mix, 'hoof1', 0.18, 0.66);
+    const volume = cue === 'swing' ? 0.22 : cue === 'hit' ? 0.52 : 0.36;
+    const rate = cue === 'hit' ? 0.92 + 0.14 * Math.random() : 0.88 + 0.19 * Math.random();
+    this.sample(mix, key, volume, rate);
+    if (cue === 'clash') this.sample(mix, 'hoof1', 0.16, 0.66);
   }
 
   private startWind(mix: AudioMix): void {

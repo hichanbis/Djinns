@@ -7,10 +7,11 @@ import type { BalaWoundRetreat } from './BalaWoundRetreat';
 import type { Actor } from './DesertScene';
 
 export class BalaWoundScene {
-  private beat: Scene12Beat = 'retreat';
+  private beat: Scene12Beat = 'final-slash';
   private elapsed = 0;
   private finished = false;
   private readonly camera: BalaWoundCamera;
+  private readonly cassimSword?: THREE.Object3D;
 
   constructor(
     camera: THREE.PerspectiveCamera,
@@ -22,6 +23,7 @@ export class BalaWoundScene {
     private readonly finish: (beat: Scene12Beat) => void,
     reducedMotion: boolean,
   ) {
+    this.cassimSword = cassim.root.getObjectByName('BattleSword');
     retreat.begin();
     journey.settleCamp(0);
     groundActing.begin(cassim.root.position, mahdi.root.position, journey.mountFoot, retreat.fleeAim);
@@ -41,9 +43,11 @@ export class BalaWoundScene {
     const duration = scene12Timeline[beat].duration;
     this.elapsed = duration === undefined ? this.elapsed + dt : Math.min(this.elapsed + dt, duration);
     const progress = duration === undefined ? 0 : this.elapsed / duration;
+
+    if (this.cassimSword) this.cassimSword.visible = beat === 'final-slash';
+
     this.retreat.update(beat, progress, dt);
-    if (beat === 'mount' || beat === 'bala' || beat === 'departure' || beat === 'crest' || beat === 'hand') {
-      // The support shot is still rendered on the tick that enters mount.
+    if (beat === 'mount' || beat === 'bala' || beat === 'departure' || beat === 'title-card') {
       if (beat === 'mount') this.groundActing.release();
       this.journey.update(beat, this.elapsed, progress, dt);
     } else {

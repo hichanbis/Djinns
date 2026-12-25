@@ -659,57 +659,59 @@ def add_facial_shape_keys(body: bpy.types.Object, character_id: str) -> None:
         p = base_coords[idx]
         x, y, z = p.x, p.y, p.z
         ax = abs(x)
+        # Smooth lateral factor passing through 0 at the midline (prevents lip/brow pinch creases).
+        x_mouth = x / max(0.008, fp.mouth_rx)
+        x_brow = x / max(0.012, fp.brow_x)
 
-        if fp.eye_max_front_y < y < fp.eye_back_y and z < fp.brow_max_z:
-            dx_eye = (ax - fp.eye_x) / fp.eye_rx
-            dz_eye = (z - fp.eye_z) / fp.eye_rz
+        if fp.eye_max_front_y - 0.003 < y < fp.eye_back_y + 0.003 and z < fp.brow_max_z + 0.002:
+            dx_eye = (ax - fp.eye_x) / (fp.eye_rx * 1.18)
+            dz_eye = (z - fp.eye_z) / (fp.eye_rz * 1.18)
             r2_eye = dx_eye * dx_eye + dz_eye * dz_eye
             if r2_eye < 1.0:
-                falloff = (1.0 - r2_eye) ** 1.5
-                if z >= fp.eye_z - 0.001:
-                    upper_w = falloff * smoothstep(fp.eye_z - 0.002, fp.eye_z + fp.eye_rz * 0.45, z)
-                    keys["blink"].data[idx].co = p + Vector((0.0, fp.lid_fwd * upper_w, -fp.lid_drop * upper_w))
-                    keys["expr_pain"].data[idx].co += Vector((0.0, fp.lid_fwd * 0.30 * upper_w, -fp.lid_drop * 0.34 * upper_w))
+                falloff = (1.0 - r2_eye) ** 1.35
+                if z >= fp.eye_z - 0.0015:
+                    upper_w = falloff * smoothstep(fp.eye_z - 0.0025, fp.eye_z + fp.eye_rz * 0.48, z)
+                    keys["blink"].data[idx].co = p + Vector((0.0, fp.lid_fwd * 1.15 * upper_w, -fp.lid_drop * 1.28 * upper_w))
+                    keys["expr_pain"].data[idx].co += Vector((0.0, fp.lid_fwd * 0.42 * upper_w, -fp.lid_drop * 0.48 * upper_w))
+                    keys["expr_serious"].data[idx].co += Vector((0.0, fp.lid_fwd * 0.16 * upper_w, -fp.lid_drop * 0.18 * upper_w))
                 else:
-                    lower_w = falloff * smoothstep(fp.eye_z + 0.001, fp.eye_z - fp.eye_rz * 0.45, z)
-                    keys["blink"].data[idx].co = p + Vector((0.0, fp.lid_fwd * 0.4 * lower_w, fp.lid_drop * 0.24 * lower_w))
-                    keys["expr_pain"].data[idx].co += Vector((0.0, 0.0, fp.lid_drop * 0.32 * lower_w))
-                    keys["expr_smile"].data[idx].co += Vector((0.0, -0.0006 * lower_w, fp.lid_drop * 0.20 * lower_w))
+                    lower_w = falloff * smoothstep(fp.eye_z + 0.0015, fp.eye_z - fp.eye_rz * 0.48, z)
+                    keys["blink"].data[idx].co = p + Vector((0.0, fp.lid_fwd * 0.4 * lower_w, fp.lid_drop * 0.34 * lower_w))
+                    keys["expr_pain"].data[idx].co += Vector((0.0, -0.0004 * lower_w, fp.lid_drop * 0.42 * lower_w))
+                    keys["expr_smile"].data[idx].co += Vector((0.0, -0.0008 * lower_w, fp.lid_drop * 0.34 * lower_w))
 
-        if fp.eye_max_front_y - 0.004 < y < fp.eye_back_y and z <= fp.brow_max_z:
-            dx_brow = (ax - fp.brow_x) / fp.brow_rx
-            dz_brow = (z - fp.brow_z) / fp.brow_rz
+        if fp.eye_max_front_y - 0.005 < y < fp.eye_back_y + 0.003 and z <= fp.brow_max_z + 0.004:
+            dx_brow = (ax - fp.brow_x) / (fp.brow_rx * 1.15)
+            dz_brow = (z - fp.brow_z) / (fp.brow_rz * 1.2)
             r2_brow = dx_brow * dx_brow + dz_brow * dz_brow
             if r2_brow < 1.0:
-                bf = (1.0 - r2_brow) ** 1.4
-                inner = 1.0 - smoothstep(0.012, fp.brow_x + 0.008, ax)
-                sign_x = 1.0 if x >= 0.0 else -1.0
-                keys["expr_serious"].data[idx].co += Vector((-sign_x * 0.0018 * bf * inner, -0.0006 * bf, -0.0046 * bf))
-                pain_dz = (0.0042 * inner - 0.0038 * (1.0 - inner)) * bf
-                keys["expr_pain"].data[idx].co += Vector((-sign_x * 0.0026 * bf * inner, -0.0008 * bf, pain_dz))
+                bf = (1.0 - r2_brow) ** 1.3
+                inner = 1.0 - smoothstep(0.012, fp.brow_x + 0.010, ax)
+                keys["expr_serious"].data[idx].co += Vector((-x_brow * 0.0024 * bf * inner, -0.0008 * bf, -0.0058 * bf))
+                pain_dz = (0.0064 * inner - 0.0046 * (1.0 - inner)) * bf
+                keys["expr_pain"].data[idx].co += Vector((-x_brow * 0.0032 * bf * inner, -0.0010 * bf, pain_dz))
+                keys["expr_smile"].data[idx].co += Vector((0.0, -0.0004 * bf, 0.0026 * bf))
 
-        if y < fp.mouth_back_y and fp.jaw_min_z <= z <= fp.mouth_z + fp.mouth_rz * 1.25:
-            dx_m = ax / fp.mouth_rx
-            dz_m = (z - fp.mouth_z) / fp.mouth_rz
+        if y < fp.mouth_back_y + 0.004 and fp.jaw_min_z - 0.004 <= z <= fp.mouth_z + fp.mouth_rz * 1.35:
+            dx_m = ax / (fp.mouth_rx * 1.12)
+            dz_m = (z - fp.mouth_z) / (fp.mouth_rz * 1.15)
             r2_m = dx_m * dx_m + dz_m * dz_m
-            sign_x = 1.0 if x >= 0.0 else -1.0
 
-            if z <= fp.mouth_z + 0.002 and ax <= fp.mouth_rx * 1.25:
-                lat_w = 1.0 - smoothstep(fp.mouth_rx * 0.35, fp.mouth_rx * 1.25, ax)
-                jaw_w = lat_w * smoothstep(fp.jaw_min_z, fp.mouth_z - 0.003, z) * (1.0 - smoothstep(fp.mouth_z - 0.001, fp.mouth_z + 0.003, z))
+            # Smooth, gentle chin/jaw drop with zero midline pinch or lip seam split.
+            if z <= fp.mouth_z + 0.001 and ax <= fp.mouth_rx * 1.45:
+                lat_w = 1.0 - smoothstep(fp.mouth_rx * 0.25, fp.mouth_rx * 1.45, ax)
+                jaw_w = lat_w * smoothstep(fp.jaw_min_z - 0.004, fp.mouth_z - 0.012, z) * (1.0 - smoothstep(fp.mouth_z - 0.006, fp.mouth_z + 0.001, z))
                 if jaw_w > 1e-4:
-                    keys["mouth_talk"].data[idx].co += Vector((-sign_x * 0.0010 * jaw_w, 0.0022 * jaw_w, -0.0105 * jaw_w))
+                    keys["mouth_talk"].data[idx].co += Vector((0.0, 0.0, -0.0048 * jaw_w))
             if r2_m < 1.0:
-                mf = (1.0 - r2_m) ** 1.35
-                corner = smoothstep(fp.mouth_rx * 0.32, fp.mouth_rx * 0.88, ax) * mf
-                center = (1.0 - smoothstep(0.0, fp.mouth_rx * 0.55, ax)) * mf
-                if z > fp.mouth_z:
-                    keys["mouth_talk"].data[idx].co += Vector((0.0, 0.0, 0.0022 * center))
-                lip_press = -0.0015 * center if z > fp.mouth_z else 0.0015 * center
-                keys["expr_serious"].data[idx].co += Vector((-sign_x * 0.0014 * corner, 0.0008 * corner, fp.serious_corner_dz * corner + lip_press))
-                wince_part = 0.0018 * center if z > fp.mouth_z else -0.0032 * center
-                keys["expr_pain"].data[idx].co += Vector((sign_x * 0.0012 * corner, 0.0012 * corner, fp.pain_corner_dz * corner + wince_part))
-                keys["expr_smile"].data[idx].co += Vector((sign_x * 0.0020 * corner, 0.0010 * corner, 0.0044 * corner))
+                mf = (1.0 - r2_m) ** 1.25
+                corner = smoothstep(fp.mouth_rx * 0.25, fp.mouth_rx * 0.92, ax) * mf
+                center = (1.0 - smoothstep(0.0, fp.mouth_rx * 0.58, ax)) * mf
+                lip_press = -0.0012 * center if z > fp.mouth_z else 0.0010 * center
+                keys["expr_serious"].data[idx].co += Vector((-x_mouth * 0.0010 * corner, 0.0003 * corner, fp.serious_corner_dz * 1.35 * corner + lip_press))
+                wince_part = 0.0016 * center if z > fp.mouth_z else -0.0024 * center
+                keys["expr_pain"].data[idx].co += Vector((x_mouth * 0.0014 * corner, 0.0004 * corner, fp.pain_corner_dz * 1.65 * corner + wince_part))
+                keys["expr_smile"].data[idx].co += Vector((x_mouth * 0.0032 * corner, -0.0004 * corner, 0.0062 * corner))
 
     body.data.update()
 

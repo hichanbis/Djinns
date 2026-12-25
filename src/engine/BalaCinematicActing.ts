@@ -31,6 +31,7 @@ export interface BalaActingCues {
   rightHand?: HandCue;
   torsoTurn?: number;
   torsoLean?: number;
+  speaking?: boolean;
 }
 
 interface FingerJoint {
@@ -181,6 +182,8 @@ export class BalaCinematicActing {
   private gazeWeight = 0;
   private torsoTurn = 0;
   private torsoLean = 0;
+  private speechClock = 0;
+  private speechWeight = 0;
   private acting = false;
 
   constructor(private readonly root: THREE.Object3D, rightGrip?: THREE.AnimationClip, ride?: THREE.AnimationClip) {
@@ -242,6 +245,8 @@ export class BalaCinematicActing {
       this.rotation.setFromAxisAngle(this.aimDirection.copy(right).applyQuaternion(this.actorRotation), this.torsoLean);
       this.rotate(this.torso, this.rotation);
     }
+    this.speechClock += dt;
+    this.speechWeight = THREE.MathUtils.damp(this.speechWeight, cues.speaking ? 1 : 0, 8, dt);
     this.aimHead(cues.lookAt, dt);
     this.placeHand(this.left, cues.leftHand, dt);
     this.placeHand(this.right, cues.rightHand, dt);
@@ -278,8 +283,10 @@ export class BalaCinematicActing {
     // Split a bounded local orientation instead of swinging between
     // potentially antiparallel vectors. Retain the clip's small head tilt.
     this.rotation.multiplyQuaternions(this.neck.quaternion, this.head.quaternion);
-    const roll = THREE.MathUtils.clamp(this.gazeAngles.setFromQuaternion(this.rotation).z, -0.18, 0.18);
-    this.rotation.setFromEuler(this.gazeAngles.set(-this.pitch, this.yaw, roll));
+    const speechNod = this.speechWeight * (0.032 * Math.sin(4.6 * this.speechClock) + 0.016 * Math.sin(7.9 * this.speechClock));
+    const speechTilt = this.speechWeight * (0.026 * Math.sin(2.1 * this.speechClock + 0.7));
+    const roll = THREE.MathUtils.clamp(this.gazeAngles.setFromQuaternion(this.rotation).z + speechTilt, -0.22, 0.22);
+    this.rotation.setFromEuler(this.gazeAngles.set(-(this.pitch + speechNod), this.yaw, roll));
     this.parentRotation.identity().slerp(this.rotation, 0.31);
     this.neck.quaternion.slerp(this.parentRotation, this.gazeWeight);
     this.head.quaternion.slerp(this.rotation.premultiply(this.parentRotation.invert()), this.gazeWeight);

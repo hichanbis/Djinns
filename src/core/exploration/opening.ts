@@ -8,10 +8,10 @@ type CinematicEntry =
   | { line: OpeningLine; minimumSeconds: number; duration?: never };
 
 // Scène 1.1 — La pause sur la route de Bala (references/docs/scenario.md).
-// Les actions silencieuses suivent les regards et gestes du scénario.
+// Rythme serré en cuts francs, privilégiant les plans cadrés plutôt que les longs déplacements.
 const script = {
-  arrival: { duration: 5.2 },
-  return: { duration: 3.2 },
+  halt: { duration: 1.5 },
+  return: { duration: 1.6 },
   relief: {
     minimumSeconds: 0.65,
     line: { speaker: 'Mahdi', text: 'Ah, ça va mieux !' },
@@ -23,7 +23,6 @@ const script = {
       text: "Avoue que tu stressais pour rien, Cassim. Même les hommes d'Al Ras ne traverseraient pas ce désert pour quelques pièces d'or.",
     },
   },
-  purse: { duration: 0.65 },
   principle: {
     minimumSeconds: 1,
     line: {
@@ -31,19 +30,26 @@ const script = {
       text: "Al Ras se fiche de la distance, Mahdi. C'est une question de principe pour lui.",
     },
   },
-  'offer-rein': { duration: 0.8 },
   debt: {
-    minimumSeconds: 1.2,
+    minimumSeconds: 1,
     line: {
       speaker: 'Cassim',
-      text: "Tant qu'on n'aura pas remboursé la dette, il ne lâchera pas l'affaire. Remonte en selle, on ne traîne pas.",
+      text: "Tant qu'on n'aura pas remboursé la dette, il ne lâchera pas l’affaire.",
     },
   },
+  'remount-order': {
+    minimumSeconds: 0.85,
+    line: {
+      speaker: 'Cassim',
+      text: 'Remonte en selle, on ne traîne pas.',
+    },
+  },
+  'offer-rein': { duration: 0.55 },
   'dry-reply': {
     minimumSeconds: 0.7,
     line: { speaker: 'Mahdi', text: 'Toujours aussi joyeux...' },
   },
-  ridge: { duration: 1.42 },
+  ridge: { duration: 0.95 },
   'new-city': {
     minimumSeconds: 1.1,
     line: {
@@ -51,7 +57,7 @@ const script = {
       text: 'On va enfin voir une nouvelle ville ! À Bala, personne ne connaît notre réputation.',
     },
   },
-  gravel: { duration: 0.68 },
+  gravel: { duration: 0.65 },
   'fresh-start': {
     minimumSeconds: 0.65,
     line: { speaker: 'Mahdi', text: 'On repart à zéro !' },
@@ -60,8 +66,8 @@ const script = {
     minimumSeconds: 0.85,
     line: { speaker: 'Homme d’Al Ras', text: 'Vous repartez surtout à Damas.' },
   },
-  flank: { duration: 2.7 },
-  'captain-draw': { duration: 1.6 },
+  flank: { duration: 1.75 },
+  'captain-draw': { duration: 1.15 },
   demand: {
     minimumSeconds: 1,
     line: {
@@ -69,12 +75,12 @@ const script = {
       text: 'Al Ras veut son or... et il veut avoir une petite conversation avec vous.',
     },
   },
-  protect: { duration: 1.75 },
+  'draw-blade': { duration: 0.95 },
   warning: {
     minimumSeconds: 0.7,
-    line: { speaker: 'Cassim', text: 'Reste derrière moi, Mahdi.' },
+    line: { speaker: 'Cassim', text: 'Mahdi, fais attention.' },
   },
-  'battle-reframe': { duration: 1.75 },
+  'battle-transition': { duration: 0.45 },
 } satisfies Record<string, CinematicEntry>;
 
 export type Scene11Beat = keyof typeof script;
@@ -100,41 +106,52 @@ export type OpeningAction =
   | { type: 'aftermath-beat-finished'; beat: Scene12Beat };
 
 export function startOpening(mode: StartMode): OpeningState {
-  if (mode === 'cinematics') return { phase: 'cinematic', beat: 'arrival' };
+  if (mode === 'cinematics') return { phase: 'cinematic', beat: 'halt' };
   return { phase: mode === 'story' ? 'intro' : mode };
 }
 
 export const initialOpeningState = startOpening('story');
 
-// Scène 1.2 — La lame empoisonnée.
+// Scène 1.2 — La lame empoisonnée (references/docs/scenario.md).
 const woundScript = {
-  retreat: { duration: 4.4 },
-  purse: { duration: 0.95 },
-  stumble: { duration: 1.45 },
-  reveal: { duration: 1.5 },
+  'final-slash': { duration: 0.85 },
+  flee: { duration: 1.2 },
+  taunt: {
+    minimumSeconds: 0.95,
+    line: { speaker: 'Homme d’Al Ras', text: 'Hehe, on reviendra pour le reste de la dette !' },
+  },
+  'empty-belt': { duration: 0.9 },
+  stumble: { duration: 1.1 },
+  reveal: { duration: 1.2 },
   burn: {
     minimumSeconds: 1.7,
-    line: { speaker: 'Mahdi', text: 'Aïe... Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc...' },
+    line: {
+      speaker: 'Mahdi',
+      text: 'Aïe... Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc...',
+    },
   },
-  catch: { duration: 1.0 },
+  catch: { duration: 0.9 },
   venom: {
     minimumSeconds: 1.1,
     line: { speaker: 'Cassim', text: "Du venin… Je t'avais dit de rester derrière moi !" },
   },
-  cord: { duration: 0.8 },
+  cord: { duration: 0.7 },
   apology: {
     minimumSeconds: 0.9,
-    line: { speaker: 'Mahdi', text: 'Désolé… en plus il a pris la bourse.' },
+    line: { speaker: 'Mahdi', text: 'Désolé… en plus il a pris la bourse du marchand.' },
   },
-  support: { duration: 3.9 },
-  mount: { duration: 5.6 },
+  reassure: {
+    minimumSeconds: 0.95,
+    line: { speaker: 'Cassim', text: "On s’en fiche de la bourse, tiens-toi à moi." },
+  },
+  support: { duration: 1.15 },
+  mount: { duration: 2.1 },
   bala: {
-    minimumSeconds: 1.5,
-    line: { speaker: 'Cassim', text: "On s’en fiche de la bourse, tiens-toi à moi. Bala est au bout de cette route. On va trouver quelqu'un pour te soigner." },
+    minimumSeconds: 1.35,
+    line: { speaker: 'Cassim', text: "Bala est au bout de cette route. On va trouver quelqu'un pour te soigner." },
   },
-  departure: { duration: 3.2 },
-  crest: { duration: 3.8 },
-  hand: { duration: 1.9 },
+  departure: { duration: 2.2 },
+  'title-card': { duration: 3.4 },
 } satisfies Record<string, CinematicEntry>;
 
 export type Scene12Beat = keyof typeof woundScript;
@@ -150,7 +167,7 @@ export function advanceOpening(state: OpeningState, action: OpeningAction = 'adv
   if (state.phase === 'intro' && action === 'intro-finished') return { phase: 'exploration' };
   if (state.phase === 'exploration' && action === 'camp-reached') return { phase: 'cinematic', beat: 'return' };
   if (state.phase === 'cinematic') {
-    if (action === 'skip-battle' && state.beat === 'battle-reframe') return { phase: 'aftermath', beat: 'retreat' };
+    if (action === 'skip-battle' && state.beat === 'battle-transition') return { phase: 'aftermath', beat: 'final-slash' };
     const beat = scene11Timeline[state.beat];
     const advanceLine = action === 'advance' && beat.line !== undefined;
     const finishTimedBeat = typeof action === 'object' && action.type === 'cinematic-beat-finished'
@@ -161,7 +178,7 @@ export function advanceOpening(state: OpeningState, action: OpeningAction = 'adv
     return next === undefined ? { phase: 'battle' } : { phase: 'cinematic', beat: next };
   }
 
-  if (action === 'battle-won' && state.phase === 'battle') return { phase: 'aftermath', beat: 'retreat' };
+  if (action === 'battle-won' && state.phase === 'battle') return { phase: 'aftermath', beat: 'final-slash' };
   if (state.phase === 'aftermath') {
     const beat = scene12Timeline[state.beat];
     const advanceLine = action === 'advance' && beat.line !== undefined;

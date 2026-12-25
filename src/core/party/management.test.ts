@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { choices, createManagement, equip, parseManagement } from './management';
+import { choices, createManagement, equip, parseManagement, tabs, visibleTabIndices } from './management';
 
 describe('chapter 3 preview', () => {
-  it('keeps new game links locked', () => {
+  it('keeps new game links locked and exposes only prologue menus', () => {
     const state = createManagement(false);
     expect(choices(state, 0, 0)).toEqual([]);
     expect(equip(state, 0, 0, null)).toBe(state);
+    expect(visibleTabIndices(false).map(i => tabs[i])).toEqual([
+      'Objets', 'Aptitudes', 'Charger/Sauvegarder', 'Paramètres',
+    ]);
+    expect(visibleTabIndices(true).map(i => tabs[i])).toEqual([
+      'Objets', 'Aptitudes', 'Lien d’âme', 'Djinns', 'Charger/Sauvegarder', 'Paramètres',
+    ]);
   });
 
   it('filters occupied spirits, associated passives and mastered slots separately', () => {

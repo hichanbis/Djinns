@@ -2,7 +2,7 @@ import type { DesertScene } from '../engine/DesertScene';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createAmbushBattle, CASSIM_ABILITY_LABEL } from '../core/battle/ambush';
 import {
-  choices, createManagement, equip, getSpirit, heroes, parseManagement, slots, spirits, tabs,
+  choices, createManagement, equip, getSpirit, heroes, parseManagement, slots, spirits, tabs, visibleTabIndices,
   type Hero, type Management, type Slot,
 } from '../core/party/management';
 import { platformStorage } from '../platform/storage';
@@ -15,7 +15,7 @@ const key = 'djinns.management.v1';
 let session: Management | undefined;
 export function resetMenuSession() { session = undefined; }
 
-const icons = ['✴', '⚱', '✧', '❖', '▤', '⚙'];
+const icons = ['⚱', '✴', '✧', '❖', '▤', '⚙'];
 const padBindings: Record<number, string> = {
   0: 'Enter', 1: 'Escape', 2: 'Delete', 4: 'KeyQ', 5: 'KeyE', 6: 'Digit1', 7: 'Digit2',
   9: 'Tab', 12: 'ArrowUp', 13: 'ArrowDown',
@@ -47,6 +47,9 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
   const slot = cursor as Slot;
   const candidates = drawer === null ? [] : choices(state, hero, slot);
 
+  const visibleTabs = visibleTabIndices(state.preview);
+  const currentTab = visibleTabs[tab] ?? visibleTabs[0];
+
   function update(next: Management) {
     session = next;
     setState(next);
@@ -54,7 +57,8 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
   }
   function select(index: number, home = false) {
     setMain(home);
-    setTab((index + tabs.length) % tabs.length);
+    const list = visibleTabIndices(state.preview);
+    setTab((index + list.length) % list.length);
     setDrawer(null);
     setCursor(0);
     setMessage('');
@@ -79,7 +83,11 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
     setMessage('Partie sauvegardée.');
   }
   function togglePreview() {
-    update({ ...state, preview: !state.preview });
+    const nextPreview = !state.preview;
+    const nextVisible = visibleTabIndices(nextPreview);
+    const settingsIdx = nextVisible.indexOf(5);
+    update({ ...state, preview: nextPreview });
+    if (settingsIdx >= 0) setTab(settingsIdx);
     setCursor(0);
   }
 
@@ -94,16 +102,16 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
       ...(loadout[slot] ? [{ title: 'Retirer', detail: slots[slot], action: remove }] : []),
       ...(!candidates.length ? [{ title: 'Aucun choix disponible', detail: 'Liez d’abord un djinn.', action: back }] : []),
     ];
-    if ((tab === 2 || tab === 3) && !state.preview) return [{
+    if ((currentTab === 2 || currentTab === 3) && !state.preview) return [{
       title: 'Activer l’aperçu', detail: 'Débloqué au chapitre 3. Cet aperçu ne modifie pas le combat.', action: togglePreview,
     }];
-    switch (tab) {
-      case 0: return [
+    switch (currentTab) {
+      case 0: return [{ title: 'Remède × ' + initialBattle.items, detail: 'Rend ' + (hero ? 36 : 30) + ' HP en combat. Équipe en pleine santé.' }];
+      case 1: return [
         hero === 0 ? { title: CASSIM_ABILITY_LABEL, detail: 'En combat · 6 AP · Dégâts physiques augmentés de 10 %.' }
           : { title: 'Objets renforcés', detail: 'Passif · Efficacité des objets augmentée de 20 %.' },
         ...(linked ? [{ title: linked.skill, detail: linked.name + ' · ' + linked.element }] : []),
       ];
-      case 1: return [{ title: 'Remède × ' + initialBattle.items, detail: 'Rend ' + (hero ? 36 : 30) + ' HP en combat. Équipe en pleine santé.' }];
       case 2: return slots.map((title, index) => {
         const spirit = getSpirit(loadout[index]);
         return {
@@ -117,7 +125,7 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
       case 3: return spirits.map(spirit => {
         const owner = state.party.findIndex(row => row[0] === spirit.id);
         return { title: spirit.name + ' · ' + spirit.element, detail: spirit.rank + ' · ' + spirit.skill
-          + (owner < 0 ? '' : ' · ' + heroes[owner]), action: () => { changeHero(owner < 0 ? hero : owner as Hero); select(2); } };
+          + (owner < 0 ? '' : ' · ' + heroes[owner]), action: () => { changeHero(owner < 0 ? hero : owner as Hero); select(visibleTabs.indexOf(2)); } };
       });
       case 4: return [
         { title: 'Sauvegarder', detail: 'Enregistrer la position et les liens des héros sur cet appareil.', action: save },
@@ -155,9 +163,9 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
         if (main) select(tab);
         else options[active]?.action?.();
       }
-      if (!main && state.preview && tab === 2 && code === 'Delete') remove();
+      if (!main && state.preview && currentTab === 2 && code === 'Delete') remove();
       if (code !== 'ArrowUp' && code !== 'ArrowDown') return;
-      const count = main ? tabs.length : options.length;
+      const count = main ? visibleTabs.length : options.length;
       const next = (active + count + (code === 'ArrowUp' ? -1 : 1)) % count;
       if (main) setTab(next);
       else if (drawer !== null) setDrawer(next);
@@ -192,8 +200,8 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
       {main ? <>
         <div className="pm-party" />
         <nav className="pm-nav" aria-label="Menu de gestion">
-          {tabs.map((name, i) => <button key={name} data-current={i === tab} onClick={() => select(i)}>
-            <span aria-hidden="true">{icons[i]}</span>{name}
+          {visibleTabs.map((tabIndex, i) => <button key={tabs[tabIndex]} data-current={i === tab} onClick={() => select(i)}>
+            <span aria-hidden="true">{icons[tabIndex]}</span>{tabs[tabIndex]}
           </button>)}
         </nav>
         <div className="pm-squad"><Status state={state} hero={0}/><Status state={state} hero={1}/></div>
@@ -202,7 +210,7 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
         <div className={'pm-art pm-' + hero + (linked?.id === 'silat' && hero === 0 ? ' pm-wind' : '')} />
         <header>
           <button onClick={() => select(tab - 1)} aria-label="Menu précédent">‹ <small>L1 / Q</small></button>
-          <h2>{tabs[tab]}</h2>
+          <h2>{tabs[currentTab]}</h2>
           <button onClick={() => select(tab + 1)} aria-label="Menu suivant"><small>R1 / E</small> ›</button>
           {heroes.map((name, i) => <button key={name} aria-pressed={hero === i} onClick={() => changeHero(i as Hero)}>
             {name} <small>{i + 1} / {i ? 'R2' : 'L2'}</small>
@@ -210,13 +218,13 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
         </header>
         <div className="pm-details">
           {state.preview && <div className="pm-preview">✧　Aperçu Prototype Ch. 3</div>}
-          <h3>{drawer === null ? tabs[tab] : slots[slot]}</h3>
-          <div className="pm-list" key={tab + '-' + (drawer === null ? 'base' : 'drawer')}>
+          <h3>{drawer === null ? tabs[currentTab] : slots[slot]}</h3>
+          <div className="pm-list" key={currentTab + '-' + (drawer === null ? 'base' : 'drawer')}>
             {options.map(({ title, detail, action, symbol }, i) =>
               <button key={title} data-current={active === i} aria-disabled={!action} onClick={() => { if (!action) setCursor(i); else action(); }}>
                 {symbol && <b aria-hidden="true">{symbol}</b>}
                 <strong>{title}</strong><span>{detail}</span>
-                {tab === 2 && i === 0 && linked && drawer === null && <>
+                {currentTab === 2 && i === 0 && linked && drawer === null && <>
                   <span>Bravoure −{linked.cost} % HP max · {linked.bonus}</span>
                   <span>Aptitude · {linked.skill}</span>
                   <meter min={0} max={100} value={linked.mastery}/>
@@ -229,7 +237,7 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
       </>}
       <footer>
         <span>{main ? '↑ ↓　Choisir　　 ↵　Valider' : 'Eau　›　Feu　›　Vent　›　Terre　›　Eau'}</span>
-        {!main && tab === 2 && state.preview && drawer === null && loadout[slot] &&
+        {!main && currentTab === 2 && state.preview && drawer === null && loadout[slot] &&
           <button onClick={remove}>Suppr · Retirer</button>}
         <button onClick={back}>Esc · {main ? 'Reprendre' : 'Retour'}</button>
       </footer>

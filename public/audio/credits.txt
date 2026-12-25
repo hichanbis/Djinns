@@ -41,5 +41,4 @@ https://freesound.org/people/PorkMuncher/sounds/263595/
 clash.wav — Sword Clash — loudernoises
 https://freesound.org/people/loudernoises/sounds/334169/
 
-hit.wav — Single Sword Hit.wav — MTJohnson
-https://freesound.org/people/MTJohnson/sounds/426322/
+hit.wav — Impact d'épée organique (chair / tissu), synthèse originale pour Djinns (sources/audio/generate_flesh_hit.py).

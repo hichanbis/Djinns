@@ -45,6 +45,7 @@ Prendre le fichier approuvé comme référence directe et conserver les silhouet
 
 ## 5. Git, validation et compte rendu
 
+- Si la demande porte uniquement sur un commit, un push ou les deux, se limiter aux opérations Git et aux vérifications Git nécessaires. Ne pas utiliser les skills de QA playtesting ou d’intégration, lancer les tests ou le build, démarrer le jeu, prendre des captures ou suivre un déploiement, sauf demande explicite. Cette règle s’applique aussi si les changements existants touchent le mouvement ou si le push déclenche automatiquement un workflow.
 - Séparer l’identité GitHub personnelle Djinns de l’identité professionnelle Sage. Utiliser les réglages Git locaux et, si elle existe, la configuration SSH du projet. Préserver les réglages Git et SSH globaux et l’identité SSH par défaut. Exclure la session `gh` professionnelle des opérations destructrices sur les ressources personnelles. Obtenir une autorisation explicite avant de supprimer, transférer ou recréer un dépôt.
 - Lorsqu’un commit est demandé, écrire un message bref et descriptif, par exemple `feat:` ou `fix:`, en écartant les fichiers temporaires et les rendus intermédiaires volumineux inutiles.
 - Pour toute modification du code, ajouter ou mettre à jour les tests pertinents. La suite de tests et le build de production doivent réussir avant livraison. Vérifier les modifications visuelles et les assets modifiés dans le rendu de leur scène de jeu.

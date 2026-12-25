@@ -1,7 +1,11 @@
 import { validCheckpoint } from '../exploration/road';
 import type { MovementVector } from '../exploration/locomotion';
 
-export const tabs = ['Aptitudes', 'Items', 'Lien d’âme', 'Djinns', 'Charger/Sauvegarder', 'Paramètres'] as const;
+export const tabs = ['Objets', 'Aptitudes', 'Lien d’âme', 'Djinns', 'Charger/Sauvegarder', 'Paramètres'] as const;
+export const prologueTabIndices = [0, 1, 4, 5] as const;
+export function visibleTabIndices(preview: boolean): readonly number[] {
+  return preview ? [0, 1, 2, 3, 4, 5] : prologueTabIndices;
+}
 export const heroes = ['Cassim', 'Mahdi'] as const;
 export const slots = ['Djinn lié', 'Passif lié', 'Passif maîtrisé 1', 'Passif maîtrisé 2'] as const;
 

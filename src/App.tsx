@@ -117,7 +117,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
         onMilestone: setNearby,
         onRoadFinished: intro => advance(intro ? 'intro-finished' : 'camp-reached'),
         onCinematicBeatFinished: (beat) => {
-          if (beat === 'battle-reframe') setTransition(mode === 'cinematics' ? 'leave' : 'enter');
+          if (beat === 'battle-transition') setTransition(mode === 'cinematics' ? 'leave' : 'enter');
           else advance({ type: 'cinematic-beat-finished', beat });
         },
         onWeapon: cue => audio.playWeapon(cue),
@@ -179,7 +179,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
       return;
     }
     if (transition === 'enter') {
-      advance({ type: 'cinematic-beat-finished', beat: 'battle-reframe' });
+      advance({ type: 'cinematic-beat-finished', beat: 'battle-transition' });
       return;
     }
     setBattle(createAmbushBattle());
@@ -221,6 +221,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
         <GameHUD
           sceneStatus={sceneStatus}
           phase={opening.phase}
+          showTitleCard={aftermathBeat === 'title-card'}
           readyToAdvance={canInteract}
           line={line}
           muted={muted}

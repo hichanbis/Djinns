@@ -1387,9 +1387,9 @@ async function runPlaythrough(browser, baseUrl, options, report) {
             await soulLinkTab.first().click();
             await wait(350);
             await saveScreenshot(page, options.out, 'menu-soul-link.png', report);
+            await page.keyboard.press('Escape');
+            await wait(200);
           }
-          await page.keyboard.press('Escape');
-          await wait(200);
           await page.keyboard.press('Escape');
           await wait(250);
           if (targetSequences.size === 1 && targetSequences.has('exploration-menu')) {
