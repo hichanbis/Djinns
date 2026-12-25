@@ -75,8 +75,11 @@ export class CharacterAnimator {
   get action() { return this.current; }
   get state() { return { mode: this.mode, clip: this.current?.getClip().name }; }
 
-  setExpression(value: Expression) { this.face.expression = value; }
-  setSpeaking(value: boolean) { this.face.speaking = value; }
+  setExpression(value: Expression, wince = 0) {
+    this.face.expression = value;
+    this.face.wince = wince;
+  }
+  setSpeaking(value: boolean, text?: string, progress?: number) { this.face.setSpeaking(value, text, progress); }
   lookAt(worldTarget?: Vector3) { this.target = worldTarget; }
   freeze(durationSec: number) { this.frozen = Math.max(this.frozen, durationSec); }
 

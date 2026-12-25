@@ -602,9 +602,21 @@ def _surface_connected_face_set(mesh: bpy.types.Mesh, head_indices: set[int], fp
     if not seeds:
         return head_indices
 
-    seed = min(seeds, key=lambda i: mesh.vertices[i].co.y)
-    visited = {seed}
-    queue = deque([seed])
+    # The mirrored halves and UV islands have separate indices. Traverse
+    # coincident seam vertices too, without welding or changing the UVs.
+    seams = {}
+    for i in head_indices:
+        point = tuple(round(v, 5) for v in mesh.vertices[i].co)
+        other = seams.setdefault(point, i)
+        if i != other:
+            adj[i].append(other)
+            adj[other].append(i)
+    visited = set()
+    for side in (-1, 1):
+        half = [i for i in seeds if mesh.vertices[i].co.x * side > 0]
+        if half:
+            visited.add(min(half, key=lambda i: mesh.vertices[i].co.y))
+    queue = deque(visited)
     max_z = fp.brow_max_z + 0.012
     min_z = fp.jaw_min_z - 0.012
     while queue:
@@ -617,6 +629,45 @@ def _surface_connected_face_set(mesh: bpy.types.Mesh, head_indices: set[int], fp
                 visited.add(nxt)
                 queue.append(nxt)
     return visited if len(visited) >= 40 else head_indices
+
+
+# Rest-space lip seam and dental arch in metres, measured on the Mixamo sources.
+# The corners of Mahdi's neutral mouth sit substantially above the centre.
+LIP_PROFILES = {
+    # centre height, lateral rise, arch depth, corner radius
+    "mahdi": (1.3620, 0.0030, 0.087, 0.026),
+    "cassim": (1.4654, 0.0016, 0.136, 0.024),
+    "leader": (1.6180, 0.0000, 0.188, 0.026),
+}
+
+
+def sculpt_lips(body, keys, character_id):
+    centre, rise, depth, width = LIP_PROFILES[character_id]
+    rounded = body.shape_key_add(name="mouth_round", from_mix=False)
+    # Include both sides of UV seams, even when the lower lip is disconnected
+    # from the nose bridge. All coincident points must get the same delta.
+    for vertex in body.data.vertices:
+        x, y, z = vertex.co
+        u = abs(x) / width
+        if u > 1.9 or not centre - 0.050 < z < centre + 0.020 or -y < depth - 0.036:
+            continue
+        i = vertex.index
+        h = z - centre - rise * min(1.0, u ** 0.85)
+        front = smoothstep(depth - 0.036, depth - 0.017, -y)
+        lip = front * (1 - smoothstep(0.003, 0.019, abs(h)))
+        aperture = 1 - smoothstep(0.10, 1.04, u)
+        corner = lip * smoothstep(0.02, 1.13, u) * (1 - smoothstep(1.12, 1.85, u))
+        lower = 1 - smoothstep(-0.00032, 0.00032, h)
+        jaw = lower * front * (1 - smoothstep(0.010, 0.050, -h)) * (1 - smoothstep(0.3, 1.8, u))
+        opening = 0.0016 * lip * aperture * (1 - lower) - 0.006 * jaw - 0.006 * lower * lip * aperture
+        keys["mouth_talk"].data[i].co += Vector((0, 0.0015 * jaw, opening))
+        rounded.data[i].co += Vector((-x * 0.19 * lip * aperture, -0.003 * lip * aperture, 0))
+        # Relax the resting smile by moving the whole cheek fold with the corner.
+        for name, drop in (("serious", 0.006 if character_id == "mahdi" else 0.003),
+                           ("pain", 0.012 if character_id == "mahdi" else 0.005),
+                           ("smile", -0.003)):
+            lift = 0.0025 * lip * aperture if character_id == "mahdi" and name == "pain" else 0
+            keys["expr_" + name].data[i].co += Vector((0, 0, lift - drop * corner))
 
 
 def add_facial_shape_keys(body: bpy.types.Object, character_id: str) -> None:
@@ -692,7 +743,7 @@ def add_facial_shape_keys(body: bpy.types.Object, character_id: str) -> None:
                 keys["expr_pain"].data[idx].co += Vector((-x_brow * 0.0032 * bf * inner, -0.0010 * bf, pain_dz))
                 keys["expr_smile"].data[idx].co += Vector((0.0, -0.0004 * bf, 0.0026 * bf))
 
-        if y < fp.mouth_back_y + 0.004 and fp.jaw_min_z - 0.004 <= z <= fp.mouth_z + fp.mouth_rz * 1.35:
+        if character_id not in LIP_PROFILES and y < fp.mouth_back_y + 0.004 and fp.jaw_min_z - 0.004 <= z <= fp.mouth_z + fp.mouth_rz * 1.35:
             dx_m = ax / (fp.mouth_rx * 1.12)
             dz_m = (z - fp.mouth_z) / (fp.mouth_rz * 1.15)
             r2_m = dx_m * dx_m + dz_m * dz_m
@@ -712,6 +763,9 @@ def add_facial_shape_keys(body: bpy.types.Object, character_id: str) -> None:
                 wince_part = 0.0016 * center if z > fp.mouth_z else -0.0024 * center
                 keys["expr_pain"].data[idx].co += Vector((x_mouth * 0.0014 * corner, 0.0004 * corner, fp.pain_corner_dz * 1.65 * corner + wince_part))
                 keys["expr_smile"].data[idx].co += Vector((x_mouth * 0.0032 * corner, -0.0004 * corner, 0.0062 * corner))
+
+    if character_id in LIP_PROFILES:
+        sculpt_lips(body, keys, character_id)
 
     body.data.update()
 

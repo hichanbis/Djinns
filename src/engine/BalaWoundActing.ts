@@ -182,10 +182,14 @@ export class BalaWoundActing {
     // Expressions & lip-sync
     const line = scene12Timeline[beat].line;
     const speaking = Boolean(line && elapsed < Math.max(1.2, line.text.length / 15));
-    this.mahdi.animator.setExpression(beforeWound ? 'serious' : 'pain');
+    // Tighten the eyes on the first cry, then ease into the strained reply.
+    const wince = beat === 'burn' ? Math.exp(-(((elapsed - 0.20) / 0.18) ** 2)) : 0;
+    this.mahdi.animator.setExpression(beforeWound ? 'serious' : 'pain', wince);
     this.cassim.animator.setExpression('serious');
-    this.mahdi.animator.setSpeaking(speaking && line?.speaker === 'Mahdi');
-    this.cassim.animator.setSpeaking(speaking && line?.speaker === 'Cassim');
+    const speechText = line?.text;
+    const speechProgress = elapsed / Math.max(1.2, (speechText?.length ?? 0) / 15);
+    this.mahdi.animator.setSpeaking(speaking && line?.speaker === 'Mahdi', speechText, speechProgress);
+    this.cassim.animator.setSpeaking(speaking && line?.speaker === 'Cassim', speechText, speechProgress);
 
     const breath = (elapsed * 0.35) % 1;
     if (finalSlash) {

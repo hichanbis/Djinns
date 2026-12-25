@@ -252,7 +252,9 @@ export class BalaWoundJourney {
     const line = scene12Timeline[beat].line;
     this.riders[0].actor.animator.setExpression('serious');
     this.riders[1].actor.animator.setExpression('pain');
-    this.riders[0].actor.animator.setSpeaking(line?.speaker === 'Cassim' && time < line.text.length / 16);
+    const speechText = line?.text;
+    const speechProgress = time / Math.max(0.01, (speechText?.length ?? 0) / 16);
+    this.riders[0].actor.animator.setSpeaking(line?.speaker === 'Cassim' && time < line.text.length / 16, speechText, speechProgress);
     this.riders[1].actor.animator.setSpeaking(false);
     const mount = this.travel[0];
 

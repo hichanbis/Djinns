@@ -1,3 +1,4 @@
+import { articulation } from './FacialAnimation';
 import { AnimationClip, Group, MathUtils, Mesh, NumberKeyframeTrack } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CharacterAnimator, type PhaseEvent } from './CharacterAnimator';
@@ -7,8 +8,8 @@ function fixture() {
   const model = new Group();
   root.add(model);
   const face = new Mesh();
-  face.morphTargetDictionary = { blink: 0, mouth_talk: 1, expr_smile: 2, expr_pain: 3, expr_serious: 4 };
-  const weights = face.morphTargetInfluences = [0, 0, 0, 0, 0];
+  face.morphTargetDictionary = { blink: 0, mouth_talk: 1, expr_smile: 2, expr_pain: 3, expr_serious: 4, mouth_round: 5 };
+  const weights = face.morphTargetInfluences = [0, 0, 0, 0, 0, 0];
   model.add(face);
   const clips = new Map(['Idle', 'Walk', 'Run', 'TurnLeft90', 'TurnRight90', 'Hit', 'Attack'].map((name, i) => {
     const duration = name === 'Walk' ? 2 : 1;
@@ -133,6 +134,22 @@ describe('CharacterAnimator', () => {
     expect(events.every(e => e.clip === 'Run')).toBe(true);
   });
 
+  it('follows the current line on a cut and releases rounding during silence', () => {
+    const { animator, weights } = fixture();
+    animator.setSpeaking(true, 'ou', 0.5);
+    animator.sample([['Idle', 0.1]], 0.2);
+    expect(weights[5]).toBeGreaterThan(0.95);
+    animator.setSpeaking(true, 'Ah...', 0.8);
+    animator.sample([['Idle', 0.3]], 0.2);
+    expect(weights[5]).toBeLessThan(0.03);
+    expect(weights[1]).toBeLessThan(0.03);
+    animator.setExpression('pain', 1);
+    animator.sample([['Idle', 0.4]], 0.1);
+    expect(weights[0]).toBeGreaterThan(0.6);
+    animator.reset();
+    expect(weights.every(weight => weight === 0)).toBe(true);
+  });
+
   it('blinks, articulates and releases expressions on sampled and ordinary playback', () => {
     const { animator, weights } = fixture();
     animator.setSpeaking(true);
@@ -147,10 +164,19 @@ describe('CharacterAnimator', () => {
     expect(weights[0]).toBeGreaterThanOrEqual(0.33);
     expect(weights[1]).toBeGreaterThan(0.1);
     expect(weights[2]).toBeLessThan(0.05);
-    expect(weights[3]).toBeGreaterThan(1.0);
+    expect(weights[3]).toBeGreaterThan(0.75);
+    expect(weights[3]).toBeLessThanOrEqual(1);
     expect(weights[4]).toBe(0);
     animator.reset();
-    expect(weights).toEqual([0, 0, 0, 0, 0]);
+    expect(weights).toEqual([0, 0, 0, 0, 0, 0]);
     expect(animator.action).toBeUndefined();
   });
+});
+
+it('rests on pauses and rounds the lips for French ou', () => {
+  expect(articulation('Ah... ou', 0.45).open).toBe(0);
+  expect(articulation('\u00e9', 0.5).open).toBeGreaterThan(0);
+  expect(articulation('?', 0.5).open).toBe(0);
+  expect(articulation('ou', 0.5).round).toBe(1);
+  expect(articulation('a', 0.5).open).toBeGreaterThan(articulation('i', 0.5).open);
 });

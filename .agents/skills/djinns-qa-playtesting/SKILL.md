@@ -9,7 +9,7 @@ Consigner séparément les tests automatisés, les contrôles vidéo de l’agen
 
 ## Tests automatisés et build
 
-1. Identifier le point d’entrée, la scène et la règle attendue d’après le [GDD](../../../references/docs/GDD.md) et [AGENTS.md](../../../AGENTS.md). Ajouter ou adapter les tests ciblés (`src/core`, `src/platform`, `src/engine`) avant ou pendant la correction.
+1. Identifier le point d’entrée, la scène et la règle attendue d’après le [GDD](../../../references/docs/GDD.md) et [AGENTS.md](../../../AGENTS.md). Ajouter ou adapter les tests ciblés (`src/core`, `src/platform`, `src/engine`) avant ou pendant la correction. Dans les assertions Vitest sur des nœuds Three.js (`Object3D`, `Scene`), éviter `expect(node.parent).toBe(scene)` qui sérialise tout le graphe 3D en cas d’échec et peut bloquer le runner ; préférer `expect(node.parent === scene).toBe(true)`.
 2. Exécuter la suite complète avec `npm.cmd test` sous Windows (`npm test` ailleurs), puis le build de production avec `npm.cmd run build` (voir [Intégration et build](../djinns-game-integration/SKILL.md#construire-et-prévisualiser)).
 3. Vérifier que `dist/models/` ne contient que les GLB actifs du jeu (aucun brut Meshy ni archive obsolète).
 
@@ -28,7 +28,7 @@ L’inspecteur produit des PNG et des WebM muets à 30 images/s par défaut. Ins
 
 ## Inspection des poses et du rendu
 
-1. Examiner la scène et les captures disponibles en les comparant aux [concept arts et storyboards approuvés](../../../references/concept-art/).
+1. Examiner la scène et les captures disponibles en les comparant aux [concept arts et storyboards approuvés](../../../references/concept-art/). Après toute modification d’animation ou de cadrage, ouvrir systématiquement les captures showroom ou playthrough des personnages concernés avant de conclure (ne pas se fier uniquement aux tests unitaires).
 2. Vérifier : silhouettes, proportions, outlines (personnages et décor, zéro fantôme décalé), normal maps et ombres faciales, lisibilité des menus/HUD sur la scène 3D (focus visible, repli de colonne, ciblage), cadrage cinématique (`50–70 mm` sur les gros plans) et continuité des axes entre plans.
 
 ## Revue du mouvement continu

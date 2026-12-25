@@ -622,7 +622,7 @@ it.each(swordRigs)('%s keeps the Bala clips and equipment on the playable rig', 
 });
 
 it.each(['cassim-mixamo', 'mahdi-mixamo', 'al-ras-leader-mixamo', 'al-ras-axe-mixamo'])(
-  '%s preserves PBR Normal/MetallicRoughness textures and 5 facial morph targets',
+  '%s preserves PBR textures and the shared facial morph targets',
   async (name) => {
     const doc = await loadAsset(name);
     const bodyMat = doc.materials.find((m) => m.pbrMetallicRoughness?.baseColorTexture && m.normalTexture);
@@ -640,6 +640,28 @@ it.each(['cassim-mixamo', 'mahdi-mixamo', 'al-ras-leader-mixamo', 'al-ras-axe-mi
     expect(Object.keys(mainMesh.morphTargetDictionary ?? {})).toEqual(
       expect.arrayContaining(['blink', 'mouth_talk', 'expr_serious', 'expr_pain', 'expr_smile']),
     );
+    if (name === 'al-ras-axe-mixamo') return;
+    expect(scene.getObjectByName('DentalArch')).toBeDefined();
+    expect(scene.getObjectByName('MouthOverlay')).toBeUndefined();
+    const position = mainMesh.geometry.getAttribute('position');
+    const morph = key => mainMesh.geometry.morphAttributes.position[mainMesh.morphTargetDictionary[key]];
+    for (const side of [-1, 1]) {
+      let lid = 0, jaw = 0, rounding = 0, brow = 0;
+      for (let i = 0; i < position.count; i++) {
+        if (position.getX(i) * side <= 0) continue;
+        lid = Math.max(lid, -morph('blink').getY(i));
+        jaw = Math.max(jaw, -morph('mouth_talk').getY(i));
+        rounding = Math.max(rounding, morph('mouth_round').getZ(i));
+        brow = Math.max(brow, morph('expr_pain').getY(i));
+      }
+      expect(lid).toBeGreaterThan(0.004);
+      expect(jaw).toBeGreaterThan(0.008);
+      expect(rounding).toBeGreaterThan(0.002);
+      expect(brow).toBeGreaterThan(0.001);
+    }
+    if (name === 'mahdi-mixamo') {
+      expect(scene.getObjectByName('MahdiEyes').morphTargetDictionary.blink).toBeDefined();
+    }
   },
 );
 

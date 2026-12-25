@@ -3,13 +3,35 @@ import { MathUtils, Mesh, Object3D } from 'three';
 export type Expression = 'neutral' | 'serious' | 'pain' | 'smile';
 const expressions = ['serious', 'pain', 'smile'] as const;
 
+// Approximate French vowel groups on the subtitle clock. Punctuation leaves a gap.
+export function articulation(text: string, progress: number) {
+  const cursor = progress * text.length;
+  let open = 0, round = 0;
+  for (const match of text.normalize("NFD").replace(/\p{M}/gu, '').matchAll(/eau|au|ou|oi|ai|eu|[aeiouy\u0153]/giu)) {
+    const vowel = match[0].toLowerCase();
+    const distance = Math.abs(cursor - match.index! - vowel.length / 2);
+    const weight = 1 - MathUtils.smoothstep(distance, 0, 1.25 + vowel.length * 0.24);
+    const rounded = /[ou\u0153]/.test(vowel);
+    const amplitude = (vowel === 'a' || vowel === 'oi') ? 0.84 : rounded ? 0.55 : 0.40;
+    open = Math.max(open, weight * amplitude);
+    if (rounded) round = Math.max(round, weight);
+  }
+  return { open, round };
+}
+
 export class FacialAnimation {
   private readonly faces: Mesh[] = [];
   private readonly mouthOverlay: Object3D | null;
   private mouthOpen = 0;
   private clock = 0;
   expression: Expression = 'neutral';
-  speaking = false;
+  private speech?: ReturnType<typeof articulation>;
+  private rounding = 0;
+  wince = 0;
+
+  setSpeaking(active: boolean, text?: string, progress = 0) {
+    this.speech = active ? (text ? articulation(text, progress) : { open: 0.4, round: 0 }) : undefined;
+  }
 
   constructor(root: Object3D, private readonly blinkOffset: number) {
     this.mouthOverlay = root.getObjectByName('MouthOverlay') ?? null;
@@ -34,22 +56,17 @@ export class FacialAnimation {
     const blinkCycle = (t + 1.4 + this.blinkOffset + 0.35 * Math.sin(0.55 * t)) % 3.6;
     const blink = MathUtils.smoothstep(blinkCycle, 0, 0.065) * (1 - MathUtils.smoothstep(blinkCycle, 0.065, 0.18));
 
-    // Natural syllable-cadenced lip-sync: opens and closes cleanly on syllables with brief word pauses.
-    const phrase = 0.5 + 0.5 * Math.sin(3.4 * t + 0.65 * Math.sin(1.25 * t));
-    const wordGate = MathUtils.smoothstep(phrase, 0.16, 0.42);
-    const syllableWave = Math.max(0, 0.54 * Math.sin(14.5 * t) + 0.32 * Math.sin(22.5 * t + 1.1) + 0.24);
-    const speechMouth = MathUtils.clamp(wordGate * syllableWave * 1.1, 0, 0.90);
-    const restMouth = inPain ? 0.18 + 0.05 * Math.sin(3.0 * t) : 0;
-    const targetMouth = this.speaking ? speechMouth : restMouth;
-
-    this.mouthOpen = MathUtils.damp(this.mouthOpen, targetMouth, 26, dt);
+    const restMouth = inPain ? 0.13 + 0.025 * Math.sin(3 * t) : 0;
+    const targetMouth = this.speech?.open ?? restMouth;
+    this.rounding = MathUtils.damp(this.rounding, this.speech?.round ?? 0, 20, dt);
+    this.mouthOpen = MathUtils.damp(this.mouthOpen, targetMouth, 19, dt);
 
     if (this.mouthOverlay) {
-      if (this.mouthOpen > 0.06) {
+      if (this.mouthOpen > 0.01) {
         this.mouthOverlay.visible = true;
         // Vary width subtly between rounded ("oh/oo") and open ("ah/eh") syllables.
-        const vowelShape = 0.72 + 0.34 * (0.5 + 0.5 * Math.sin(9.2 * t + 0.8));
-        const openScale = MathUtils.clamp(this.mouthOpen * 1.15, 0.14, 1.12);
+        const vowelShape = (0.90 - 0.24 * this.rounding) * MathUtils.smoothstep(this.mouthOpen, 0, 0.16);
+        const openScale = this.mouthOpen;
         this.mouthOverlay.scale.set(vowelShape, openScale, 1);
       } else {
         this.mouthOverlay.visible = false;
@@ -61,12 +78,13 @@ export class FacialAnimation {
       const dict = mesh.morphTargetDictionary!;
       const values = mesh.morphTargetInfluences!;
       if (dict.blink !== undefined) {
-        const targetBlink = inPain ? Math.max(0.34, blink) : blink;
-        values[dict.blink] = MathUtils.damp(values[dict.blink], targetBlink, 18, dt);
+        const targetBlink = inPain ? Math.max(0.34 + 0.33 * this.wince, blink * 0.64) : blink;
+        values[dict.blink] = targetBlink;
       }
+      if (dict.mouth_round !== undefined) values[dict.mouth_round] = this.rounding;
       const mouth = dict.mouth_talk;
       if (mouth !== undefined) {
-        values[mouth] = MathUtils.damp(values[mouth], targetMouth, 26, dt);
+        values[mouth] = this.mouthOpen;
       }
       for (const name of expressions) {
         const index = dict['expr_' + name];
@@ -74,9 +92,9 @@ export class FacialAnimation {
         let target = 0;
         if (name === this.expression) {
           target = name === 'pain'
-            ? 1.12 + 0.06 * Math.sin(2.8 * t)
-            : name === 'serious' && this.speaking
-              ? 0.92 + 0.14 * wordGate
+            ? 0.86 + 0.09 * this.wince + 0.05 * Math.sin(2.8 * t)
+            : name === 'serious' && this.speech
+              ? 0.86 + 0.14 * this.mouthOpen
               : 1;
         }
         values[index] = MathUtils.damp(values[index], target, 12, dt);
@@ -86,15 +104,17 @@ export class FacialAnimation {
 
   reset(): void {
     this.expression = 'neutral';
-    this.speaking = false;
+    this.speech = undefined;
+    this.rounding = 0;
     this.mouthOpen = 0;
     this.clock = 0;
+    this.wince = 0;
     if (this.mouthOverlay) {
       this.mouthOverlay.visible = false;
       this.mouthOverlay.scale.set(0.001, 0.001, 0.001);
     }
     for (const mesh of this.faces) {
-      for (const key of ['blink', 'mouth_talk', ...expressions.map(name => 'expr_' + name)]) {
+      for (const key of ['blink', 'mouth_talk', 'mouth_round', ...expressions.map(name => 'expr_' + name)]) {
         const index = mesh.morphTargetDictionary![key];
         if (index !== undefined) mesh.morphTargetInfluences![index] = 0;
       }

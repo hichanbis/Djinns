@@ -6,8 +6,8 @@ import { attachCelOutline } from './rendering/SkinnedOutline';
 
 const gltfLoader = new GLTFLoader();
 
-const OUTLINE_EXCLUDE_PATTERN = /MahdiEyes|MahdiGlassRims|BattleWound|MouthOverlay|seam|piping/i;
-const FACE_SOFTEN_EXCLUDE_PATTERN = /MahdiEyes|MahdiGlassRims|BattleWound|MouthOverlay/i;
+const OUTLINE_EXCLUDE_PATTERN = /MahdiEyes|MahdiGlassRims|BattleWound|DentalArch|MouthOverlay|seam|piping/i;
+const FACE_SOFTEN_EXCLUDE_PATTERN = /MahdiEyes|MahdiGlassRims|BattleWound|DentalArch|MouthOverlay/i;
 const FINE_OUTLINE_PATTERN = /Weapon|Sword|Calame|Scabbard|Hanger|stirrup|halter|leather|band|rein|girth/i;
 
 export interface LoadedModel {

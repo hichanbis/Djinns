@@ -125,9 +125,11 @@ export class BalaOpeningScene {
     const duration = scene11Timeline[beat].duration;
     const speaker = scene11Timeline[beat].line?.speaker;
     const speaking = this.time < Math.max(1.2, (scene11Timeline[beat].line?.text.length ?? 0) / 15);
-    cassim.animator.setSpeaking(speaking && speaker === 'Cassim');
-    mahdi.animator.setSpeaking(speaking && speaker === 'Mahdi');
-    this.captain.animator.setSpeaking(speaking && speaker === 'Homme d’Al Ras');
+    const speechText = scene11Timeline[beat].line?.text;
+    const speechProgress = this.time / Math.max(1.2, (speechText?.length ?? 0) / 15);
+    cassim.animator.setSpeaking(speaking && speaker === 'Cassim', speechText, speechProgress);
+    mahdi.animator.setSpeaking(speaking && speaker === 'Mahdi', speechText, speechProgress);
+    this.captain.animator.setSpeaking(speaking && speaker === 'Homme d’Al Ras', speechText, speechProgress);
     cassim.animator.setExpression(beat === 'relief' || beat === 'banter' ? 'neutral' : 'serious');
     const smiles = ['relief', 'banter', 'new-city', 'gravel', 'fresh-start'].includes(beat)
       || beat === 'ridge' && this.time > 0.35;

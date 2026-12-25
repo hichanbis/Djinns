@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from djinns_rig_pipeline import (
     FACE_PROFILES,
+    LIP_PROFILES,
     MIXAMO_DIR,
     PoseSample,
     ROOT,
@@ -47,7 +48,7 @@ def attach_mouth_overlay(rig: bpy.types.Object, body: bpy.types.Object, char_id:
     """Attach a curved anime/JRPG MouthOverlay mesh flush on the lip surface, parented to Head."""
     # Remove any prior MouthOverlay cleanly
     for obj in list(bpy.data.objects):
-        if obj.name.startswith("MouthOverlay"):
+        if obj.name.startswith(("MouthOverlay", "DentalArch")):
             bpy.data.objects.remove(obj, do_unlink=True)
 
     fp = FACE_PROFILES[char_id]
@@ -77,7 +78,7 @@ def attach_mouth_overlay(rig: bpy.types.Object, body: bpy.types.Object, char_id:
     curve_depth = 0.0022
     segs = 20
 
-    mesh = bpy.data.meshes.new("MouthOverlayMesh")
+    mesh = bpy.data.meshes.new("DentalArchMesh" if char_id in LIP_PROFILES else "MouthOverlayMesh")
     verts = [(0.0, -0.0005, 0.0)]
     for i in range(segs):
         ang = 2.0 * math.pi * i / segs
@@ -115,6 +116,31 @@ def attach_mouth_overlay(rig: bpy.types.Object, body: bpy.types.Object, char_id:
         faces.append((t0, b0, b1, t1))
         mat_indices.append(1)
 
+    if char_id in LIP_PROFILES:
+        # Fixed, recessed upper teeth and oral cavity. The actual lips occlude
+        # these surfaces as the jaw closes, including in profile.
+        centre, rise, depth, width = LIP_PROFILES[char_id]
+        verts, faces, mat_indices = [], [], []
+        for material, half_width, top, bottom in ((0, width * 0.84, 0.003, -0.010),
+                                                   (1, width * 0.65, 0.002, -0.0018)):
+            for step in range(17):
+                x = half_width * (step / 8 - 1)
+                u = abs(x) / width
+                y = 0.015 * u * u + (0.0045 if material == 0 else 0.0012)
+                # Cassim has a shallow oral fold. Keep the teeth between its
+                # inner wall and the lip edge, curving back toward the corners.
+                if char_id == "cassim":
+                    y = 0.017 * u * u + (-0.0007 if material == 0 else -0.0022)
+                offset = rise * u + 0.001 * u * u
+                n = len(verts)
+                recess = 0.008 if material == 0 else 0.0006
+                if char_id == "cassim" and material == 0:
+                    recess = 0.005
+                verts.extend([(x, y, top + offset), (x, y + recess, bottom + offset)])
+                if step:
+                    faces.append((n - 2, n - 1, n + 1, n))
+                    mat_indices.append(material)
+
     mesh.from_pydata(verts, [], faces)
     mesh.update()
 
@@ -146,6 +172,9 @@ def attach_mouth_overlay(rig: bpy.types.Object, body: bpy.types.Object, char_id:
 
     # Place 2.6 mm cleanly in front of the rest-mesh raycast lip surface.
     world_pos = Vector((0.0, front_y - 0.0026, fp.mouth_z))
+    if char_id in LIP_PROFILES:
+        obj.name = "DentalArch"
+        world_pos = Vector((0, -depth, centre))
     obj.parent = rig
     obj.parent_type = "BONE"
     obj.parent_bone = head_bone.name
@@ -154,7 +183,8 @@ def attach_mouth_overlay(rig: bpy.types.Object, body: bpy.types.Object, char_id:
     obj.matrix_parent_inverse = bone_tail_world.inverted()
     obj.location = world_pos
     # Start closed/hidden at rest; FacialAnimation scales it open smoothly during speech.
-    obj.scale = (0.001, 0.001, 0.001)
+    if char_id not in LIP_PROFILES:
+        obj.scale = (0.001, 0.001, 0.001)
     print(f"  Attached MouthOverlay at world=({world_pos.x:.4f}, {world_pos.y:.4f}, {world_pos.z:.4f})")
     return obj
 
@@ -186,6 +216,10 @@ def replace_cassim_idle_with_mixamo(rig: bpy.types.Object, body: bpy.types.Objec
 def main() -> None:
     models_dir = ROOT / "public" / "models"
     for char_id, blend_name, glb_name in CHARACTERS:
+        if "--faces-only" in sys.argv and char_id not in LIP_PROFILES:
+            continue
+        if "--heroes-only" in sys.argv and char_id not in ("cassim", "mahdi"):
+            continue
         blend_path = SOURCES_3D / blend_name
         glb_path = models_dir / glb_name
         print(f"=== Updating facial rig for {char_id} ({blend_name}) ===")
@@ -203,8 +237,19 @@ def main() -> None:
         )
 
         add_facial_shape_keys(body, char_id)
+        if char_id == "mahdi":
+            # The separate iris surface otherwise stays visible through the lids.
+            eyes = bpy.data.objects["MahdiEyes"]
+            eyes.shape_key_clear()
+            eyes.shape_key_add(name="Basis", from_mix=False)
+            blink = eyes.shape_key_add(name="blink", from_mix=False)
+            for point in blink.data:
+                x, y, z = point.co
+                centre = 1.4234 - (abs(x) - 0.0348) * 0.045
+                point.co.z = centre - 0.002 + 0.04 * (z - centre)
+                point.co.y += 0.003
         mouth_obj = attach_mouth_overlay(rig, body, char_id)
-        if char_id == "cassim":
+        if char_id == "cassim" and "--faces-only" not in sys.argv:
             replace_cassim_idle_with_mixamo(rig, body)
 
         props = tuple(o for o in bpy.data.objects if o not in (rig, body) and o.type in ("MESH", "EMPTY"))
