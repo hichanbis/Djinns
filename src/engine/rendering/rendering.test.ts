@@ -66,6 +66,34 @@ function createRiggedMesh(boneNames: string[], meshName = 'HeroMesh'): {
 }
 
 describe('DjinnsCelMaterial', () => {
+  it.each(['cassim', 'mahdi'] as const)('keeps %s eye shading and gaze per actor', surface => {
+    const mat = new DjinnsCelMaterial();
+    mat.eyeSurface = surface;
+    const clone = mat.clone();
+    expect(clone.customProgramCacheKey()).toContain(surface);
+    const shader = {
+      uniforms: {},
+      vertexShader: THREE.ShaderLib.toon.vertexShader,
+      fragmentShader: THREE.ShaderLib.toon.fragmentShader,
+    } as THREE.WebGLProgramParametersWithUniforms;
+    const renderer = createMockRenderer();
+    clone.onBeforeCompile(shader, renderer);
+    expect(shader.fragmentShader).toContain('#define ' + surface.toUpperCase() + '_EYES');
+    expect(shader.fragmentShader).toContain('shadeEyes(diffuseColor.rgb)');
+    const { skinned, bones } = createRiggedMesh(['mixamorigHead']);
+    skinned.morphTargetDictionary = { blink: 0 };
+    skinned.morphTargetInfluences = [0.7];
+    bones[0].userData.eyeX = -2;
+    bones[0].userData.eyeY = 1;
+    const scene = new THREE.Scene();
+    const camera = new THREE.Camera();
+    clone.onBeforeRender(renderer, scene, camera, skinned.geometry, skinned, new THREE.Group());
+    expect(shader.uniforms.uGaze.value.toArray()).toEqual([-2, 1, 0.7]);
+    const other = createRiggedMesh(['mixamorigHead']).skinned;
+    clone.onBeforeRender(renderer, scene, camera, other.geometry, other, new THREE.Group());
+    expect(shader.uniforms.uGaze.value.toArray()).toEqual([0, 0, 0]);
+  });
+
   it('preserves PBR textures and compiles 3-band fwidth toon, chromatic shadow floor, face soften, rim and specular', () => {
     // Arrange
     const albedo = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -98,6 +126,7 @@ describe('DjinnsCelMaterial', () => {
     expect(mat.normalMap).toBe(normalMap);
     expect(mat.roughnessMap).toBe(roughnessMap);
     expect(mat.customProgramCacheKey()).toBe('djinns-cel-v1:rmap');
+    expect(mockShader.fragmentShader).not.toContain('shadeEyes(');
     expect(mockShader.vertexShader).toContain('varying vec2 vDjinnsUv;');
     expect(mockShader.fragmentShader).toContain('fwidth( halfNl )');
     expect(mockShader.fragmentShader).toContain('uShadowTint');

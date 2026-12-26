@@ -1,6 +1,8 @@
 import { BALA_MILESTONE_SPOT, resolveHorizontalCollision } from './desertColliders';
 import { updateVelocity, type MovementVector } from './locomotion';
 
+const campTrigger = -6.5;
+
 export function createRoad(intro = false) {
   const z = intro ? 24.6 : 22;
   return {
@@ -12,7 +14,7 @@ export type Road = ReturnType<typeof createRoad>;
 
 function place(point: MovementVector, x: number, z: number) {
   // Keep the entire playable strip inside the canyon, including the camera's near bank.
-  const safe = resolveHorizontalCollision(Math.max(-4, Math.min(4, x)), Math.max(-7.5, Math.min(26, z)), 0.72);
+  const safe = resolveHorizontalCollision(Math.max(-4, Math.min(4, x)), Math.max(campTrigger, Math.min(26, z)), 0.72);
   point.x = safe.x;
   point.z = safe.z;
 }
@@ -25,7 +27,8 @@ export function validCheckpoint(point: unknown): point is MovementVector {
 
 export function restoreRoad(road: Road, point: MovementVector) {
   if (!validCheckpoint(point)) return;
-  place(road.cassim, point.x, point.z);
+  // Saves made in the former last metre still load on the playable side.
+  place(road.cassim, point.x, Math.max(campTrigger + 0.05, point.z));
   road.side = point.x > 2.45 ? -1 : 1;
   place(road.mahdi, road.cassim.x + road.side * 1.15, road.cassim.z + 0.75);
   road.velocity.x = road.velocity.z = 0;
@@ -56,5 +59,5 @@ export function stepRoad(road: Road, target: MovementVector, seconds: number) {
       place(mahdi, cassim.x + 0.85 * Math.sin(bearing), cassim.z + 0.85 * Math.cos(bearing));
     }
   }
-  return cassim.z <= -7.49;
+  return cassim.z <= campTrigger;
 }

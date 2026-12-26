@@ -5,6 +5,11 @@ import {
 } from './opening';
 
 describe('Route de Bala opening', () => {
+  it('allows one second of tracking, two of crane movement and three of stillness before showing the title for four seconds', () => {
+    expect(scene12Timeline.departure.duration).toBe(6);
+    expect(scene12Timeline['title-card'].duration).toBe(4);
+  });
+
   it('opens the playable road after the intro and resumes the halt only at camp', () => {
     expect(initialOpeningState.phase).toBe('intro');
     expect(advanceOpening(initialOpeningState, 'camp-reached')).toBe(initialOpeningState);

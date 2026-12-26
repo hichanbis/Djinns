@@ -29,7 +29,7 @@ export class BalaWoundCamera {
     private readonly reducedMotion: boolean,
   ) {}
 
-  public update(beat: Scene12Beat, _time: number, progress: number, dt: number): string {
+  public update(beat: Scene12Beat, time: number, progress: number, dt: number): string {
     const { camera, flight, journey, mahdi, cassim } = this;
     const { lerp, smoothstep } = THREE.MathUtils;
     this.portrait = 1 - smoothstep(camera.aspect, 0.53, 1.53);
@@ -161,25 +161,31 @@ export class BalaWoundCamera {
         this.fov = 42 + 7 * this.portrait;
         break;
       case 'departure':
-        shot = 'piste-de-bala';
-        this.anchor.copy(journey.mount.position);
-        this.anchor.y += 1.54;
-        this.lens.copy(this.anchor).add(this.second.set(lerp(-2.8, -2.02, this.portrait), 1.08, lerp(4.7, 8.15, this.portrait)));
-        this.frameAlongRoad(5.2, 0.16);
-        this.fov = 46 + this.portrait * 10;
-        break;
       case 'title-card': {
-        // Rising high-angle crane shot behind them as they ride toward Bala's ramparts.
-        shot = 'logo-titre';
-        const lift = this.reducedMotion ? 0.7 : smoothstep(progress, 0, 1);
-        this.anchor.copy(journey.mount.position);
-        this.lens.copy(this.anchor).add(this.second.set(
-          lerp(-1.4, -0.5, this.portrait),
-          lerp(2.6, 6.4, lift),
-          lerp(6.8, 11.2, lift) + this.portrait * 2.2,
-        ));
-        this.frameAlongRoad(12.5, lerp(2.1, 3.8, lift));
-        this.fov = 44 + this.portrait * 9;
+        shot = beat === 'departure' ? 'piste-de-bala' : 'logo-titre';
+        const lift = beat === 'title-card' ? 1 : smoothstep(time, 1, 3);
+        // World-space frame held for the last three seconds and throughout the title.
+        this.lens.set(0.55, 4.65, -9.1 + 3.45 * this.portrait);
+        this.aim.set(0.58, 3.97, -36);
+        this.fov = 43 + this.portrait * 9;
+        if (lift < 1) {
+          this.anchor.copy(journey.mount.position);
+          this.anchor.y += 1.54;
+          this.second.copy(this.lens);
+          this.lens.copy(this.anchor);
+          this.lens.x += this.reducedMotion ? -0.75 : lerp(-2.25, -1.6, this.portrait);
+          this.lens.y += 1.08;
+          this.lens.z += 6.4 + 3.45 * this.portrait;
+          // Ease forward speed to zero as the boom swings behind the riders.
+          const coast = Math.max(0, time - 1) / 2;
+          this.lens.z += 5.1 * coast * coast;
+          this.lens.lerp(this.second, lift);
+          // Blend directions so the distant horizon only takes over once the riders recede.
+          this.second.subVectors(this.aim, this.second).normalize();
+          this.frameAlongRoad(1.5, 0);
+          this.aim.sub(this.lens).normalize().lerp(this.second, smoothstep(time, 2, 3)).add(this.lens);
+          this.fov = lerp(46 + this.portrait * 10, this.fov, lift);
+        }
         break;
       }
     }
@@ -193,7 +199,8 @@ export class BalaWoundCamera {
     }
     const blend = shot !== this.shot || this.reducedMotion ? 1 : 1 - Math.exp(-13 * dt);
     this.shot = shot;
-    camera.position.lerp(this.lens, blend);
+    if (beat === 'departure' || beat === 'title-card') camera.position.copy(this.lens);
+    else camera.position.lerp(this.lens, blend);
     camera.lookAt(this.aim);
     if (camera.fov !== this.fov) {
       camera.fov = this.fov;

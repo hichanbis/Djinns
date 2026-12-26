@@ -1292,7 +1292,10 @@ async function runPlaythrough(browser, baseUrl, options, report) {
     const completedSequences = new Set();
     let battlePreviewCaptured = false;
     let battleActionCaptured = false;
+    let abilityName;
+    let abilityCaptured = false;
     let explorationTested = false;
+    let lookoutReleased = false;
     const maxPlaythroughMs = 210_000;
     const startedMs = Date.now();
     let phase;
@@ -1363,6 +1366,12 @@ async function runPlaythrough(browser, baseUrl, options, report) {
 
       if (state.phase === 'intro') {
         await switchSequenceVideo('exploration-menu', 'Arrivée');
+        if (!lookoutReleased) {
+          await wait(2000);
+          await saveScreenshot(page, options.out, 'lookout.png', report);
+          await page.mouse.move(110, 125);
+          lookoutReleased = true;
+        }
         await wait(100);
         continue;
       }
@@ -1374,6 +1383,10 @@ async function runPlaythrough(browser, baseUrl, options, report) {
         }
         if (!explorationTested) {
           explorationTested = true;
+          if (lookoutReleased) {
+            await wait(300);
+            await saveScreenshot(page, options.out, 'lookout-idle.png', report);
+          }
           await page.keyboard.down('KeyW');
           await wait(900);
           await saveScreenshot(page, options.out, 'exploration-walk.png', report);
@@ -1466,21 +1479,66 @@ async function runPlaythrough(browser, baseUrl, options, report) {
           continue;
         }
 
+        if (abilityName && !abilityCaptured && await page.locator('.battle-action strong').filter({ hasText: abilityName }).isVisible()) {
+          await wait(240);
+          const banner = page.locator('.battle-action strong');
+          const fits = await banner.evaluate(el => el.scrollWidth <= el.clientWidth &&
+            getComputedStyle(el, '::before').backgroundImage !== 'none');
+          if (!fits) throw new Error('Missing action artwork or clipped ability title');
+          await saveScreenshot(page, options.out, 'battle-ability.png', report);
+          abilityCaptured = true;
+        }
+
         const attackBtn = page.locator('button[data-battle-command="attack"]');
         if (await attackBtn.count() > 0 && await attackBtn.first().isVisible()) {
           if (!battlePreviewCaptured && targetSequences.has('battle')) {
             battlePreviewCaptured = true;
+            await wait(600);
+            const readTarget = async () => {
+              if (!await page.locator('.battle-sight').isVisible()) throw new Error('Missing battle sight');
+              return page.locator('.battle-target strong').textContent({ timeout: 2000 });
+            };
+            const initialTarget = await readTarget();
             await saveScreenshot(page, options.out, 'battle-command.png', report);
-            const abilityBtn = page.locator('button[data-battle-command="ability"]');
-            if (await abilityBtn.count() > 0 && await abilityBtn.first().isVisible()) {
-              await abilityBtn.first().hover();
-              await wait(200);
-              await saveScreenshot(page, options.out, 'battle-focus-preview.png', report);
+            await page.keyboard.press('ArrowRight');
+            await wait(550);
+            const chosenTarget = await readTarget();
+            if (chosenTarget === initialTarget) throw new Error('Command target did not change');
+            await saveScreenshot(page, options.out, 'battle-command-next.png', report);
+            await page.keyboard.press('s');
+            await page.keyboard.press('Enter');
+            await page.keyboard.press('Space');
+            if (!await page.locator('.battle-option').isVisible()) throw new Error('Unexpected ability confirmation');
+            await wait(450);
+            await saveScreenshot(page, options.out, 'battle-focus-preview.png', report);
+            await page.keyboard.press('e');
+            await wait(450);
+            abilityName = await page.locator('.battle-chosen strong').textContent({ timeout: 2000 });
+            await saveScreenshot(page, options.out, 'battle-target.png', report);
+            if (await readTarget() !== chosenTarget) throw new Error('Ability lost the command target');
+            await page.keyboard.press('ArrowRight');
+            await wait(550);
+            if (await readTarget() !== initialTarget) {
+              throw new Error('Target did not change');
             }
+            await saveScreenshot(page, options.out, 'battle-target-next.png', report);
+            await page.keyboard.press('Escape');
+            await wait(200);
+            if (!await page.locator('.battle-option').isVisible()) throw new Error('Back did not restore the ability');
+            await page.keyboard.press('e');
+            await wait(350);
+            await page.keyboard.press('e');
+            await wait(300);
+            continue;
           }
+          const verifyAttack = !battleActionCaptured && targetSequences.has('battle');
+          const attackTarget = verifyAttack ? await page.locator('.battle-target strong').textContent({ timeout: 2000 }) : null;
           await attackBtn.first().click();
           await wait(450);
-          if (!battleActionCaptured && targetSequences.has('battle')) {
+          if (verifyAttack) {
+            if (await page.locator('.battle-target[data-resolving] strong').textContent({ timeout: 2000 }) !== attackTarget) {
+              throw new Error('Direct attack did not hit the displayed target');
+            }
             battleActionCaptured = true;
             await saveScreenshot(page, options.out, 'battle-action.png', report);
           }

@@ -1,3 +1,4 @@
+import { smoothCamelRun } from './animation/CamelGait';
 import { BalaExplorationPhase } from './BalaExplorationPhase';
 import type { MovementVector } from '../core/exploration/locomotion';
 import { CharacterAnimator, motionProfiles } from './animation/CharacterAnimator';
@@ -8,7 +9,7 @@ import type { Gait } from '../core/exploration/locomotion';
 import type { OpeningState, Scene11Beat, Scene12Beat } from '../core/exploration/opening';
 import { BalaCinematicProps } from './BalaCinematicProps';
 import { BalaOpeningScene, setCaptainSwordVisibility, type OpeningSound } from './BalaOpeningScene';
-import { BalaBattleScene, cassimAttackContactPhase, type BattleHudAnchors } from './BalaBattleScene';
+import { BalaBattleScene, cassimAttackContactPhase, type BattleHudAnchors, type WeaponCue, type WeaponWeight } from './BalaBattleScene';
 import { SandDust } from './SandDust';
 import { BalaWoundActing } from './BalaWoundActing';
 import { BalaWoundJourney } from './BalaWoundJourney';
@@ -31,7 +32,7 @@ interface SceneEvents {
   onRoadFinished: (intro: boolean) => void;
   onStatus: (status: SceneStatus) => void;
   onFootstep: (intensity: number) => void;
-  onWeapon: (cue: 'swing' | 'hit' | 'clash') => void;
+  onWeapon: (cue: WeaponCue, weight: WeaponWeight) => void;
   onOpeningSound: (cue: OpeningSound, intensity: number) => void;
   onCinematicBeatFinished: (beat: Scene11Beat) => void;
   onAftermathBeatFinished: (beat: Scene12Beat) => void;
@@ -263,7 +264,7 @@ export class DesertScene {
     const [environment, cassim, mahdi] = await Promise.allSettled([
       loadEnvironment('./models/bala-road.glb?v=3'),
       loadCelModel('./models/cassim-mixamo.glb?v=8'),
-      loadCelModel('./models/mahdi-mixamo.glb?v=4'),
+      loadCelModel('./models/mahdi-mixamo.glb?v=5'),
     ]);
 
     if (this.disposed || environment.status === 'rejected' || cassim.status === 'rejected' || mahdi.status === 'rejected') {
@@ -315,8 +316,8 @@ export class DesertScene {
 
   private async loadAmbushActors(): Promise<void> {
     const [captain, henchman, camel] = await Promise.allSettled([
-      loadCelModel('./models/al-ras-leader-mixamo.glb?v=10'),
-      loadCelModel('./models/al-ras-axe-mixamo.glb?v=5'),
+      loadCelModel('./models/al-ras-leader-mixamo.glb?v=11'),
+      loadCelModel('./models/al-ras-axe-mixamo.glb?v=6'),
       loadCelModel('./models/bala-camel.glb?v=4'),
     ]);
 
@@ -339,6 +340,7 @@ export class DesertScene {
     camel.value.root.traverse((object) => {
       if (object instanceof THREE.SkinnedMesh && object.name === 'Dromedary') object.receiveShadow = false;
     });
+    camel.value.animations = camel.value.animations.map(clip => clip.name === 'Run' ? smoothCamelRun(clip) : clip);
     this.camelModel = camel.value;
     const secondCamel = { root: cloneRig(camel.value.root) as THREE.Group, animations: camel.value.animations };
     for (const mount of [camel.value, secondCamel]) {
@@ -469,6 +471,10 @@ export class DesertScene {
   private showWound(visible: boolean): void {
     const wound = this.mahdi?.root.getObjectByName('BattleWound');
     if (wound) wound.visible = visible;
+  }
+
+  public releaseLookout() {
+    if (this.phase === 'intro') this.exploration?.releaseLookout();
   }
 
   public move(target: MovementVector) {

@@ -15,7 +15,7 @@ describe('Bala canyon', () => {
         expect(minColliderClearance(road.mahdi.x, road.mahdi.z).clearance).toBeGreaterThan(0.35);
       }
       expect(reached).toBe(true);
-      expect(road.cassim.z).toBeCloseTo(-7.5, 1);
+      expect(road.cassim.z).toBeCloseTo(-6.5, 1);
     }
   });
 
@@ -33,6 +33,13 @@ describe('Bala canyon', () => {
     expect(result.collided).toBe(true);
     expect(Math.hypot(result.x - x, result.z - z)).toBeLessThan(1);
   });
+});
+
+it('restores a legacy save just before the new trigger without starting the scene', () => {
+  const road = createRoad();
+  restoreRoad(road, { x: 0, z: -7.2 });
+  expect(stepRoad(road, { x: 0, z: 0 }, 0.1)).toBe(false);
+  expect(stepRoad(road, { x: 0, z: -2 }, 0.1)).toBe(true);
 });
 
 it('repositions the companion and stops motion on load', () => {

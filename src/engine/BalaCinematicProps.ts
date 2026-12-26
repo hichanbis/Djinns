@@ -1,3 +1,4 @@
+import { camelStride } from './animation/CamelGait';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -414,11 +415,11 @@ class RestingDromedary {
   private poseAt(dt: number, distance: number, idle: number, walk: number, alert: number): void {
     this.crouching.restore();
     if (this.run) {
-      this.run.time = THREE.MathUtils.euclideanModulo(distance / 1.73, 1) * this.run.getClip().duration;
+      this.run.time = THREE.MathUtils.euclideanModulo(distance / camelStride, 1) * this.run.getClip().duration;
       this.run.setEffectiveWeight((1 - walk) * (1 - idle));
     }
     if (this.walk) {
-      this.walk.time = THREE.MathUtils.euclideanModulo(distance / 1.12, 1) * this.walk.getClip().duration;
+      this.walk.time = THREE.MathUtils.euclideanModulo(distance / 2.34, 1) * this.walk.getClip().duration;
       this.walk.setEffectiveWeight(walk * (1 - idle));
     }
     this.idle?.setEffectiveWeight(idle);

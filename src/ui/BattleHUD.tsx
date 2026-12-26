@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type FocusEvent } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   CASSIM_ABILITY_LABEL,
   forecastBattleTimeline,
@@ -12,6 +12,7 @@ import {
 } from '../core/battle/ambush';
 import { battleCommandBindings, useBattleControls } from '../platform/battleControls';
 import portraitSheet from '../../references/concept-art/storyboard-scene1.1-panel - Chapitre 1 Acte  2.jpeg';
+import { BattleSeal, Crest, Sight } from './BattleOrnaments';
 import './battleHUD.css';
 
 interface BattleHUDProps {
@@ -39,7 +40,7 @@ const commandLabels: Record<BattleCommandId, string> = {
   item: 'Objet',
 };
 
-const commandOrder: BattleCommandId[] = ['attack', 'defend', 'ability', 'item'];
+const commandOrder: BattleCommandId[] = ['ability', 'defend', 'attack', 'item'];
 
 function Portrait({ member }: { member: AmbushCombatant }) {
   return (
@@ -62,9 +63,27 @@ function Gauge({ label, value, max }: { label: 'PV' | 'AP'; value: number; max: 
   );
 }
 
+function TargetPanel({ member, resolving, children }: {
+  member: AmbushCombatant; resolving?: boolean; children?: ReactNode;
+}) {
+  return (
+    <section className="battle-target" data-resolving={resolving || undefined}
+      aria-label={resolving ? 'Adversaire' : 'Choisir la cible'}>
+      <strong aria-live="polite">{member.name}</strong>
+      <Gauge label="PV" value={member.hp} max={member.maxHp} />
+      {children}
+    </section>
+  );
+}
+
+// The calame strike is the physical ability available in the Bala ambush.
+function ActionSeal({ id }: { id: BattleCommandId }) {
+  return <BattleSeal id={id === 'ability' ? 'attack' : id} />;
+}
+
 function memberStatus(member: AmbushCombatant, active: boolean) {
   if (member.hp <= 0) return 'K.O.';
-  if (active) return 'Choix de commande';
+  if (active) return 'Choix commande';
   if (member.brokenTurns > 0) return 'Rupture';
   if (member.isGuarding) return 'Garde';
   return member.isFocused ? 'Focus' : 'Prêt';
@@ -88,13 +107,17 @@ function actionSummary(battle: AmbushBattleState, preparing: AmbushBattleState['
   return { ...title, detail };
 }
 
-function CommandCost({ command }: { command: BattleCommand }) {
+function Cost({ command }: { command: BattleCommand }) {
   return (
-    <span className="battle-command-cost">
-      {command.delay > 0 ? `Délai +${command.delay}` : 'Délai 0'}
-      {command.apCost > 0 ? ` · ${command.apCost} AP` : ''}
+    <span className="battle-cost">
+      <span aria-label={`Délai de ${command.delay} tours`}><i aria-hidden="true" /> +{command.delay}</span>
+      {command.apCost > 0 && <b>{command.apCost} AP</b>}
     </span>
   );
+}
+
+function InputHint({ pad, back = false }: { pad: boolean; back?: boolean }) {
+  return <kbd className={pad ? 'battle-pad' : undefined}>{pad ? (back ? '○' : '✕') : (back ? 'Échap' : 'E')}</kbd>;
 }
 
 export function BattleHUD({
@@ -113,13 +136,13 @@ export function BattleHUD({
   const selectedCommand = commands.find(({ id }) => id === activeMenu?.commandId);
   const previewCommand = selectedCommand ?? commands.find(({ id }) => id === activePreview?.commandId);
   const isPreviewing = Boolean(previewCommand?.enabled && previewCommand.delay > 0);
-  const timeline = previewCommand && isPreviewing
-    ? previewBattleCommand(battle, previewCommand.id)
+  const timeline = actor && previewCommand && isPreviewing
+    ? [actor, ...previewBattleCommand(battle, previewCommand.id)]
     : forecastBattleTimeline(battle);
   const plannedIndex = isPreviewing
     ? timeline.findIndex((member) => member.id === actor?.id && member.pendingAction?.commandId === previewCommand?.id)
     : -1;
-  const activeIndex = isPreviewing ? -1 : timeline.findIndex(({ id }) => id === actor?.id);
+  const activeIndex = timeline.findIndex(({ id }) => id === actor?.id);
   const turnOccurrences = new Map<string, number>();
   const party = battle.combatants.filter(({ team }) => team === 'player');
   const targets = activeMenu?.stage === 'targets' && selectedCommand
@@ -128,9 +151,14 @@ export function BattleHUD({
   const attackTarget = attackTargets.find(({ id }) => id === attackTargetId) ?? attackTargets[0];
   const highlightedTarget = targets.find(({ id }) => id === menuTargetId) ?? targets[0] ?? attackTarget;
   const highlightedTargetId = highlightedTarget?.id ?? null;
-  const inspectedEnemy = highlightedTarget?.team === 'enemy' ? highlightedTarget : null;
-  const canCycleTargets = !activeMenu && attackTargets.length > 1;
-  const summary = actionSummary(battle, preparing);
+  const targeting = activeMenu?.stage === 'targets';
+  const choices = targeting ? targets : attackTargets;
+  const summary = !actor ? actionSummary(battle, preparing) : null;
+  const action = preparing ?? battle.lastAction;
+  const acting = summary && action?.actorId;
+  const actionEnemy = action && !actor && battle.combatants.find(unit =>
+    unit.team === 'enemy' && (unit.id === action.targetId || unit.id === action.actorId));
+  const preferred = activePreview?.commandId ?? 'attack';
   const finished = battle.phase === 'victory' || battle.phase === 'defeat';
   const menuKey = `${battle.phase}:${actor?.id ?? ''}:${activeMenu?.commandId ?? ''}:${activeMenu?.stage ?? ''}`;
 
@@ -143,10 +171,11 @@ export function BattleHUD({
   const useGamepadLegend = useBattleControls(controlsRef, menuKey, cycleTarget);
 
   function cycleTarget(direction: -1 | 1) {
-    if (!canCycleTargets) return;
-    setAttackTargetId((current) => {
-      const currentIndex = Math.max(0, attackTargets.findIndex(({ id }) => id === current));
-      return attackTargets[(currentIndex + direction + attackTargets.length) % attackTargets.length].id;
+    if (choices.length < 2) return;
+    const setTarget = targeting ? setMenuTargetId : setAttackTargetId;
+    setTarget((current) => {
+      const currentIndex = Math.max(0, choices.findIndex(({ id }) => id === current));
+      return choices[(currentIndex + direction + choices.length) % choices.length].id;
     });
   }
 
@@ -176,21 +205,36 @@ export function BattleHUD({
       setMenu({ ...activeMenu, stage: 'details' });
     } else {
       setMenu(null);
-      setPreview(null);
+      setPreview(activeMenu);
     }
     setMenuTargetId(null);
   }
 
-  function handleCommandBlur(event: FocusEvent<HTMLElement>) {
-    if (!event.currentTarget.contains(event.relatedTarget)) setPreview(null);
+  function openTargets() {
+    if (!activeMenu || !selectedCommand?.enabled) return;
+    setMenuTargetId(selectedCommand.id === 'ability' ? attackTarget?.id ?? null : null);
+    setMenu({ ...activeMenu, stage: 'targets' });
   }
+
+  const steps = choices.length > 1 && ([-1, 1] as const).map(direction => (
+    <button key={direction} type="button" className="battle-target-step"
+      aria-label={direction === -1 ? 'Cible précédente' : 'Cible suivante'}
+      aria-keyshortcuts={direction === -1 ? 'ArrowLeft' : 'ArrowRight'}
+      onClick={() => cycleTarget(direction)}>{direction === -1 ? '‹' : '›'}</button>
+  ));
+  const back = (
+    <button type="button" className="battle-back" data-battle-back onClick={goBack} aria-keyshortcuts="Escape">
+      <InputHint pad={useGamepadLegend} back /> Retour
+    </button>
+  );
+  const validate = <><InputHint pad={useGamepadLegend} /> Valider</>;
 
   return (
     <div className="battle-hud">
       {!finished && (
         <>
           <section className="battle-timeline" aria-label={isPreviewing ? 'Ordre d’action simulé' : 'Ordre d’action'}>
-            <ol className="battle-timeline-order" style={{ '--turn-count': timeline.length } as CSSProperties}>
+            <ol className="battle-timeline-order">
               {timeline.map((member, index) => {
                 const occurrence = (turnOccurrences.get(member.id) ?? 0) + 1;
                 turnOccurrences.set(member.id, occurrence);
@@ -211,33 +255,8 @@ export function BattleHUD({
                 );
               })}
             </ol>
-            {actor && !battle.lastAction && !activeMenu && !isPreviewing && (
-              <p className="battle-timeline-guide">La frise indique les prochains tours. Une attaque simple frappe sans délai.</p>
-            )}
-            {previewCommand && plannedIndex >= 0 && (
-              <span className="battle-preview-label" role="status">
-                Focus · {previewCommand.label} après {previewCommand.delay} {previewCommand.delay === 1 ? 'tour' : 'tours'}
-              </span>
-            )}
           </section>
-
-          {inspectedEnemy && (
-            <section className="battle-enemy" aria-label="Cible actuelle">
-              {canCycleTargets && (
-                <button type="button" className="battle-target-step battle-target-step--previous"
-                  aria-label="Cible précédente" aria-keyshortcuts="ArrowLeft" onClick={() => cycleTarget(-1)}>‹</button>
-              )}
-              <span className="battle-enemy-mark" aria-hidden="true" />
-              <div className="battle-enemy-stats">
-                <strong aria-live="polite">{inspectedEnemy.name}</strong>
-                <Gauge label="PV" value={inspectedEnemy.hp} max={inspectedEnemy.maxHp} />
-              </div>
-              {canCycleTargets && (
-                <button type="button" className="battle-target-step battle-target-step--next"
-                  aria-label="Cible suivante" aria-keyshortcuts="ArrowRight" onClick={() => cycleTarget(1)}>›</button>
-              )}
-            </section>
-          )}
+          {actionEnemy && <TargetPanel member={actionEnemy} resolving />}
         </>
       )}
 
@@ -249,9 +268,11 @@ export function BattleHUD({
       </div>
 
       <div className="battle-action-slot" role="status" aria-atomic="true">
-        {summary && !finished && (
-          <div className="battle-action" key={summary.sequence}>
-            <strong>{summary.command}</strong><span>{summary.detail}</span>
+        {summary && action && !finished && (
+          <div className="battle-action" key={summary.sequence}
+            data-element={action.kind === 'damage' || action.kind === 'miss' ? action.element : undefined}>
+            <strong><ActionSeal id={action.commandId} />{summary.command}</strong>
+            {!preparing && <span>{summary.detail}</span>}
           </div>
         )}
       </div>
@@ -259,25 +280,27 @@ export function BattleHUD({
       {!finished && (
         <>
           <section className="battle-controls" ref={controlsRef} aria-label="Commandes de combat"
-            data-commanding={Boolean(actor && !activeMenu) || undefined} onBlur={handleCommandBlur}>
+            data-targeting={targeting || undefined}>
             {actor && !activeMenu && (
-              <div className="battle-commands" onPointerLeave={() => setPreview(null)}>
+              <div className="battle-commands">
                 {commandOrder.map((id) => {
                   const command = commands.find((entry) => entry.id === id);
-                  const binding = battleCommandBindings[id];
+                  const binding = battleCommandBindings[preferred === id ? 'attack' : id];
                   const available = command?.enabled ?? false;
                   return (
                     <button key={id} type="button" className={`battle-command battle-command--${id}`} data-battle-option
-                      data-battle-command={id} data-unavailable={!available || undefined} aria-keyshortcuts={binding.key}
-                      onPointerEnter={() => setPreview({ actorId: actor.id, commandId: id })}
+                      data-battle-command={id} data-targeted={preferred === id || undefined} data-unavailable={!available || undefined} aria-keyshortcuts={id === 'attack' && preferred !== id ? undefined : binding.key}
+                      onPointerMove={event => {
+                        if (event.pointerType === 'mouse' && document.activeElement !== event.currentTarget) event.currentTarget.focus();
+                      }}
                       onFocus={() => setPreview({ actorId: actor.id, commandId: id })}
                       onClick={() => chooseMenu(id)}>
                       <span className="battle-command-paper">{commandLabels[id]}</span>
-                      <span className={`battle-command-emblem battle-command-emblem--${id}`} aria-hidden="true">
-                        <i />
+                      <span className="battle-command-emblem" aria-hidden="true">
+                        <BattleSeal id={id} />
                       </span>
                       <span className="battle-command-shortcuts" aria-hidden="true">
-                        {useGamepadLegend ? <span>{binding.gamepadLabel}</span> : <kbd>{binding.key}</kbd>}
+                        {(id !== 'attack' || preferred === id) && (useGamepadLegend ? <span>{binding.gamepadLabel}</span> : <kbd>{binding.key}</kbd>)}
                       </span>
                     </button>
                   );
@@ -285,55 +308,58 @@ export function BattleHUD({
               </div>
             )}
 
-            {actor && activeMenu && (
-              <div className="battle-submenu" key={`${actor.id}-${activeMenu.stage}`}>
-                <header className="battle-submenu-heading">
-                  <h2>{activeMenu.stage === 'targets' ? 'Choisir une cible' : commandLabels[activeMenu.commandId]}</h2>
-                  <button type="button" className="battle-back" data-battle-back onClick={goBack} aria-keyshortcuts="Escape">
-                    Retour {useGamepadLegend ? <span className="battle-back-pad" aria-hidden="true">○</span> : <kbd aria-hidden="true">Échap</kbd>}
-                  </button>
-                </header>
-                {!selectedCommand ? (
-                  <p className="battle-command-information">{actor.name} ne dispose d’aucune aptitude dans ce combat.</p>
-                ) : activeMenu.stage === 'details' ? (
-                  <button type="button" className="battle-option" data-battle-option disabled={!selectedCommand.enabled}
-                    onClick={() => {
-                      setMenuTargetId(selectedCommand.id === 'ability' ? attackTarget?.id ?? null : null);
-                      setMenu({ ...activeMenu, stage: 'targets' });
-                    }}>
-                    <span>
-                      <strong>{selectedCommand.label}</strong><small>{selectedCommand.description}</small>
-                      {selectedCommand.id === 'item' && battle.items > 0 && !selectedCommand.enabled && <small>L’équipe a tous ses PV.</small>}
-                      {selectedCommand.id === 'ability' && !selectedCommand.enabled && <small>AP insuffisants.</small>}
-                    </span>
-                    <span className="battle-option-end">
-                      {selectedCommand.id === 'item' && <strong>×{battle.items}</strong>}
-                      <CommandCost command={selectedCommand} />
-                    </span>
-                  </button>
-                ) : (
+            {actor && activeMenu && !targeting && (
+              <div className="battle-submenu" key={activeMenu.commandId}>
+                <Crest />
+                <h2>{commandLabels[activeMenu.commandId]}</h2>
+                <div className="battle-subtitle">{actor.name} — AP {actor.mp}/{actor.maxMp}</div>
+                {selectedCommand ? (
                   <>
-                    <div className="battle-target-action"><span>{selectedCommand.label}</span><CommandCost command={selectedCommand} /></div>
-                    <div className="battle-targets">
-                      {targets.map((target) => (
-                        <button key={target.id} type="button" className="battle-option" data-battle-option
-                          data-targeted={highlightedTargetId === target.id || undefined}
-                          onPointerEnter={() => setMenuTargetId(target.id)} onFocus={() => setMenuTargetId(target.id)}
-                          onClick={() => commit(selectedCommand.id, target.id)}>
-                          <span className="battle-target-name"><Portrait member={target} /><strong>{target.name}</strong></span>
-                          <span className="battle-target-hp">{target.hp}/{target.maxHp} PV</span>
-                        </button>
-                      ))}
+                    <div className="battle-options">
+                      <button type="button" className="battle-option" data-battle-option aria-keyshortcuts="E"
+                        disabled={!selectedCommand.enabled} aria-describedby="battle-description"
+                        onClick={openTargets}>
+                        <ActionSeal id={selectedCommand.id} />
+                        <strong>{selectedCommand.label}{selectedCommand.id === 'item' && ` ×${battle.items}`}</strong>
+                        <Cost command={selectedCommand} />
+                      </button>
                     </div>
+                    <p id="battle-description">
+                      <b>{selectedCommand.label}</b> — {selectedCommand.description}
+                      {selectedCommand.id === 'item' && battle.items > 0 && !selectedCommand.enabled && ' L’équipe a tous ses PV.'}
+                      {selectedCommand.id === 'ability' && !selectedCommand.enabled && ' AP insuffisants.'}
+                    </p>
                   </>
-                )}
+                ) : <p>{actor.name} ne dispose d’aucune aptitude dans ce combat.</p>}
+                <footer>{selectedCommand?.enabled && <button type="button" onClick={openTargets}>{validate}</button>}{back}</footer>
               </div>
+            )}
+            {actor && (!activeMenu || targeting) && highlightedTarget && (
+              <>
+                <Sight />
+                {targeting && selectedCommand && (
+                  <div className="battle-chosen">
+                    <ActionSeal id={selectedCommand.id} />
+                    <strong>{selectedCommand.label}</strong><Cost command={selectedCommand} />
+                  </div>
+                )}
+                <TargetPanel member={highlightedTarget}>
+                  {steps}
+                  {targeting && selectedCommand && (
+                    <footer>
+                      <button type="button" data-battle-option data-targeted aria-keyshortcuts="E"
+                        onClick={() => commit(selectedCommand.id, highlightedTarget.id)}>{validate}</button>
+                      {back}
+                    </footer>
+                  )}
+                </TargetPanel>
+              </>
             )}
           </section>
 
           <ul className="battle-party" aria-label="Équipe">
             {party.map((member) => (
-              <li className="battle-party-member" key={member.id} data-active={member.id === actor?.id || undefined}
+              <li className="battle-party-member" key={member.id} data-active={member.id === (actor?.id ?? acting) || undefined}
                 data-targeted={member.id === highlightedTargetId || undefined} data-fallen={member.hp <= 0 || undefined}>
                 <div className="battle-party-data">
                   <Portrait member={member} />
@@ -343,7 +369,9 @@ export function BattleHUD({
                     <Gauge label="AP" value={member.mp} max={member.maxMp} />
                   </div>
                 </div>
-                <span className="battle-party-status">{memberStatus(member, member.id === actor?.id)}</span>
+                <span className="battle-party-status">{member.id === acting && summary ? summary.command
+                  : member.id === actor?.id && activeMenu ? commandLabels[activeMenu.commandId]
+                  : memberStatus(member, member.id === actor?.id)}</span>
               </li>
             ))}
           </ul>
@@ -357,7 +385,7 @@ export function BattleHUD({
             <div className="battle-result-actions">
               <button type="button" className="btn-hud btn-hud-accent" data-battle-option
                 onClick={battle.phase === 'victory' ? onContinue : onRetry}>
-                {battle.phase === 'victory' ? 'Continuer' : 'Réessayer'}
+                <InputHint pad={useGamepadLegend} /> {battle.phase === 'victory' ? 'Continuer' : 'Réessayer'}
               </button>
               {battle.phase === 'defeat' && (
                 <button type="button" className="btn-hud" data-battle-option onClick={onExitToTitle}>Menu principal</button>

@@ -28,6 +28,7 @@ export class FacialAnimation {
   private speech?: ReturnType<typeof articulation>;
   private rounding = 0;
   wince = 0;
+  intensity = 1;
 
   setSpeaking(active: boolean, text?: string, progress = 0) {
     this.speech = active ? (text ? articulation(text, progress) : { open: 0.4, round: 0 }) : undefined;
@@ -97,7 +98,7 @@ export class FacialAnimation {
               ? 0.86 + 0.14 * this.mouthOpen
               : 1;
         }
-        values[index] = MathUtils.damp(values[index], target, 12, dt);
+        values[index] = MathUtils.damp(values[index], target * this.intensity, 12, dt);
       }
     }
   }
@@ -109,6 +110,7 @@ export class FacialAnimation {
     this.mouthOpen = 0;
     this.clock = 0;
     this.wince = 0;
+    this.intensity = 1;
     if (this.mouthOverlay) {
       this.mouthOverlay.visible = false;
       this.mouthOverlay.scale.set(0.001, 0.001, 0.001);

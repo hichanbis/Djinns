@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { BattleCommandId } from '../core/battle/ambush';
 
 export const battleCommandBindings = {
-  attack: { key: 'A', gamepadLabel: '✕', gamepadButton: 0 },
+  attack: { key: 'E', gamepadLabel: '✕', gamepadButton: 0 },
   defend: { key: 'G', gamepadLabel: '□', gamepadButton: 2 },
   ability: { key: 'S', gamepadLabel: '△', gamepadButton: 3 },
-  item: { key: 'O', gamepadLabel: '○', gamepadButton: 1 },
+  item: { key: 'O', gamepadLabel: 'R2', gamepadButton: 7 },
 } as const satisfies Record<BattleCommandId, { key: string; gamepadLabel: string; gamepadButton: number }>;
 
 type TargetDirection = -1 | 1;
@@ -25,6 +25,7 @@ export function getBattleKeyboardAction(key: string, repeat: boolean, mainMenu: 
   if (key === 'ArrowUp' || key === 'ArrowLeft') return 'previous';
   if (repeat) return undefined;
   if (key === 'Escape') return 'back';
+  if (key.toUpperCase() === battleCommandBindings.attack.key) return 'confirm';
   if (!mainMenu) return undefined;
 
   const commandId = commandIds.find((id) => battleCommandBindings[id].key === key.toUpperCase());
@@ -38,6 +39,7 @@ export function readBattleGamepad(pad: Pick<Gamepad, 'buttons' | 'axes'>) {
     | (pressed(13) || vertical > 0.6 ? downBit : 0)
     | (pressed(14) || horizontal < -0.6 ? leftBit : 0)
     | (pressed(15) || horizontal > 0.6 ? rightBit : 0);
+  if (pressed(1)) mask |= 1 << 1;
   for (const id of commandIds) {
     const { gamepadButton } = battleCommandBindings[id];
     if (pressed(gamepadButton)) mask |= 1 << gamepadButton;
@@ -47,14 +49,13 @@ export function readBattleGamepad(pad: Pick<Gamepad, 'buttons' | 'axes'>) {
 
 export function getBattleGamepadAction(current: number, previous: number, mainMenu: boolean): ControlAction | undefined {
   const justPressed = current & ~previous;
+  if (justPressed & (1 << 1)) return 'back';
+  if (justPressed & 1) return 'confirm';
   if (mainMenu) {
     const commandId = commandIds.find((id) => justPressed & (1 << battleCommandBindings[id].gamepadButton));
     if (commandId) return { commandId };
     if (justPressed & leftBit) return { targetDirection: -1 };
     if (justPressed & rightBit) return { targetDirection: 1 };
-  } else {
-    if (justPressed & (1 << battleCommandBindings.item.gamepadButton)) return 'back';
-    if (justPressed & (1 << battleCommandBindings.attack.gamepadButton)) return 'confirm';
   }
   if (justPressed & (downBit | rightBit)) return 'next';
   if (justPressed & (upBit | leftBit)) return 'previous';
@@ -83,9 +84,8 @@ export function useBattleControls(
     const getPreferredOption = () => controls.querySelector<HTMLButtonElement>('[data-battle-option][data-targeted]:not(:disabled)');
     const mainMenu = controls.querySelector('[data-battle-command]') !== null;
 
-    if (document.activeElement === document.body || !document.activeElement?.isConnected) {
-      (getPreferredOption() ?? getOptions()[0] ?? getBack())?.focus({ preventScroll: true });
-    }
+    const targeting = controls.hasAttribute('data-targeting');
+    (getPreferredOption() ?? getOptions()[0] ?? getBack())?.focus({ preventScroll: true });
 
     function dispatch(action: ControlAction | undefined) {
       if (!action) return false;
@@ -106,9 +106,13 @@ export function useBattleControls(
         return Boolean(back);
       }
 
+      if (targeting && action !== 'confirm') {
+        onCycleTargetRef.current(action === 'next' ? 1 : -1);
+        return true;
+      }
       const options = getOptions();
       if (options.length === 0) return false;
-      const currentOption = getPreferredOption() ?? document.activeElement;
+      const currentOption = options.find(option => option === document.activeElement) ?? getPreferredOption();
       const focusedIndex = options.findIndex((option) => option === currentOption);
       if (action === 'confirm') {
         (options[focusedIndex] ?? options[0]).click();
@@ -126,17 +130,10 @@ export function useBattleControls(
       if (focus?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
 
       const action = getBattleKeyboardAction(event.key, event.repeat, mainMenu);
-      const navigation = typeof action === 'string';
-      if (navigation && focus !== document.body && !controls?.contains(focus)) return;
-      if (event.key === 'Enter') {
-        const options = getOptions();
-        const optionHasFocus = options.some((option) => option === focus);
-        if (!mainMenu && (optionHasFocus || (focus === document.body && options.length > 0))) {
-          event.preventDefault();
-          if (!event.repeat) dispatch('confirm');
-          return;
-        }
-        if (event.repeat && optionHasFocus) event.preventDefault();
+      if (focus !== document.body && !controls?.contains(focus) && !focus?.closest('.battle-hud')) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        if (controls?.contains(focus)) event.preventDefault();
+        return;
       }
       if (dispatch(action)) event.preventDefault();
     }

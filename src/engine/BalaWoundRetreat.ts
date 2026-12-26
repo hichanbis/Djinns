@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { camelStride, camelContacts } from './animation/CamelGait';
 import { crossedFootfall } from '../core/exploration/locomotion';
 import { BalaCinematicActing } from './BalaCinematicActing';
 import { Lead } from './BalaCinematicProps';
@@ -168,10 +169,13 @@ export class BalaWoundRetreat {
     this.accomplice.animator.setExpression(beat === 'taunt' ? 'smile' : 'serious');
     this.captain.animator.setSpeaking(false);
     this.captain.animator.setExpression('serious');
+    // Carry the escape velocity through the close-up. Ease off as the men
+    // recede instead of stepping down to a walking pace on the cut.
+    const t = this.tauntTime;
     const distance = beat === 'flee'
       ? 0.6 + 6.8 * progress
-      : Math.min(14.5, 7.4 + this.tauntTime * 1.45);
-    const speed = beat === 'flee' ? 5.8 : 3.2;
+      : 7.4 + 4.2 * t + (6.8 / 1.2 - 4.2) * (1 - Math.exp(-t));
+    const speed = beat === 'flee' ? 6.8 / 1.2 : 4.2 + (6.8 / 1.2 - 4.2) * Math.exp(-t);
 
     this.escapeRoutes.forEach((route, index) => {
       const mount = this.direction.mounts[index];
@@ -214,12 +218,14 @@ export class BalaWoundRetreat {
     this.rightNormal.set(-1, 0.25, 0).applyAxisAngle(up, yaw);
     this.leftNormal.set(1, 0.32, 0).applyAxisAngle(up, yaw);
     this.leftElbow.set(0.78, -0.8, -0.21).applyAxisAngle(up, yaw);
+    const action = this.direction.mounts[index].animator.action;
+    const phase = action ? action.time / action.getClip().duration : 0;
     pose.apply({
       rightHand: { target: this.support, surfaceNormal: this.rightNormal, followForearm: true,
         followContact: true, ridingGrip: true, grip: 1 },
       leftHand: { target: this.extraSupport, elbowToward: this.leftElbow, surfaceNormal: this.leftNormal, followForearm: true,
         followContact: true, ridingGrip: true, grip: index ? 0.86 : 1 },
-      torsoLean: 0.08,
+      torsoLean: 0.08 + 0.046 * Math.sin(phase * 2 * Math.PI - 0.6),
       torsoTurn: index ? 0.14 * reveal : 0,
     }, dt);
     this.positionReins(index, dt);
@@ -247,12 +253,12 @@ export class BalaWoundRetreat {
     const motion = mount.animator.action;
     const period = motion?.getClip().duration ?? 1;
     const previous = motion ? motion.time / period : 0;
-    const cycle = distance / 1.73 % 1;
+    const cycle = (distance / camelStride + index * 0.31) % 1;
     if (motion) motion.time = period * cycle;
     mount.animator.update(dt, { sampled: true });
     rider.animator.update(dt);
     if (index === 0) this.riderHands(index, 0, dt);
-    if (crossedFootfall(previous, cycle, [0, 0.5])) {
+    if (crossedFootfall(previous, cycle, camelContacts)) {
       const strength = Math.max(0.18, 0.82 - distance * 0.04);
       this.direction.sound?.('hoof', strength);
       this.dustOrigin.copy(mount.root.position)

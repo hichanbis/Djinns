@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 480 90" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#967344"/>
+      <stop offset=".08" stop-color="#324862"/>
+      <stop offset=".32" stop-color="#152842"/>
+      <stop offset=".58" stop-color="#0b1528"/>
+      <stop offset=".9" stop-color="#21354a"/>
+      <stop offset="1" stop-color="#856735"/>
+    </linearGradient>
+    <linearGradient id="fade">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".21" stop-color="white"/>
+      <stop offset=".79" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="ends"><rect width="480" height="90" fill="url(#fade)"/></mask>
+    <linearGradient id="steel" x2="0" y2="1">
+      <stop stop-color="#fff5ce"/>
+      <stop offset=".48" stop-color="#d8ae6b"/>
+      <stop offset=".51" stop-color="#92632a"/>
+      <stop offset="1" stop-color="#ffdc97"/>
+    </linearGradient>
+    <g id="finial">
+      <path d="M108 32L89 51.5 108 71H101L81 51.5 101 32Z" fill="#0b1628" stroke="#eac386" stroke-width="1.2"/>
+      <path d="M22 51.5L81 46 95 33 82 51.5 95 70 81 57Z" fill="url(#steel)"/>
+      <path d="M22 51.5H82L78 54Z" fill="#fff2bb"/>
+      <path d="M68 51.5L78 41 88 51.5 78 62Z" fill="#10223b" stroke="#fdd794" stroke-width="1.5"/>
+      <path d="M73 51.5L78 45 83 51.5 78 58Z" fill="url(#steel)"/>
+      <path d="M78 45L83 51.5H78Z" fill="#fff9cd"/>
+      <path d="M45 42L71 44 79 36M45 61L71 59 79 67" stroke="#ffe0a2" fill="none"/>
+      <path d="M96 51.5L103 45 110 51.5 103 58Z" stroke="#dfaf6b" fill="#122039"/>
+      <path d="M100 51.5L103 48 106 51.5 103 55Z" fill="#fff2b0"/>
+    </g>
+  </defs>
+  <rect y="32" width="480" height="39" fill="url(#glass)" mask="url(#ends)"/>
+  <use xlink:href="#finial"/>
+  <use xlink:href="#finial" transform="translate(480) scale(-1 1)"/>
+</svg>

@@ -1,3 +1,5 @@
+import { camelStride, camelContacts } from './animation/CamelGait';
+import { crossedFootfall } from '../core/exploration/locomotion';
 import { scene12Timeline } from '../core/exploration/opening';
 import * as THREE from 'three';
 import { BalaCinematicActing } from './BalaCinematicActing';
@@ -185,7 +187,6 @@ export class BalaWoundJourney {
   private readonly mountTurn = new THREE.Quaternion();
   private mounting = false;
   private campTime = 0;
-  private lastHoof = 0;
   private hasReins = false;
 
   constructor(
@@ -218,6 +219,7 @@ export class BalaWoundJourney {
     this.road = new THREE.CatmullRomCurve3([
       v(1.35, 0, -7.55), v(1.14, 0, -8.67), v(0.52, 0, -9.72),
       v(0.18, 0, -12.15), v(0.55, 0, -15.45), v(0.86, 0, -19.4), v(0.62, 0, -24),
+      v(0.24, 0, -32), v(0.95, 0, -41), v(0.68, 0, -49), v(0.40, 0, -57),
     ]);
     this.roadLength = this.road.getLength();
   }
@@ -283,8 +285,15 @@ export class BalaWoundJourney {
       mount.crouch = 0;
     }
 
-    const trip = beat === 'departure' ? lerp(0, 0.46, progress ** 1.35)
-      : beat === 'title-card' ? lerp(0.46, 1.0, progress) : 0;
+    // Integrate a smooth acceleration, then keep the same pace across the cut.
+    const departure = scene12Timeline.departure.duration!;
+    const title = scene12Timeline['title-card'].duration!;
+    const seconds = beat === 'departure' ? departure * progress
+      : beat === 'title-card' ? departure + title * progress : 0;
+    const ramp = 0.8;
+    const u = Math.min(1, seconds / ramp);
+    const traveled = seconds < ramp ? ramp * u ** 3 * (1 - 0.5 * u) : seconds - ramp / 2;
+    const trip = traveled / (departure + title - ramp / 2);
     if (trip > 0) {
       this.road.getPointAt(trip, mount.position);
       mount.position.y = this.props.groundY(mount.position.x, mount.position.z);
@@ -293,11 +302,11 @@ export class BalaWoundJourney {
       mount.heading = turn(mount.heading, heading, 1 - Math.exp(-7 * dt));
       const distance = trip * this.roadLength;
       mount.speed = dt > 0 ? (distance - mount.distance) / dt : 0;
+      const previous = mount.distance / camelStride % 1;
       mount.distance = distance;
-      const footfall = Math.floor(distance / 0.57);
-      if (footfall > this.lastHoof) {
-        this.lastHoof = footfall;
-        this.direct.sound('hoof', beat === 'title-card' ? 0.35 : 0.62);
+      if (crossedFootfall(previous, distance / camelStride % 1, camelContacts)) {
+        const gain = lerp(0.56, 0.19, smoothstep(seconds, 3, departure + title));
+        this.direct.sound('hoof', gain);
       }
     }
     this.travel[1].speed = 0;
@@ -322,8 +331,11 @@ export class BalaWoundJourney {
 
     const settling = beat === 'mount' ? smoothstep(progress, 0.48, 0.72) : 1;
     const tipForward = beat === 'mount' ? pulse(progress, 0.48, 0.62, 0.85) : 0;
-    this.seatRider(this.riders[1], mahdiSeat, 0.05 + 0.16 * tipForward, dt);
-    this.seatRider(this.riders[0], cassimSeat, 0.12, dt);
+    const cycle = this.travel[0].distance / camelStride * 2 * Math.PI;
+    const riding = smoothstep(this.travel[0].speed, 1.8, 4.5);
+    // Stagger the riders' response to the saddle instead of locking both torsos upright.
+    this.seatRider(this.riders[1], mahdiSeat, 0.05 + 0.16 * tipForward + riding * 0.042 * Math.sin(cycle - 0.9), dt);
+    this.seatRider(this.riders[0], cassimSeat, 0.12 + riding * 0.066 * Math.sin(cycle - 0.42), dt);
     this.saddle.getWorldQuaternion(this.mountTurn);
 
     const shoulderDepth = this.saddle.worldToLocal(mahdiPose.landmark('rightShoulder', this.palm)).z;

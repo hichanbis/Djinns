@@ -56,9 +56,18 @@ interface Approach {
   step: number;
 }
 
+export type WeaponCue = 'swing' | 'hit' | 'clash';
+export type WeaponWeight = 'light' | 'medium' | 'heavy';
+
+function weaponWeightFor(actorId: string): WeaponWeight {
+  if (actorId === 'mahdi') return 'light';
+  if (actorId === 'al-ras-leader' || actorId === 'al-ras-left') return 'heavy';
+  return 'medium';
+}
+
 interface BattlePresentationEvents {
   onImpact: (sequence: number) => void;
-  onWeapon?: (cue: 'swing' | 'hit' | 'clash') => void;
+  onWeapon?: (cue: WeaponCue, weight: WeaponWeight) => void;
   onComplete: (sequence: number) => void;
   onFootstep: (intensity: number) => void;
   onHudAnchors?: (anchors: BattleHudAnchors | null) => void;
@@ -72,6 +81,7 @@ interface HudPoint {
 export interface BattleHudAnchors {
   actor: HudPoint;
   target: HudPoint;
+  chest: HudPoint;
 }
 
 const sparkCount = 10;
@@ -389,7 +399,7 @@ export class BalaBattleScene {
     if (approach) {
       this.updateTraversal(beat, approach, elapsed);
       if (!beat.swung && elapsed >= timing.impact - 0.15) {
-        this.events.onWeapon?.('swing');
+        this.events.onWeapon?.('swing', weaponWeightFor(action.actorId));
         beat.swung = true;
       }
       if (!beat.braced && elapsed >= approach.arrivesAt * 0.38) {
@@ -406,7 +416,9 @@ export class BalaBattleScene {
 
     if (!beat.impacted && elapsed >= timing.impact) {
       beat.impacted = true;
-      if (approach && action.kind !== 'miss') this.events.onWeapon?.(action.blocked ? 'clash' : 'hit');
+      if (approach && action.kind !== 'miss') {
+        this.events.onWeapon?.(action.blocked ? 'clash' : 'hit', weaponWeightFor(action.actorId));
+      }
       if (approach && !beat.earlyReaction) {
         const recoil = action.defeated ? 'Defeat' : action.kind === 'miss' ? 'Dodge' : 'Hit';
         this.play(target, target.actor.clips.has(recoil) ? recoil : 'Hit', 0.045, action.defeated ? 0.67 : 0.38, true);
@@ -512,11 +524,14 @@ export class BalaBattleScene {
     }
     this.trail.update(dt, blade);
 
-    if (this.events.onHudAnchors && command && target) {
+    const subject = command ? active : attack?.attacker;
+    const marked = command ? target : attack?.target;
+    if (this.events.onHudAnchors && subject && marked) {
       this.camera.updateMatrixWorld();
       this.events.onHudAnchors({
-        actor: this.projectHudPoint(active, -0.39),
-        target: this.projectHudPoint(target, 0.3),
+        actor: this.projectHudPoint(subject, -0.39),
+        target: this.projectHudPoint(marked, 0.3),
+        chest: this.projectHudPoint(marked, -0.42),
       });
     }
   }

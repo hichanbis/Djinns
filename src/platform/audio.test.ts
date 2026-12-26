@@ -16,6 +16,8 @@ it('starts only one wind bed and silences it on mute, hidden tabs and return to 
   vi.stubGlobal('document', visibility);
   vi.stubGlobal('window', new EventTarget());
   const playing = new Set<object>();
+  const gains: number[] = [];
+  const cutoffs: { value: number }[] = [];
   class Node {
     loop = false;
     playbackRate = { value: 1 };
@@ -29,7 +31,22 @@ it('starts only one wind bed and silences it on mute, hidden tabs and return to 
     state = 'running';
     createBuffer() { return { duration: 4, numberOfChannels: 1, sampleRate: 100, getChannelData: () => new Float32Array(400) }; }
     async decodeAudioData() { return this.createBuffer(); }
-    createGain() { return new Node(); }
+    createGain() {
+      const node = new Node();
+      const rawGain = node.gain;
+      node.gain = new Proxy(rawGain, {
+        set(target, prop, value) {
+          if (prop === 'value' && typeof value === 'number' && value > 0) gains.push(value);
+          return Reflect.set(target, prop, value);
+        },
+      });
+      return node;
+    }
+    createBiquadFilter() {
+      const frequency = { value: 0 };
+      cutoffs.push(frequency);
+      return Object.assign(new Node(), { frequency });
+    }
     createBufferSource() { return new Node(); }
     createMediaElementSource() { return new Node(); }
   });
@@ -44,8 +61,19 @@ it('starts only one wind bed and silences it on mute, hidden tabs and return to 
   await vi.waitFor(() => expect(playing.size).toBe(1));
   audio.start();
   expect(playing.size).toBe(1);
-  audio.playWeapon('swing');
+  audio.playWeapon('swing', 'medium');
   expect(playing.size).toBe(2);
+  gains.length = 0;
+  audio.playWeapon('hit', 'light');
+  audio.playWeapon('hit', 'medium');
+  audio.playWeapon('hit', 'heavy');
+  expect(gains[0]).toBeLessThan(gains[1]);
+  expect(gains[1]).toBeLessThan(gains[2]);
+  audio.playWeapon('clash', 'heavy');
+  expect(playing.size).toBe(6);
+  audio.playOpeningSound('hoof', 0.56);
+  expect(cutoffs.map(node => node.value)).toEqual([850, 1550]);
+  expect(playing.size).toBe(8);
   audio.setMuted(true);
   expect(playing.size).toBe(0);
   audio.setMuted(false);

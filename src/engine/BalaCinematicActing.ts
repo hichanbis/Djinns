@@ -27,6 +27,8 @@ interface HandCue {
 
 export interface BalaActingCues {
   lookAt?: THREE.Vector3;
+  /** A brief glance can precede a head turn or keep the head still. */
+  eyeTarget?: THREE.Vector3;
   leftHand?: HandCue;
   rightHand?: HandCue;
   torsoTurn?: number;
@@ -180,11 +182,17 @@ export class BalaCinematicActing {
   private yaw = 0;
   private pitch = 0;
   private gazeWeight = 0;
+  private eyeX = 0;
+  private eyeY = 0;
   private torsoTurn = 0;
   private torsoLean = 0;
   private speechClock = 0;
   private speechWeight = 0;
   private acting = false;
+  private readonly shade = {
+    target: new THREE.Vector3(), elbowToward: new THREE.Vector3(),
+    fingersToward: new THREE.Vector3(), surfaceNormal: new THREE.Vector3(),
+  };
 
   constructor(private readonly root: THREE.Object3D, rightGrip?: THREE.AnimationClip, ride?: THREE.AnimationClip) {
     this.head = bone(root, 'Head');
@@ -228,6 +236,7 @@ export class BalaCinematicActing {
   restore(): void {
     if (!this.acting) return;
     for (const [joint, original] of this.joints) joint.quaternion.copy(original);
+    this.head.userData.eyeX = this.head.userData.eyeY = 0;
     this.acting = false;
   }
 
@@ -248,6 +257,7 @@ export class BalaCinematicActing {
     this.speechClock += dt;
     this.speechWeight = THREE.MathUtils.damp(this.speechWeight, cues.speaking ? 1 : 0, 8, dt);
     this.aimHead(cues.lookAt, dt);
+    this.aimEyes(cues.eyeTarget ?? cues.lookAt, dt);
     this.placeHand(this.left, cues.leftHand, dt);
     this.placeHand(this.right, cues.rightHand, dt);
   }
@@ -256,6 +266,47 @@ export class BalaCinematicActing {
     // Convert a world-space swing to the joint's parent space.
     bone.parent!.getWorldQuaternion(this.parentRotation);
     bone.quaternion.premultiply(worldRotation.multiply(this.parentRotation).premultiply(this.parentRotation.invert())).normalize();
+  }
+
+  /** Solve the sun shade against the moving head, then blend back to the
+   * authored idle rotations without pulling the wrist through the face. */
+  shadeEyes(weight: number): void {
+    if (weight <= 0) return;
+    for (const [joint, original] of this.joints) original.copy(joint.quaternion);
+    this.acting = true;
+    this.root.getWorldQuaternion(this.actorRotation);
+    // Lift the chin slightly against the sun. The hand follows the brow
+    // through the idle breathing cycle, leaving the eyes clear in the high shot.
+    this.head.rotateX(-0.105);
+    this.head.getWorldQuaternion(this.rotation);
+    this.shade.target.set(-0.115, 0.194, 0.158).applyQuaternion(this.rotation)
+      .add(this.head.getWorldPosition(this.shoulder));
+    this.shade.elbowToward.set(-1, 0.18, 0.64).applyQuaternion(this.actorRotation);
+    this.shade.fingersToward.set(1, 0.08, 0.12).applyQuaternion(this.rotation);
+    this.shade.surfaceNormal.set(-0.17, 1, 0.15).applyQuaternion(this.rotation);
+    this.right.weight = 1;
+    this.right.target.copy(this.shade.target);
+    this.placeHand(this.right, this.shade, 0);
+    for (const [joint, original] of this.joints) joint.quaternion.slerp(original, 1 - weight);
+  }
+
+  private aimEyes(target: THREE.Vector3 | undefined, dt: number): void {
+    let x = 0, y = 0;
+    if (target) {
+      // Solve the residual angle after the neck and head have moved. The
+      // eyes settle faster and recenter as the head catches up.
+      this.head.getWorldQuaternion(this.parentRotation).invert();
+      const direction = this.aimDirection.copy(target).sub(this.head.getWorldPosition(this.shoulder))
+        .applyQuaternion(this.parentRotation);
+      const yaw = Math.atan2(direction.x, Math.max(0.08, direction.z));
+      const pitch = Math.atan2(direction.y, Math.hypot(direction.x, direction.z));
+      x = THREE.MathUtils.clamp(yaw * 11, -4.1, 4.1);
+      y = THREE.MathUtils.clamp(pitch * 10, -2.7, 2.2);
+    }
+    this.eyeX = THREE.MathUtils.damp(this.eyeX, x, 32, dt);
+    this.eyeY = THREE.MathUtils.damp(this.eyeY, y, 32, dt);
+    this.head.userData.eyeX = this.eyeX;
+    this.head.userData.eyeY = this.eyeY;
   }
 
   private aimHead(target: THREE.Vector3 | undefined, dt: number): void {

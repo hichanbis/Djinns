@@ -41,4 +41,13 @@ https://freesound.org/people/PorkMuncher/sounds/263595/
 clash.wav — Sword Clash — loudernoises
 https://freesound.org/people/loudernoises/sounds/334169/
 
-hit.wav — Impact d'épée organique (chair / tissu), synthèse originale pour Djinns (sources/audio/generate_flesh_hit.py).
+Impacts de lames dans la chair — MCU_corvus_glaive_inspired_sword_stab_sound_FINAL_07162025, par Artninja
+Enregistrement Freesound : https://freesound.org/people/Artninja/sounds/816366/
+Aperçu haute qualité utilisé : https://cdn.freesound.org/previews/816/816366_10996917-hq.mp3
+Licence Creative Commons Attribution 4.0 International : https://creativecommons.org/licenses/by/4.0/
+Adaptation pour Djinns : neuf impacts isolés et classés en trois gabarits d’armes (dague de Mahdi, épée de Cassim, hache et épée à deux mains d’Al Ras), convertis en WAV mono 44,1 kHz 16 bits, normalisés par niveau d’impact avec courts fondus aux extrémités.
+Source éditable : sources/audio/artninja-sword-stab-816366-hq.mp3
+Fichiers distribués : hit-light-1.wav, hit-light-2.wav, hit-light-3.wav, hit-medium-1.wav, hit-medium-2.wav, hit-medium-3.wav, hit-heavy-1.wav, hit-heavy-2.wav et hit-heavy-3.wav
+
+Les appuis des dromadaires associent les enregistrements de sabots et de sable
+crédités ci-dessus, avec filtrage et atténuation dans GameAudio.

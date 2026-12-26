@@ -60,6 +60,30 @@ it('places both teams in facing rows and restores that formation on retry', () =
   scene.dispose();
 });
 
+it.each([16 / 9, 390 / 844])('anchors the sight to the selected chest at aspect %s', aspect => {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+  const camera = new PerspectiveCamera(50, aspect);
+  const onHudAnchors = vi.fn();
+  const scene = new BalaBattleScene(camera, new Scene(),
+    (actor, x, z) => actor.root.position.set(x, 0, z),
+    { onImpact: vi.fn(), onComplete: vi.fn(), onFootstep: vi.fn(), onHudAnchors });
+  const [cassim, mahdi, leader, guard] = [fighter(), fighter(), fighter(), fighter()];
+  scene.enter(cassim, mahdi, [leader, guard]);
+  const command = { ...createAmbushBattle(), phase: 'command' as const, activeId: 'cassim' };
+  for (const [id, marked] of [['al-ras-leader', leader], ['al-ras-left', guard], ['cassim', cassim], ['mahdi', mahdi]] as const) {
+    scene.sync(command, id);
+    for (let frame = 0; frame < 24; frame++) scene.update(1 / 30, 720);
+    const { chest, target } = onHudAnchors.mock.lastCall![0];
+    const expected = marked.root.position.clone().add(new Vector3(0, 1.11, 0)).project(camera);
+    expect(chest.x).toBeCloseTo(50 + 50 * expected.x);
+    expect(chest.y).toBeCloseTo(50 - 50 * expected.y);
+    expect(chest.y).toBeGreaterThan(target.y);
+    expect(Math.abs(expected.x)).toBeLessThan(1);
+    expect(Math.abs(expected.y)).toBeLessThan(1);
+  }
+  scene.dispose();
+});
+
 it('keeps every combatant visible when a companion crosses the command sight line', () => {
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
   const camera = new PerspectiveCamera(50, 16 / 9);
@@ -149,11 +173,12 @@ it.each([
   const approachCycle = pathLength * MathUtils.smoothstep(0.4, 0, 1) / stride;
   expect(attacker.animator.mixer.existingAction(advance)?.time).toBeCloseTo(((approachCycle + 0.10) % 1) * advance.duration, 6);
 
+  const expectedWeight = actorId === 'mahdi' ? 'light' : actorId === 'cassim' ? 'medium' : 'heavy';
   updateAt(impact - 0.001);
   const strikeAction = attacker.animator.mixer.existingAction(strike);
   expect(strikeAction?.time).toBeCloseTo(strike.duration * contactPhase - 0.001, 6);
   expect(onImpact).not.toHaveBeenCalled();
-  expect(onWeapon.mock.calls).toEqual([['swing']]);
+  expect(onWeapon.mock.calls).toEqual([['swing', expectedWeight]]);
 
   updateAt(impact + 0.001);
   expect(strikeAction?.time).toBeCloseTo(strike.duration * contactPhase, 6);
@@ -177,6 +202,6 @@ it.each([
   expect(attacker.root.position).toEqual(home);
   expect(onImpact).toHaveBeenCalledExactlyOnceWith(1);
   expect(onComplete).toHaveBeenCalledExactlyOnceWith(1);
-  expect(onWeapon.mock.calls).toEqual([['swing'], ['hit']]);
+  expect(onWeapon.mock.calls).toEqual([['swing', expectedWeight], ['hit', expectedWeight]]);
   scene.dispose();
 });

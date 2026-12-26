@@ -48,7 +48,6 @@ export class BalaOpeningScene {
   private readonly leadEnds: [THREE.Vector3 | null, THREE.Vector3 | null] = [null, null];
   private readonly purse: THREE.Object3D;
   private readonly sword?: THREE.Object3D;
-  private readonly stowedSword?: THREE.Object3D;
   private readonly swordGrip = new THREE.Vector3();
   private readonly drawRotation = new THREE.Quaternion();
   private readonly wristRotation = new THREE.Quaternion();
@@ -77,14 +76,7 @@ export class BalaOpeningScene {
     this.shot = new BalaOpeningCamera(camera, reducedMotion);
     this.purse = props.attachPurse(mahdi.root);
     this.sword = cassim.root.getObjectByName('BattleSword');
-    if (this.sword) {
-      this.stowedSword = this.sword.clone();
-      this.stowedSword.name = 'OpeningStowedSword';
-      this.stowedSword.position.set(-0.31, 0.84, 0.10);
-      this.stowedSword.scale.copy(this.sword.getWorldScale(point(0, 0, 0)));
-      this.stowedSword.rotation.set(0.16, 0.58, -0.10);
-      cassim.root.add(this.stowedSword);
-    }
+    if (this.sword) this.sword.visible = false;
 
     this.adapt(cassim, mahdi, 'Walk', 'Walk');
     this.adapt(captain, cassim, 'Ride', 'Ride');
@@ -115,7 +107,6 @@ export class BalaOpeningScene {
 
   public leave(): void {
     for (const pose of this.acting) pose.restore();
-    this.stowedSword?.removeFromParent();
     setCaptainSwordVisibility(this.captain.root, 'drawn');
     this.props.update(0, 1, 0);
   }
@@ -130,10 +121,14 @@ export class BalaOpeningScene {
     cassim.animator.setSpeaking(speaking && speaker === 'Cassim', speechText, speechProgress);
     mahdi.animator.setSpeaking(speaking && speaker === 'Mahdi', speechText, speechProgress);
     this.captain.animator.setSpeaking(speaking && speaker === 'Homme d’Al Ras', speechText, speechProgress);
-    cassim.animator.setExpression(beat === 'relief' || beat === 'banter' ? 'neutral' : 'serious');
+    const resolve = beat === 'principle' ? 0.5 + 0.5 * smoothstep(this.time, 0.12, 0.65)
+      : beat === 'warning' ? 0.55 + 0.45 * smoothstep(this.time, 0.16, 0.44) : 1;
+    cassim.animator.setExpression(beat === 'relief' || beat === 'banter' ? 'neutral' : 'serious', 0, resolve);
     const smiles = ['relief', 'banter', 'new-city', 'gravel', 'fresh-start'].includes(beat)
       || beat === 'ridge' && this.time > 0.35;
-    mahdi.animator.setExpression(smiles ? 'smile' : 'serious');
+    // A moment of surprise before Mahdi understands the interruption.
+    const realization = beat === 'offscreen' ? smoothstep(this.time, 0.23, 0.66) : 1;
+    mahdi.animator.setExpression(smiles ? 'smile' : 'serious', 0, realization);
     this.captain.animator.setExpression('serious');
 
     const previous = this.time;
@@ -155,7 +150,6 @@ export class BalaOpeningScene {
 
     const drawn = beat === 'warning' || beat === 'battle-transition' || beat === 'draw-blade' && progress >= gripAt;
     if (this.sword) this.sword.visible = drawn;
-    if (this.stowedSword) this.stowedSword.visible = !drawn;
     this.sound(previous);
 
     const face = beat === 'fresh-start' || beat === 'offscreen'
@@ -279,6 +273,8 @@ export class BalaOpeningScene {
     const speakingNow = this.time < Math.max(1.2, (scene11Timeline[beat].line?.text.length ?? 0) / 15);
     mahdiPose.apply({
       lookAt: mahdiLook,
+      eyeTarget: beat === 'offscreen' ? noiseSource
+        : beat === 'dry-reply' && this.time < 0.32 ? leadMeet : undefined,
       torsoTurn: speaker === 'Mahdi' ? 0.10 : 0,
       torsoLean: beat === 'offscreen' ? 0.08 : 0,
       speaking: speakingNow && speaker === 'Mahdi',
@@ -294,6 +290,8 @@ export class BalaOpeningScene {
     const swordHand = draw > 0 ? this.drawSword(draw) : undefined;
     cassimPose.apply({
       lookAt: cassimLook,
+      eyeTarget: beat === 'warning' && this.time < 0.38 ? mahdiHead
+        : beat === 'remount-order' ? leadMeet : undefined,
       torsoTurn: towardsNoise ? -0.14 : 0,
       speaking: speakingNow && speaker === 'Cassim',
       leftHand: cassimHoldsLead ? { target: otherHand, grip: 0.88 } : undefined,
@@ -312,12 +310,12 @@ export class BalaOpeningScene {
   }
 
   private drawSword(progress: number) {
-    if (!this.sword || !this.stowedSword) return;
+    if (!this.sword) return;
     const { root } = this.cassim;
     const reach = smoothstep(progress, 0.08, gripAt);
     const lift = smoothstep(progress, gripAt, 0.78);
     const guard = smoothstep(progress, 0.68, 1);
-    this.swordGrip.copy(this.stowedSword.position);
+    this.swordGrip.set(-0.31, 0.84, 0.10);
     this.swordGrip.x -= 0.13 * lift;
     this.swordGrip.y += 0.32 * lift - 0.13 * guard;
     this.swordGrip.z += 0.18 * lift + 0.12 * guard;

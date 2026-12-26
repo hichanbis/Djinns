@@ -10,14 +10,25 @@ const press = (...buttonIds: number[]) => readBattleGamepad({
 
 describe('battle command shortcuts', () => {
   it.each([
-    ['a', 0, 'attack'],
     ['g', 2, 'defend'],
     ['s', 3, 'ability'],
-    ['o', 1, 'item'],
+    ['o', 7, 'item'],
   ])('binds %s and gamepad button %d to %s in the command menu', (key, button, commandId) => {
     expect(getBattleKeyboardAction(key, false, true)).toEqual({ commandId });
     expect(getBattleKeyboardAction(key, false, false)).toBeUndefined();
     expect(getBattleGamepadAction(press(button), 0, true)).toEqual({ commandId });
+  });
+
+  it.each([true, false])('uses only E / cross and Escape / circle for confirm and back (main %s)', main => {
+    expect(getBattleKeyboardAction('e', false, main)).toBe('confirm');
+    expect(getBattleKeyboardAction('E', false, main)).toBe('confirm');
+    expect(getBattleKeyboardAction('Escape', false, main)).toBe('back');
+    for (const key of ['Enter', ' ', 'a', 'Backspace']) {
+      expect(getBattleKeyboardAction(key, false, main)).toBeUndefined();
+    }
+    expect(getBattleGamepadAction(press(0), 0, main)).toBe('confirm');
+    expect(getBattleGamepadAction(press(1), 0, main)).toBe('back');
+    expect(getBattleGamepadAction(press(7), 0, false)).toBeUndefined();
   });
 
   it('reserves divination shortcuts for a later encounter', () => {
@@ -37,7 +48,7 @@ describe('battle command shortcuts', () => {
   it('ignores a held command as the menu changes to targets', () => {
     expect(getBattleGamepadAction(press(0), press(0), false)).toBeUndefined();
     expect(getBattleGamepadAction(press(1), press(1), false)).toBeUndefined();
-    expect(getBattleKeyboardAction('A', true, true)).toBeUndefined();
+    expect(getBattleKeyboardAction('E', true, true)).toBeUndefined();
   });
 
   it('keeps vertical navigation and submenu controls available', () => {

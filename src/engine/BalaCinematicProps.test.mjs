@@ -1,3 +1,4 @@
+import { smoothCamelRun } from './animation/CamelGait';
 import { CharacterAnimator } from './animation/CharacterAnimator';
 import { readFile } from 'node:fs/promises';
 import { Box3, Group, Line3, PerspectiveCamera, Ray, Scene, Triangle, Vector3 } from 'three';
@@ -145,9 +146,10 @@ it('boards the injured rider before Cassim and keeps both saddled on the road to
   };
   const cassim = buildHero(cassimModel);
   const mahdi = buildHero(mahdiModel);
+  const contacts = [];
   const journey = new BalaWoundJourney(props, cassim, mahdi, {
     play(actor, name) { actor.animator.play('cinematic', name); },
-    sound() {},
+    sound(cue, gain) { if (cue === 'hoof') contacts.push(gain); },
   });
   journey.settleCamp(0);
   mahdi.root.position.copy(journey.mountFoot);
@@ -194,10 +196,16 @@ it('boards the injured rider before Cassim and keeps both saddled on the road to
     }
   }
   expect(Math.abs(saddleAtRest - saddle.getWorldPosition(new Vector3()).y)).toBeLessThan(0.12);
-  beat('departure', 1, 60, 2.2);
-  expect(journey.mount.position.distanceTo(journey.mountFoot)).toBeGreaterThan(4);
-  beat('title-card', 1, 60, 3.4);
-  expect(journey.mount.position.z).toBeLessThan(-18);
+  beat('departure', 1, 60, 6);
+  const atCut = journey.mount.position.clone();
+  expect(atCut.z).toBeLessThan(-33);
+  beat('title-card', 1, 1, 4);
+  expect(atCut.distanceTo(journey.mount.position)).toBeCloseTo(0.35, 1);
+  beat('title-card', 2, 60, 4);
+  expect(journey.mount.position.z).toBeCloseTo(-57);
+  expect(contacts.length).toBeGreaterThan(14);
+  expect(contacts.length).toBeLessThan(20);
+  expect(contacts.at(-1)).toBeLessThan(contacts[0] / 2);
   expect(journey.mount.position.x).toBeGreaterThan(-1);
   expect(journey.mount.position.x).toBeLessThan(2);
   expect(local(mahdi).z - local(cassim).z).toBeCloseTo(0.49);
@@ -211,4 +219,21 @@ it('boards the injured rider before Cassim and keeps both saddled on the road to
     }
   }
   props.dispose();
+});
+
+it('closes the dromedary gait loop without a pose jump', async () => {
+  const { animations } = await load('bala-camel');
+  const raw = animations.find(c => c.name === 'Run');
+  const run = smoothCamelRun(raw);
+  expect(run.duration).toBe(raw.duration);
+  for (const track of run.tracks.filter(t => t.times.length > 2)) {
+    const n = track.getValueSize();
+    expect(track.times.length).toBeGreaterThan(30);
+    expect(track.values.slice(-n)).toEqual(track.values.slice(0, n));
+    if (n === 4) {
+      for (let i = 0; i < track.values.length; i += n) {
+        expect(Math.hypot(...track.values.slice(i, i + n))).toBeCloseTo(1, 5);
+      }
+    }
+  }
 });

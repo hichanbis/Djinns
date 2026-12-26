@@ -98,6 +98,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
     playingAction ? { ...battle, phase: 'resolving' as const, activeId: null } : battle
   ), [battle, playingAction]);
   const hudBattle = useMemo(() => {
+    if (!playingAction) return { ...displayedBattle, lastAction: null };
     if (!action || impactedSequence >= action.sequence) return displayedBattle;
     const hpBeforeImpact = action.kind === 'damage' ? action.amount : action.kind === 'heal' ? -action.amount : 0;
     return {
@@ -106,7 +107,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
       combatants: displayedBattle.combatants.map((unit) => unit.id === action.targetId
         ? { ...unit, hp: unit.hp + hpBeforeImpact } : unit),
     };
-  }, [action, displayedBattle, impactedSequence]);
+  }, [action, displayedBattle, impactedSequence, playingAction]);
 
   useEffect(() => {
     if (!canvasHostRef.current) return;
@@ -120,7 +121,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
           if (beat === 'battle-transition') setTransition(mode === 'cinematics' ? 'leave' : 'enter');
           else advance({ type: 'cinematic-beat-finished', beat });
         },
-        onWeapon: cue => audio.playWeapon(cue),
+        onWeapon: (cue, weight) => audio.playWeapon(cue, weight),
         onOpeningSound: (cue, intensity) => audio.playOpeningSound(cue, intensity),
         onAftermathBeatFinished: (beat) => advance({ type: 'aftermath-beat-finished', beat }),
         onBattleImpact: setImpactedSequence,
@@ -130,6 +131,8 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
           if (!style || !anchors) return;
           style.setProperty('--battle-actor-x', `${anchors.actor.x.toFixed(2)}%`);
           style.setProperty('--battle-actor-y', `${anchors.actor.y.toFixed(2)}%`);
+          style.setProperty('--battle-chest-x', `${anchors.chest.x.toFixed(2)}%`);
+          style.setProperty('--battle-chest-y', `${anchors.chest.y.toFixed(2)}%`);
           style.setProperty('--battle-target-x', `${anchors.target.x.toFixed(2)}%`);
           style.setProperty('--battle-target-y', `${anchors.target.y.toFixed(2)}%`);
         },
@@ -213,9 +216,9 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
     <main className="game-viewport" ref={viewportRef} aria-label="Route de Bala"
       data-phase={opening.phase} data-beat={playedBeat} data-scene-status={sceneStatus}>
       <div ref={canvasHostRef} className="canvas-host" />
-      {sceneStatus === 'ready' && opening.phase === 'exploration' && sceneRef.current && (
+      {sceneStatus === 'ready' && (opening.phase === 'intro' || opening.phase === 'exploration') && sceneRef.current && (
         menu ? <PauseMenu scene={sceneRef.current} preview={mode === 'exploration'} onClose={hideMenu} muted={muted} onToggleSound={onToggleSound} />
-          : <RoadHUD scene={sceneRef.current} nearby={nearby} onMenu={showMenu} />
+          : <RoadHUD intro={opening.phase === 'intro'} scene={sceneRef.current} nearby={nearby} onMenu={showMenu} />
       )}
       {!battleActive && !transition && !menu && (
         <GameHUD

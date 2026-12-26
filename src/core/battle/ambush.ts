@@ -1,5 +1,5 @@
 import { computeBaseInterval, computeCommandDelay, initializeTimeline, sortTimeline } from './timeline';
-import type { Combatant, CommandKind } from './types';
+import type { Combatant, CommandKind, ElementType } from './types';
 
 type BattlePhase = 'command' | 'resolving' | 'victory' | 'defeat';
 
@@ -32,6 +32,7 @@ export interface AmbushCombatant extends Combatant {
 }
 
 export interface BattleActionEvent {
+  element?: ElementType;
   sequence: number;
   actorId: string;
   commandId: BattleCommandId;

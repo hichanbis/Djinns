@@ -599,28 +599,22 @@ body,
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  padding-top: clamp(2rem, 7vh, 4.5rem);
+  padding-top: clamp(1rem, 4vh, 3rem);
   pointer-events: none;
   text-align: center;
-  animation: cinematicTitleFadeIn 1.4s ease-out both;
+  animation: cinematicTitleFadeIn 1.15s ease-in-out both;
 }
 
 .cinematic-title-logo-img {
   display: block;
   width: clamp(240px, 38vw, 480px);
-  max-width: 86vw;
+  max-width: min(86vw, 58vh);
   height: auto;
   filter: drop-shadow(0 8px 28px rgba(10, 12, 24, 0.65));
   user-select: none;
 }
 
 @keyframes cinematicTitleFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

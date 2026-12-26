@@ -1,5 +1,6 @@
 import { platformStorage } from './storage';
 import type { OpeningSound } from '../engine/BalaOpeningScene';
+import type { WeaponCue, WeaponWeight } from '../engine/BalaBattleScene';
 
 const muteKey = 'djinns.audio.muted';
 const audioDirectory = `${import.meta.env.BASE_URL}audio/`;
@@ -9,9 +10,30 @@ const fieldRecordings = {
   wind: 'bala-wind.mp3', camel: 'camel.wav', exhale: 'exhale.wav',
   cloth: 'cloth.wav', rustle: 'rustle.wav',
   hoof1: 'hoof1.wav', hoof2: 'hoof2.wav', hoof3: 'hoof3.wav',
-  swing1: 'swing1.wav', swing2: 'swing2.wav', clash: 'clash.wav', hit: 'hit.wav',
+  swing1: 'swing1.wav', swing2: 'swing2.wav', clash: 'clash.wav',
+  hitLight1: 'hit-light-1.wav', hitLight2: 'hit-light-2.wav', hitLight3: 'hit-light-3.wav',
+  hitMedium1: 'hit-medium-1.wav', hitMedium2: 'hit-medium-2.wav', hitMedium3: 'hit-medium-3.wav',
+  hitHeavy1: 'hit-heavy-1.wav', hitHeavy2: 'hit-heavy-2.wav', hitHeavy3: 'hit-heavy-3.wav',
 } as const;
 type Recording = keyof typeof fieldRecordings;
+
+const hitByWeight: Record<WeaponWeight, readonly [Recording, Recording, Recording]> = {
+  light: ['hitLight1', 'hitLight2', 'hitLight3'],
+  medium: ['hitMedium1', 'hitMedium2', 'hitMedium3'],
+  heavy: ['hitHeavy1', 'hitHeavy2', 'hitHeavy3'],
+};
+
+const hitGainByWeight: Record<WeaponWeight, number> = {
+  light: 0.42,
+  medium: 0.56,
+  heavy: 0.70,
+};
+
+const swingProfileByWeight: Record<WeaponWeight, { volume: number; rate: number }> = {
+  light: { volume: 0.15, rate: 1.04 },
+  medium: { volume: 0.19, rate: 0.88 },
+  heavy: { volume: 0.24, rate: 0.74 },
+};
 
 // Overlap the last second with the intro before looping back to the end of
 // the overlap. This also keeps encoder padding out of the repeating section.
@@ -38,6 +60,7 @@ export class GameAudio {
   private active = false;
   private mix: AudioMix | null = null;
   private hoof = 0;
+  private strike = 0;
   private cloth = false;
   private lastFootstep = -1;
   private soundMuted = platformStorage.getItem(muteKey) === 'true';
@@ -90,14 +113,22 @@ export class GameAudio {
     if (buffer) this.playEffect(mix, buffer, volume, rate);
   }
 
-  public playWeapon(cue: 'swing' | 'hit' | 'clash'): void {
+  public playWeapon(cue: WeaponCue, weight: WeaponWeight = 'medium'): void {
     const mix = this.mix;
     if (!mix) return;
-    const key = cue === 'swing' ? (Math.random() < 0.5 ? 'swing1' : 'swing2') : cue;
-    const volume = cue === 'swing' ? 0.22 : cue === 'hit' ? 0.52 : 0.36;
-    const rate = cue === 'hit' ? 0.92 + 0.14 * Math.random() : 0.88 + 0.19 * Math.random();
-    this.sample(mix, key, volume, rate);
-    if (cue === 'clash') this.sample(mix, 'hoof1', 0.16, 0.66);
+    if (cue === 'hit') {
+      const hits = hitByWeight[weight];
+      const key = hits[this.strike];
+      this.strike = (this.strike + 1 + Math.floor(Math.random() * 2)) % hits.length;
+      const rate = (weight === 'light' ? 0.96 : weight === 'heavy' ? 0.91 : 0.94) + 0.11 * Math.random();
+      this.sample(mix, mix.recordings[key] ? key : hits[0], hitGainByWeight[weight], rate);
+    } else if (cue === 'clash') {
+      const baseRate = weight === 'light' ? 1.0 : weight === 'heavy' ? 0.84 : 0.90;
+      this.sample(mix, 'clash', 0.34, baseRate + 0.14 * Math.random());
+    } else {
+      const profile = swingProfileByWeight[weight];
+      this.sample(mix, Math.random() < 0.5 ? 'swing1' : 'swing2', profile.volume, profile.rate + 0.16 * Math.random());
+    }
   }
 
   private startWind(mix: AudioMix): void {
@@ -122,8 +153,10 @@ export class GameAudio {
     if (cue === 'hoof' && mix.recordings.hoof1) {
       const keys = ['hoof1', 'hoof2', 'hoof3'] as const;
       this.hoof = (this.hoof + 1 + Math.floor(Math.random() * 2)) % keys.length;
-      this.sample(mix, keys[this.hoof], intensity * 0.32, 0.78 + Math.random() * 0.15);
-      this.sample(mix, 'rustle', intensity * 0.055, 0.71);
+      const contact = mix.recordings[keys[this.hoof]] ?? mix.recordings.hoof1;
+      this.playEffect(mix, contact, intensity * 0.105, 0.74 + Math.random() * 0.10, 850);
+      const sand = mix.footsteps[this.hoof];
+      if (sand) this.playEffect(mix, sand, intensity * 0.052, 0.68, 1550);
       return;
     }
     if (cue === 'camel' || cue === 'breath') {

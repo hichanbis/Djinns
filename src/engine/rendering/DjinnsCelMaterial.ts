@@ -1,3 +1,4 @@
+import { addEyeShading, type EyeSurface } from './EyeShading';
 import * as THREE from 'three';
 
 export interface DjinnsCelMaterialOptions extends THREE.MeshToonMaterialParameters {
@@ -272,8 +273,12 @@ export class DjinnsCelMaterial extends THREE.MeshToonMaterial {
     this.celUniforms.uFocusRimBoost.value = this.focusRimBoost;
   }
 
+  public eyeSurface?: EyeSurface;
+  private readonly gaze = new THREE.Vector3();
+
   public override customProgramCacheKey(): string {
-    return `djinns-cel-v1:${this.roughnessMap ? 'rmap' : 'flat'}`;
+    const key = `djinns-cel-v1:${this.roughnessMap ? 'rmap' : 'flat'}`;
+    return this.eyeSurface ? `${key}:${this.eyeSurface}` : key;
   }
 
   public override onBeforeCompile(
@@ -293,6 +298,7 @@ export class DjinnsCelMaterial extends THREE.MeshToonMaterial {
     this.celUniforms.uFaceRadius.value = this.faceRadius;
 
     Object.assign(shader.uniforms, this.celUniforms);
+    if (this.eyeSurface) addEyeShading(shader, this.eyeSurface, this.gaze);
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -325,6 +331,12 @@ export class DjinnsCelMaterial extends THREE.MeshToonMaterial {
     object: THREE.Object3D,
     _group: THREE.Group,
   ): void {
+    if (this.eyeSurface && object instanceof THREE.SkinnedMesh) {
+      const head = findHumanoidHeadBones(object.skeleton).head;
+      const blink = object.morphTargetDictionary?.blink;
+      this.gaze.set(head?.userData.eyeX ?? 0, head?.userData.eyeY ?? 0,
+        blink === undefined ? 0 : object.morphTargetInfluences?.[blink] ?? 0);
+    }
     if (this.faceSoften <= 0.001) {
       this.celUniforms.uFaceSoften.value = 0;
       return;
@@ -357,6 +369,7 @@ export class DjinnsCelMaterial extends THREE.MeshToonMaterial {
 
   public override copy(source: this): this {
     super.copy(source);
+    this.eyeSurface = source.eyeSurface;
     this.roughness = source.roughness;
     this.metalness = source.metalness;
     this.roughnessMap = source.roughnessMap;

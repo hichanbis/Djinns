@@ -181,6 +181,13 @@ export async function loadCelModel(url: string, outlineThickness = 1.035): Promi
     setShadows: true,
   });
 
+  root.traverse(node => {
+    if (!(node instanceof THREE.SkinnedMesh) || !(node.material instanceof DjinnsCelMaterial)) return;
+    if (node.name === 'MahdiEyes') node.material.eyeSurface = 'mahdi';
+    if (url.includes('cassim-mixamo.glb') && node.morphTargetDictionary?.mouth_talk !== undefined) {
+      node.material.eyeSurface = 'cassim';
+    }
+  });
   return { root, animations: gltf.animations };
 }
 

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 480 90" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#df5315"/>
+      <stop offset=".08" stop-color="#882409"/>
+      <stop offset=".32" stop-color="#4c1004"/>
+      <stop offset=".58" stop-color="#340b05"/>
+      <stop offset=".9" stop-color="#711801"/>
+      <stop offset="1" stop-color="#dd540a"/>
+    </linearGradient>
+    <linearGradient id="fade">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".21" stop-color="white"/>
+      <stop offset=".79" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="ends"><rect width="480" height="90" fill="url(#fade)"/></mask>
+    <linearGradient id="fire" x1="0" y1=".15" x2=".95" y2=".75">
+      <stop stop-color="#ff6a30" stop-opacity="0"/>
+      <stop offset=".36" stop-color="#fa5b18" stop-opacity=".42"/>
+      <stop offset=".64" stop-color="#ff833d"/>
+      <stop offset="1" stop-color="#ffdf81"/>
+    </linearGradient>
+    <filter id="halo" x="-50%" y="-100%" width="200%" height="300%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="3.6"/>
+    </filter>
+    <filter id="soft" x="-20%" y="-50%" width="140%" height="200%">
+      <feGaussianBlur stdDeviation=".75"/>
+    </filter>
+    <g id="plume" fill="url(#fire)">
+      <path d="M108 71C78 66 91 56 70 56C75 55 79 56 81 57C71 51 84 39 61 34C74 33 83 39 86 47C87 43 90 40 95 39C85 47 89 59 102 64L97 59Q106 67 118 71Z"/>
+      <path d="M104 71C85 69 84 59 70 61C53 63 58 40 36 45C52 38 60 49 69 54C64 38 48 43 42 39C63 38 68 43 76 54C66 49 71 59 81 59C93 58 91 67 104 71Z"/>
+      <path d="M75 64C55 59 41 72 26 59C37 65 44 61 52 59C43 58 39 48 31 51C45 42 51 63 75 64Z"/>
+      <path d="M62 71C79 69 78 63 91 70C78 67 77 73 62 71ZM22 44Q32 37 39 42Q28 40 22 44Z"/>
+    </g>
+    <g id="flames">
+      <use xlink:href="#plume"/>
+      <use xlink:href="#plume" transform="translate(480) scale(-1 1)"/>
+    </g>
+  </defs>
+  <rect y="32" width="480" height="39" fill="url(#glass)" mask="url(#ends)"/>
+  <use xlink:href="#flames" filter="url(#halo)"/>
+  <use xlink:href="#flames" filter="url(#soft)"/>
+</svg>

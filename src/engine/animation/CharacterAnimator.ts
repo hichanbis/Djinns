@@ -75,9 +75,10 @@ export class CharacterAnimator {
   get action() { return this.current; }
   get state() { return { mode: this.mode, clip: this.current?.getClip().name }; }
 
-  setExpression(value: Expression, wince = 0) {
+  setExpression(value: Expression, wince = 0, intensity = 1) {
     this.face.expression = value;
     this.face.wince = wince;
+    this.face.intensity = MathUtils.clamp(intensity, 0, 1);
   }
   setSpeaking(value: boolean, text?: string, progress?: number) { this.face.setSpeaking(value, text, progress); }
   lookAt(worldTarget?: Vector3) { this.target = worldTarget; }

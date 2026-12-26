@@ -85,9 +85,35 @@ it('keeps Bala’s gate in view across both scenes on the exported road', async 
       isVisible(camera, mount.position.clone().add(new Vector3(0, 1.7, 0)), `rider at ${x}, ${z}, ${aspect}`);
     }
 
-    mount.position.set(0.78, groundY(0.78, -21.5), -21.5);
+    const finale = new BalaWoundCamera(camera, {}, {}, {}, {}, { mount }, false);
+    let lastHeight = 0;
+    let locked;
+    let lastSize = Infinity;
+    for (const t of [1, 1.5, 2, 2.5, 2.75, 3, 3.1, 5.99, 6, 7, 10]) {
+      const z = -10.65 - (t - 1) * 5.15;
+      mount.position.set(0.4, groundY(0.4, z), z);
+      if (t < 6) finale.update('departure', t, t / 6, 1 / 30);
+      else finale.update('title-card', t - 6, (t - 6) / 4, 1 / 60);
+      camera.updateMatrixWorld(true);
+      if (t <= 3) expect(camera.position.y).toBeGreaterThan(lastHeight);
+      lastHeight = camera.position.y;
+      const feet = mount.position.clone().project(camera).y;
+      expect(feet).toBeGreaterThan(-0.94);
+      if (t < 3) continue;
+      const frame = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements];
+      locked ??= frame;
+      expect(frame).toEqual(locked);
+      expect(Math.abs(camera.position.x - mount.position.x)).toBeLessThan(0.5);
+      const head = mount.position.clone().add(new Vector3(0, 3.4, 0)).project(camera).y;
+      expect(head - feet).toBeLessThan(lastSize);
+      lastSize = head - feet;
+    }
+
+    mount.position.set(0.4, groundY(0.4, -57), -57);
     expect(approach.update('title-card', 2.4, 0.70, 1 / 60)).toBe('logo-titre');
     isVisible(camera, wallTop, `title-card at ${aspect}`, [road, camp, vista]);
+    expect(mount.position.clone().project(camera).y).toBeGreaterThan(-0.94);
+    expect(mount.position.clone().add(new Vector3(0, 3.4, 0)).project(camera).y).toBeLessThan(0.08);
   }
   props.dispose();
 });

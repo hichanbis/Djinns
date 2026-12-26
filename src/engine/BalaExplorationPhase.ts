@@ -5,12 +5,15 @@ import { atMilestone, createRoad, restoreRoad, stepRoad, type Road } from '../co
 import { type MovementVector } from '../core/exploration/locomotion';
 
 // Mahdi stands in profile behind the acacia trunk at [-4.5, -8.65] relieving himself discreetly.
-const TREE_HIDE_SPOT = { x: -4.52, z: -9.05, heading: 0.35 };
+const TREE_HIDE_SPOT = { x: -4.32, z: -9.15, heading: -1.78 };
 const up = new Vector3(0, 1, 0);
 
 export class BalaExplorationPhase {
   private readonly road: Road;
   private readonly focus = new Vector3();
+  private readonly lookout?: BalaCinematicActing;
+  private lowering = -1;
+  private released = false;
   private readonly mahdiPose?: BalaCinematicActing;
   private readonly waist = new Vector3();
   private readonly leftHand = new Vector3();
@@ -37,6 +40,10 @@ export class BalaExplorationPhase {
       actor.animator.reset();
       actor.root.visible = true;
     }
+    if (intro) {
+      const visual = actors[0].terrainPivot?.children[0] ?? actors[0].root.children[0];
+      if (visual?.getObjectByName('mixamorigHead')) this.lookout = new BalaCinematicActing(visual);
+    }
     if (mahdiAtTree) {
       if (actors[1].clips) prepareListeningPose(actors[1].clips);
       const visual = actors[1].terrainPivot?.children[0] ?? actors[1].root.children[0];
@@ -53,9 +60,17 @@ export class BalaExplorationPhase {
     };
   }
 
+  releaseLookout() {
+    if (this.lowering < 0) this.lowering = 0;
+  }
+
   update(dt: number, input: MovementVector, intro: boolean) {
     if (this.finished) return;
     this.elapsed += dt;
+    this.lookout?.restore();
+    if (intro && (input.x || input.z)) this.releaseLookout();
+    if (intro && this.lowering >= 0) this.lowering += dt;
+    const lowered = MathUtils.smoothstep(this.lowering, 0, 0.48);
     const { cassim, mahdi } = this.road;
     const reached = stepRoad(this.road, intro ? { x: 0, z: 0 } : input, dt);
     const near = atMilestone(this.road);
@@ -75,6 +90,7 @@ export class BalaExplorationPhase {
       cassimActor.animator.locomote(speed, this.headings[0]);
     }
     cassimActor.animator.update(dt);
+    if (intro) this.lookout?.shadeEyes(1 - lowered);
 
     // Update Mahdi: in story mode he is discreetly relieving himself in profile behind the acacia trunk.
     const mahdiActor = this.actors[1];
@@ -106,7 +122,7 @@ export class BalaExplorationPhase {
       mahdiActor.animator.update(dt);
     }
 
-    const sweep = intro && !this.reduceMotion ? 1 - MathUtils.smoothstep(this.elapsed, 0, 1.8) : 0;
+    const sweep = intro && !this.reduceMotion ? (1 - lowered) * (1 - MathUtils.smoothstep(this.elapsed, 0, 1.8)) : 0;
     const y = cassimActor.root.position.y;
     const follow = dt ? 1 - Math.exp(-9 * dt) : 1;
     this.focus.lerp(cassimActor.root.position, follow);
@@ -116,7 +132,10 @@ export class BalaExplorationPhase {
     camera.position.set(focus.x * 0.82 + 0.38 + sweep * 1.4, focus.y + 2.4 + sweep * 1.2,
       focus.z + (camera.aspect < 0.85 ? 5.5 : 4.85) + sweep * 0.8);
     camera.lookAt(focus.x + 0.15, y + 1.05, focus.z - 1.45);
-    if (intro && this.elapsed >= 1.8) this.finish(true);
+    if (intro && lowered === 1 && !this.released) {
+      this.released = true;
+      this.finish(true);
+    }
     if (reached) {
       this.finished = true;
       this.finish(false);
@@ -133,6 +152,7 @@ export class BalaExplorationPhase {
   }
 
   leave() {
+    this.lookout?.restore();
     this.mahdiPose?.restore();
     this.actors[0].animator.onPhase = undefined;
     for (const actor of this.actors) actor.animator.reset();

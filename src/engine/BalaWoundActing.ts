@@ -185,7 +185,9 @@ export class BalaWoundActing {
     // Tighten the eyes on the first cry, then ease into the strained reply.
     const wince = beat === 'burn' ? Math.exp(-(((elapsed - 0.20) / 0.18) ** 2)) : 0;
     this.mahdi.animator.setExpression(beforeWound ? 'serious' : 'pain', wince);
-    this.cassim.animator.setExpression('serious');
+    const tension = beat === 'venom' ? 0.35 + 0.65 * smoothstep(elapsed, 0.14, 0.54)
+      : beat === 'reassure' ? 1 - 0.78 * smoothstep(elapsed, 0.10, 0.56) : 1;
+    this.cassim.animator.setExpression('serious', 0, tension);
     const speechText = line?.text;
     const speechProgress = elapsed / Math.max(1.2, (speechText?.length ?? 0) / 15);
     this.mahdi.animator.setSpeaking(speaking && line?.speaker === 'Mahdi', speechText, speechProgress);
@@ -308,6 +310,8 @@ export class BalaWoundActing {
     this.fingers.copy(this.normal);
     this.mahdiPose.apply({
       lookAt: this.chest,
+      eyeTarget: beat === 'burn' && elapsed < 0.55 ? this.woundCenter
+        : beat === 'apology' && elapsed > 0.48 ? this.headA : undefined,
       torsoLean: rise ? 0.12 * standing : 0,
       speaking: speaking && line?.speaker === 'Mahdi',
       rightHand: holdsCut ? { target: this.right, grip: 0.16,
@@ -333,6 +337,8 @@ export class BalaWoundActing {
     this.cassimPose.apply({
       lookAt: beforeWound || stumble && p < 0.50 ? this.trail
         : inspecting ? this.woundCenter : showCord ? this.cordGrip : this.headB,
+      eyeTarget: beat === 'venom' && elapsed < 0.46 ? this.woundCenter
+        : beat === 'reassure' && elapsed > 0.32 ? this.headB : undefined,
       torsoLean: supported ? 0.14 : beforeWound || stumble ? 0 : 0.12,
       speaking: speaking && line?.speaker === 'Cassim',
       rightHand: supported ? { target: this.right, grip: 0.22,

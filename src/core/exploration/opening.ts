@@ -150,8 +150,8 @@ const woundScript = {
     minimumSeconds: 1.35,
     line: { speaker: 'Cassim', text: "Bala est au bout de cette route. On va trouver quelqu'un pour te soigner." },
   },
-  departure: { duration: 2.2 },
-  'title-card': { duration: 3.4 },
+  departure: { duration: 1 + 2 + 3 },
+  'title-card': { duration: 4 },
 } satisfies Record<string, CinematicEntry>;
 
 export type Scene12Beat = keyof typeof woundScript;
