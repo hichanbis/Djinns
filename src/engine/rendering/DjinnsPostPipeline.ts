@@ -8,11 +8,13 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 
 export interface DjinnsPostPipelineOptions {
   compactRendering?: boolean;
+  reducedMotion?: boolean;
   bloomThreshold?: number;
   bloomStrength?: number;
   bloomRadius?: number;
   creaseOpacity?: number;
   contactAoStrength?: number;
+  mirageStrength?: number;
 }
 
 const CREASE_AO_VERTEX = /* glsl */`
@@ -36,14 +38,24 @@ uniform float uTanHalfFov;
 uniform float uAspect;
 uniform float uCreaseOpacity;
 uniform float uAoStrength;
+uniform float uTime;
+uniform float uMirageStrength;
 uniform vec3 uCreaseInkColor;
 uniform vec3 uAoTintColor;
+uniform vec3 uMirageHazeColor;
 
 varying vec2 vUv;
 
 float readViewZ( vec2 uv ) {
 	float d = textureLod( tDepth, clamp( uv, vec2( 0.0005 ), vec2( 0.9995 ) ), 0.0 ).x;
 	return perspectiveDepthToViewZ( d, uCameraNear, uCameraFar );
+}
+
+float readFarMask( vec2 uv ) {
+	float d = textureLod( tDepth, clamp( uv, vec2( 0.0005 ), vec2( 0.9995 ) ), 0.0 ).x;
+	if ( d >= 0.9999 ) return 1.0;
+	float dist = -perspectiveDepthToViewZ( d, uCameraNear, uCameraFar );
+	return smoothstep( 260.0, 950.0, dist );
 }
 
 vec3 viewPosFromDepth( vec2 uv, float viewZ ) {
@@ -70,9 +82,77 @@ vec3 reconstructNormal( vec2 uv, float zc, vec3 pc ) {
 	return len > 1e-6 ? ( n / len ) : vec3( 0.0, 0.0, 1.0 );
 }
 
+float readMirageWeight( vec2 uv ) {
+	float d = textureLod( tDepth, clamp( uv, vec2( 0.0005 ), vec2( 0.9995 ) ), 0.0 ).x;
+	if ( d >= 0.9999 ) return 0.0;
+	float dist = -perspectiveDepthToViewZ( d, uCameraNear, uCameraFar );
+	return smoothstep( 320.0, 1250.0, dist );
+}
+
 void main() {
 	vec4 base = texture2D( tDiffuse, vUv );
 	float rawDepth = texture2D( tDepth, vUv ).x;
+
+	float zc = rawDepth >= 0.9999 ? -uCameraFar : perspectiveDepthToViewZ( rawDepth, uCameraNear, uCameraFar );
+	float dist = -zc;
+
+	// Distant desert mirage heat-haze distortion & atmospheric softening (e.g. Bala skyline at ~2 km),
+	// including sky halo pixels directly bordering distant silhouettes so towers/domes shimmer into the sky.
+	float centerFar = rawDepth >= 0.9999 ? 0.0 : smoothstep( 320.0, 1250.0, dist );
+	float mirageMask = centerFar;
+	if ( rawDepth >= 0.9999 && uMirageStrength > 0.001 ) {
+		vec2 haloX = vec2( uTexelSize.x * 5.5, 0.0 );
+		vec2 haloY = vec2( 0.0, uTexelSize.y * 4.5 );
+		float neighFar = max(
+			max( readMirageWeight( vUv + haloX ), readMirageWeight( vUv - haloX ) ),
+			max( readMirageWeight( vUv + haloY ), readMirageWeight( vUv - haloY ) )
+		);
+		mirageMask = neighFar;
+	}
+	mirageMask *= uMirageStrength;
+
+	if ( mirageMask > 0.002 ) {
+		float waveA = sin( vUv.y * 195.0 - uTime * 3.6 + sin( vUv.x * 32.0 + uTime * 1.1 ) * 1.9 );
+		float waveB = sin( vUv.y * 380.0 - uTime * 5.8 + vUv.x * 68.0 );
+		float waveC = cos( vUv.y * 135.0 - uTime * 2.8 + vUv.x * 39.0 );
+		vec2 refractOff = vec2(
+			( waveA * 0.68 + waveB * 0.32 ) * uTexelSize.x * 6.2,
+			( waveC * 0.65 + waveB * 0.35 ) * uTexelSize.y * 3.6
+		) * mirageMask;
+		vec2 sampleCenter = clamp( vUv + refractOff, vec2( 0.001 ), vec2( 0.999 ) );
+		if ( readFarMask( sampleCenter ) < 0.35 ) {
+			sampleCenter = vUv;
+		}
+		// Depth-guarded multi-tap atmospheric blur softens sharp distant silhouettes into heat haze.
+		float blurPx = ( 1.85 + 2.35 * mirageMask );
+		vec2 bx = vec2( uTexelSize.x * blurPx, 0.0 );
+		vec2 by = vec2( 0.0, uTexelSize.y * blurPx * 1.2 );
+		vec3 acc = texture2D( tDiffuse, sampleCenter ).rgb * 1.6;
+		float wSum = 1.6;
+		vec2 taps[8];
+		taps[0] = sampleCenter + bx;
+		taps[1] = sampleCenter - bx;
+		taps[2] = sampleCenter + by;
+		taps[3] = sampleCenter - by;
+		taps[4] = sampleCenter + ( bx + by ) * 1.35;
+		taps[5] = sampleCenter + ( bx - by ) * 1.35;
+		taps[6] = sampleCenter + ( -bx + by ) * 1.35;
+		taps[7] = sampleCenter + ( -bx - by ) * 1.35;
+		for ( int i = 0; i < 8; i++ ) {
+			vec2 tuv = clamp( taps[i], vec2( 0.001 ), vec2( 0.999 ) );
+			float fw = readFarMask( tuv );
+			if ( fw > 0.25 ) {
+				float wt = ( i < 4 ? 1.0 : 0.72 ) * fw;
+				acc += texture2D( tDiffuse, tuv ).rgb * wt;
+				wSum += wt;
+			}
+		}
+		vec3 mirageColor = acc / wSum;
+		float shimmerVeil = ( 0.18 + 0.07 * ( 0.5 + 0.5 * waveA ) ) * centerFar * uMirageStrength;
+		mirageColor = mix( mirageColor, uMirageHazeColor, clamp( shimmerVeil, 0.0, 0.40 ) );
+		gl_FragColor = vec4( mix( base.rgb, mirageColor, clamp( mirageMask, 0.0, 1.0 ) ), base.a );
+		return;
+	}
 
 	// Skip sky / far background pixels that do not write depth.
 	if ( rawDepth >= 0.9999 ) {
@@ -80,8 +160,6 @@ void main() {
 		return;
 	}
 
-	float zc = perspectiveDepthToViewZ( rawDepth, uCameraNear, uCameraFar );
-	float dist = -zc;
 	vec3 pc = viewPosFromDepth( vUv, zc );
 	vec3 nc = reconstructNormal( vUv, zc, pc );
 
@@ -165,7 +243,7 @@ export class DjinnsCreaseAoPass extends Pass {
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
-    options: { compactRendering: boolean; creaseOpacity: number; contactAoStrength: number },
+    options: { compactRendering: boolean; creaseOpacity: number; contactAoStrength: number; mirageStrength: number },
   ) {
     super();
     this.needsSwap = true;
@@ -182,8 +260,11 @@ export class DjinnsCreaseAoPass extends Pass {
         uAspect: { value: camera.aspect },
         uCreaseOpacity: { value: options.creaseOpacity },
         uAoStrength: { value: options.contactAoStrength },
+        uTime: { value: 0 },
+        uMirageStrength: { value: options.mirageStrength },
         uCreaseInkColor: { value: new THREE.Color(0.11, 0.075, 0.058) },
         uAoTintColor: { value: new THREE.Color(0.46, 0.34, 0.28) },
+        uMirageHazeColor: { value: new THREE.Color(0.95, 0.80, 0.62) },
       },
       vertexShader: CREASE_AO_VERTEX,
       fragmentShader: buildCreaseAoFragment(aoSamples),
@@ -285,7 +366,9 @@ export class DjinnsPostPipeline {
   public readonly colorGradePass: ShaderPass;
   public readonly outputPass: OutputPass;
   public readonly compactRendering: boolean;
+  public readonly reducedMotion: boolean;
   public readonly samples: number;
+  private elapsedTime = 0;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -294,6 +377,7 @@ export class DjinnsPostPipeline {
     options: DjinnsPostPipelineOptions = {},
   ) {
     this.compactRendering = options.compactRendering ?? false;
+    this.reducedMotion = options.reducedMotion ?? false;
     this.samples = this.compactRendering ? 0 : 4;
 
     const size = renderer.getSize(new THREE.Vector2());
@@ -325,6 +409,7 @@ export class DjinnsPostPipeline {
       compactRendering: this.compactRendering,
       creaseOpacity: options.creaseOpacity ?? 0.28,
       contactAoStrength: options.contactAoStrength ?? (this.compactRendering ? 0.52 : 0.68),
+      mirageStrength: options.mirageStrength ?? 1.0,
     });
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
@@ -352,6 +437,10 @@ export class DjinnsPostPipeline {
   }
 
   public render(dt?: number): void {
+    if (!this.reducedMotion && dt && dt > 0) {
+      this.elapsedTime += dt;
+      this.creaseAoPass.material.uniforms.uTime.value = this.elapsedTime;
+    }
     this.composer.render(dt);
   }
 

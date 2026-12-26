@@ -11,6 +11,7 @@ import {
   type BattleCommandId,
 } from '../core/battle/ambush';
 import { battleCommandBindings, useBattleControls } from '../platform/battleControls';
+import { useInputMode } from '../platform/inputMode';
 import type { BattleUiSound } from '../platform/audio';
 import portraitSheet from '../../references/concept-art/storyboard-scene1.1-panel - Chapitre 1 Acte  2.jpeg';
 import { BattleSeal, Crest, Sight } from './BattleOrnaments';
@@ -118,7 +119,8 @@ function Cost({ command }: { command: BattleCommand }) {
   );
 }
 
-function InputHint({ pad, back = false }: { pad: boolean; back?: boolean }) {
+function InputHint({ pad, touch, back = false }: { pad: boolean; touch: boolean; back?: boolean }) {
+  if (!pad && touch) return null;
   return <kbd className={pad ? 'battle-pad' : undefined}>{pad ? (back ? '○' : '✕') : (back ? 'Échap' : 'E')}</kbd>;
 }
 
@@ -126,17 +128,20 @@ export function BattleHUD({
   battle, onChooseCommand, onRetry, onContinue, onExitToTitle, muted, onToggleSound, onUiSound, onHighlightTarget, preparing = null,
 }: BattleHUDProps) {
   const [menu, setMenu] = useState<BattleMenu | null>(null);
-  const [preview, setPreview] = useState<{ actorId: string; commandId: BattleCommandId } | null>(null);
+  const [focusedCommand, setFocusedCommand] = useState<{ actorId: string; commandId: BattleCommandId } | null>(null);
   const [attackTargetId, setAttackTargetId] = useState<string | null>(null);
   const [menuTargetId, setMenuTargetId] = useState<string | null>(null);
   const controlsRef = useRef<HTMLElement | null>(null);
+  const isTouch = useInputMode() === 'touch';
 
   const actor = battle.combatants.find(({ id }) => id === battle.activeId);
   const activeMenu = menu?.actorId === actor?.id ? menu : null;
-  const activePreview = preview?.actorId === actor?.id ? preview : null;
+  const activeFocus = focusedCommand?.actorId === actor?.id ? focusedCommand : null;
   const commands = getBattleCommands(battle);
   const selectedCommand = commands.find(({ id }) => id === activeMenu?.commandId);
-  const previewCommand = selectedCommand ?? commands.find(({ id }) => id === activePreview?.commandId);
+  const targeting = activeMenu?.stage === 'targets';
+  // Only preview delayed turn order after the player selects an aptitude/command and enters target selection.
+  const previewCommand = targeting ? selectedCommand : undefined;
   const isPreviewing = Boolean(previewCommand?.enabled && previewCommand.delay > 0);
   const timeline = actor && previewCommand && isPreviewing
     ? [actor, ...previewBattleCommand(battle, previewCommand.id)]
@@ -147,20 +152,19 @@ export function BattleHUD({
   const activeIndex = timeline.findIndex(({ id }) => id === actor?.id);
   const turnOccurrences = new Map<string, number>();
   const party = battle.combatants.filter(({ team }) => team === 'player');
-  const targets = activeMenu?.stage === 'targets' && selectedCommand
+  const targets = targeting && selectedCommand
     ? getBattleTargets(battle, selectedCommand.id) : [];
   const attackTargets = getBattleTargets(battle, 'attack');
   const attackTarget = attackTargets.find(({ id }) => id === attackTargetId) ?? attackTargets[0];
   const highlightedTarget = targets.find(({ id }) => id === menuTargetId) ?? targets[0] ?? attackTarget;
   const highlightedTargetId = highlightedTarget?.id ?? null;
-  const targeting = activeMenu?.stage === 'targets';
   const choices = targeting ? targets : attackTargets;
   const summary = !actor ? actionSummary(battle, preparing) : null;
   const action = preparing ?? battle.lastAction;
   const acting = summary && action?.actorId;
   const actionEnemy = action && !actor && battle.combatants.find(unit =>
     unit.team === 'enemy' && (unit.id === action.targetId || unit.id === action.actorId));
-  const preferred = activePreview?.commandId ?? 'attack';
+  const preferred = activeFocus?.commandId ?? 'attack';
   const finished = battle.phase === 'victory' || battle.phase === 'defeat';
   const menuKey = `${battle.phase}:${actor?.id ?? ''}:${activeMenu?.commandId ?? ''}:${activeMenu?.stage ?? ''}`;
 
@@ -199,7 +203,7 @@ export function BattleHUD({
   function commit(commandId: BattleCommandId, target?: string) {
     onUiSound?.('confirm');
     setMenu(null);
-    setPreview(null);
+    setFocusedCommand(null);
     setMenuTargetId(null);
     onChooseCommand(commandId, target);
   }
@@ -210,7 +214,7 @@ export function BattleHUD({
       setMenu({ ...activeMenu, stage: 'details' });
     } else {
       setMenu(null);
-      setPreview(activeMenu);
+      setFocusedCommand(activeMenu ? { actorId: activeMenu.actorId, commandId: activeMenu.commandId } : null);
     }
     setMenuTargetId(null);
   }
@@ -230,10 +234,10 @@ export function BattleHUD({
   ));
   const back = (
     <button type="button" className="battle-back" data-battle-back onClick={goBack} aria-keyshortcuts="Escape">
-      <InputHint pad={useGamepadLegend} back /> Retour
+      <InputHint pad={useGamepadLegend} touch={isTouch} back /> Retour
     </button>
   );
-  const validate = <><InputHint pad={useGamepadLegend} /> Valider</>;
+  const validate = <><InputHint pad={useGamepadLegend} touch={isTouch} /> Valider</>;
 
   return (
     <div className="battle-hud">
@@ -299,15 +303,17 @@ export function BattleHUD({
                       onPointerMove={event => {
                         if (event.pointerType === 'mouse' && document.activeElement !== event.currentTarget) event.currentTarget.focus();
                       }}
-                      onFocus={() => setPreview({ actorId: actor.id, commandId: id })}
+                      onFocus={() => setFocusedCommand({ actorId: actor.id, commandId: id })}
                       onClick={() => chooseMenu(id)}>
                       <span className="battle-command-paper">{commandLabels[id]}</span>
                       <span className="battle-command-emblem" aria-hidden="true">
                         <BattleSeal id={id} />
                       </span>
-                      <span className="battle-command-shortcuts" aria-hidden="true">
-                        {(id !== 'attack' || preferred === id) && (useGamepadLegend ? <span>{binding.gamepadLabel}</span> : <kbd>{binding.key}</kbd>)}
-                      </span>
+                      {(useGamepadLegend || !isTouch) && (
+                        <span className="battle-command-shortcuts" aria-hidden="true">
+                          {(id !== 'attack' || preferred === id) && (useGamepadLegend ? <span>{binding.gamepadLabel}</span> : <kbd>{binding.key}</kbd>)}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -391,7 +397,7 @@ export function BattleHUD({
             <div className="battle-result-actions">
               <button type="button" className="btn-hud btn-hud-accent" data-battle-option
                 onClick={battle.phase === 'victory' ? onContinue : onRetry}>
-                <InputHint pad={useGamepadLegend} /> {battle.phase === 'victory' ? 'Continuer' : 'Réessayer'}
+                <InputHint pad={useGamepadLegend} touch={isTouch} /> {battle.phase === 'victory' ? 'Continuer' : 'Réessayer'}
               </button>
               {battle.phase === 'defeat' && (
                 <button type="button" className="btn-hud" data-battle-option onClick={onExitToTitle}>Menu principal</button>

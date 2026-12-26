@@ -237,6 +237,10 @@ function enterNextPhase(state: AmbushBattleState): AmbushBattleState {
   return { ...state, phase: 'resolving', activeId: null };
 }
 
+function nextRandom(state: number): number {
+  return (Math.imul(state, 1664525) + 1013904223) >>> 0;
+}
+
 export function advanceBattle(state: AmbushBattleState): AmbushBattleState {
   if (state.phase !== 'resolving') return state;
 
@@ -247,8 +251,13 @@ export function advanceBattle(state: AmbushBattleState): AmbushBattleState {
   if (actor.team === 'enemy') {
     const allies = state.combatants.filter(({ team, hp }) => team === 'player' && hp > 0);
     if (allies.length === 0) return enterNextPhase(state);
-    const target = allies[actor.id === 'al-ras-left' ? allies.length - 1 : 0];
-    return resolveAction(state, actor, target, 'attack');
+    let randomState = state.randomState;
+    let target = allies[0];
+    if (allies.length > 1) {
+      randomState = nextRandom(randomState);
+      target = allies[Math.floor((randomState / 2 ** 32) * allies.length)];
+    }
+    return resolveAction({ ...state, randomState }, actor, target, 'attack');
   }
 
   const action = actor.pendingAction;
@@ -308,7 +317,7 @@ function resolveAction(
       break;
     case 'attack':
     case 'ability': {
-      randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;
+      randomState = nextRandom(randomState);
       const evasionPct = Math.max(0, Math.min(25, 5 + (target.agility - actor.agility) * 2));
       if (randomState / 2 ** 32 < evasionPct / 100) {
         kind = 'miss';

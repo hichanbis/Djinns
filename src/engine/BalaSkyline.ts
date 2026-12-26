@@ -130,17 +130,17 @@ export function buildBalaSkyline(): THREE.Group {
     const stitched = mergeGeometries(geometries);
     geometries.forEach((geometry) => geometry.dispose());
     if (!stitched) throw new Error('Impossible de fusionner la géométrie des remparts de Bala');
-    const color = new THREE.Color(tint).lerp(haze, 0.38);
+    const color = new THREE.Color(tint).lerp(haze, 0.56);
     // At 2 km distance the local exponential fog would hide the entire city.
-    // Unified DjinnsCelMaterial with muted aerial tint keeps Bala legible against the azure-gold sky.
+    // Softened aerial-haze DjinnsCelMaterial pairs with the post-process desert mirage shimmer.
     town.add(new THREE.Mesh(
       stitched,
       createDjinnsCelMaterial({
         color,
-        roughness: 0.88,
+        roughness: 0.94,
         fog: false,
-        rimIntensity: 0.16,
-        shadowFloor: 0.32,
+        rimIntensity: 0.08,
+        shadowFloor: 0.56,
       }),
     ));
   }

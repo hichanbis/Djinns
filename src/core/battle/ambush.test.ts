@@ -212,6 +212,24 @@ describe('L’embuscade sur la route de Bala', () => {
     });
   });
 
+  it('chooses enemy targets randomly among living party members rather than always facing opposite', () => {
+    const leaderTargets = new Set<string>();
+    const leftTargets = new Set<string>();
+
+    for (let seed = 1; seed <= 40; seed += 1) {
+      let battle = createAmbushBattle(seed * 7919);
+      battle = advanceBattle(chooseBattleCommand(battle, 'defend'));
+      battle = advanceBattle(chooseBattleCommand(battle, 'defend'));
+      battle = advanceBattle(battle);
+      if (battle.lastAction?.actorId === 'al-ras-leader') leaderTargets.add(battle.lastAction.targetId);
+      battle = advanceBattle(battle);
+      if (battle.lastAction?.actorId === 'al-ras-left') leftTargets.add(battle.lastAction.targetId);
+    }
+
+    expect([...leaderTargets].sort()).toEqual(['cassim', 'mahdi']);
+    expect([...leftTargets].sort()).toEqual(['cassim', 'mahdi']);
+  });
+
   it('can be won with normal attacks, or lost by only guarding', () => {
     function finish(guardOnly: boolean): AmbushBattleState {
       let battle = createAmbushBattle();

@@ -102,7 +102,7 @@
 
 .battle-command {
   position: absolute;
-  top: clamp(4.5rem, calc(var(--command-anchor-y) + var(--command-y)), calc(100% - 2.8rem));
+  top: clamp(max(5.5rem, calc(var(--hud-top) + 5.8em)), calc(var(--command-anchor-y) + var(--command-y)), calc(100% - 2.8rem));
   left: clamp(7.5rem, calc(var(--command-anchor-x) + var(--command-x)), calc(100% - 2.8rem));
   display: flex;
   min-height: 2.75rem;
@@ -655,10 +655,10 @@
 .battle-action {
   position: absolute;
   left: 50%;
-  top: 13%;
+  top: max(12%, calc(var(--hud-top) + 0.5rem));
   transform: translateX(-50%);
   text-align: center;
-  width: min(32em, 46vw);
+  width: min(28em, 42vw);
   animation: battle-reveal .18s ease-out;
 }
 .battle-action strong {
@@ -704,26 +704,32 @@
   background: linear-gradient(90deg, transparent, #101523ea 10% 90%, transparent);
 }
 .battle-target[data-resolving] {
-  top: max(17%, calc(var(--hud-top) + 52px));
-  left: clamp(80%, var(--battle-target-x, 80%), 100% - 8em);
-  font-size: .9em;
+  top: max(19%, calc(var(--hud-top) + 4.4rem));
+  left: auto;
+  right: var(--hud-right);
+  transform: none;
+  width: min(15em, 25vw);
+  font-size: .88em;
 }
 @keyframes battle-reveal { from { opacity: 0; } }
 
 
 @media (min-aspect-ratio: 6/5) and (max-aspect-ratio: 5/3), (orientation: landscape) and (max-width: 1000px) {
   .battle-command--item { --command-y: -17vmin; }
+  .battle-action { width: min(24em, 40vw); }
+  .battle-target[data-resolving] { top: max(22%, calc(var(--hud-top) + 4.6rem)); width: min(14em, 26vw); }
 }
 @media (max-aspect-ratio: 6/5) {
-  .battle-submenu { right: 50%; width: min(94vw, 32em); top: 56%; transform: translate(50%, -50%); }
-  .battle-party { right: 50%; transform: translateX(50%); font-size: clamp(11px, 3.45vw, min(2vh, 3.2vw)); }
+  .battle-hud { --party-font: clamp(11px, 3.45vw, min(2vh, 3.2vw)); }
+  .battle-submenu { right: 50%; width: min(94vw, 32em); top: 52%; transform: translate(50%, -50%); }
+  .battle-party { right: 50%; transform: translateX(50%); font-size: var(--party-font); }
   .battle-controls {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
     gap: .45em;
-    padding-bottom: calc(var(--hud-bottom) + 8.25em);
+    padding-bottom: calc(var(--hud-bottom) + var(--party-font) * 9.8);
   }
   .battle-controls:not([data-targeting]) .battle-target { margin-bottom: max(45px, 2.7em); }
   .battle-controls .battle-chosen, .battle-controls .battle-target {
@@ -732,7 +738,7 @@
     transform: none;
   }
   .battle-action { top: 12%; width: min(90%, 32em); }
-  .battle-target[data-resolving] { top: max(23%, calc(13% + 5.7em)); left: min(65%, 100% - 8em); }
+  .battle-target[data-resolving] { top: max(23%, calc(13% + 5.7em)); right: auto; left: min(65%, 100% - 8em); transform: translateX(-50%); width: 16em; }
   .battle-command--attack { --command-x: -14vmin; --command-y: 6vmin; }
   .battle-command--defend { --command-x: -13vmin; }
   .battle-command--ability { --command-x: -8vmin; }
@@ -743,62 +749,104 @@
   .battle-timeline-order::before { right: -3em; }
   .battle-toolbar { gap: .12em; }
   .battle-toolbar-button { min-width: 2.45rem; min-height: 2.55rem; padding: .2rem; }
-  .battle-command--attack { --command-y: min(4vh, 45vh - 16rem); }
-  .battle-command--ability { --command-y: -19vh; }
-  .battle-command--defend { --command-y: -8vh; }
-  .battle-command--item { --command-y: 1vh; --command-x: 28vw; }
+  .battle-command--attack { --command-y: min(2vh, 41vh - 16.5rem); }
+  .battle-command--ability { --command-y: -21vh; }
+  .battle-command--defend { --command-y: -11vh; }
+  .battle-command--item { --command-y: 0vh; --command-x: 28vw; }
   .battle-command { left: clamp(7rem, calc(var(--command-anchor-x) + var(--command-x)), 100% - 2.8rem); }
   .battle-command--item { left: clamp(2.8rem, calc(var(--command-anchor-x) + var(--command-x)), 100% - 6rem); }
-  .battle-commands { --command-anchor-y: 55%; }
-  .battle-submenu { top: min(64%, 100% - 18em); }
+  .battle-commands { --command-anchor-y: 51%; }
+  .battle-submenu { top: min(56%, 100% - 19em); }
   .battle-action { top: 13%; }
   .battle-timeline { font-size: 2.45vw; }
-  .battle-controls { padding-bottom: calc(var(--hud-bottom) + 7.65em); }
+  .battle-controls { padding-bottom: calc(var(--hud-bottom) + var(--party-font) * 9.5); }
   .battle-chosen { white-space: nowrap; }
   .battle-target { padding-block: 0; }
   .battle-target .battle-target-step { top: 2.6em; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-  .battle-party { font-size: clamp(10px, 1.7vw, 12px); gap: .5em; }
-  .battle-timeline { font-size: 1.4vw; }
-  .battle-commands { --seal-size: 2rem; --command-anchor-y: 55%; }
-  .battle-command { min-height: 40px; }
-  .battle-command--attack { --command-y: 24vmin; }
-  .battle-command--ability { --command-y: -21vmin; --command-x: -9vmin; }
-  .battle-command--defend { --command-y: -3vmin; }
-  .battle-command--item { --command-y: -18vmin; --command-x: 18vmin; }
-  .battle-action { top: 15%; width: 43%; font-size: .92em; }
-  .battle-action strong { width: 100%; }
-  .battle-target[data-resolving] { left: 84%; top: max(17%, calc(var(--hud-top) + 46px)); font-size: .83em; width: 14em; }
-  .battle-hud footer button { min-height: 40px; }
-  .battle-target footer { font-size: .94em; }
-  .battle-submenu { right: var(--hud-right); top: 45%; padding: 1.25em 1em 0; width: min(51vw, 30em); }
-  .battle-options { margin: .55em 0; }
-  .battle-option { padding: .36em .65em; }
-  .battle-submenu p { margin: .45em 0; padding: .25em .6em; }
-  .battle-submenu h2 { font-size: 1.4em; }
-  .battle-crest { bottom: calc(100% + .72em); }
-  .battle-target { top: min(51%, 100% - 16.3em); padding: 0 .4em; }
-  .battle-target .battle-gauge { margin-block: .1em .3em; }
-  .battle-chosen { left: 23%; top: 75%; }
-}
-@media (max-height: 420px) and (orientation: landscape) {
-  .battle-target { left: 61%; top: 54%; }
-  .battle-target footer {
-    position: absolute;
-    top: 25vh;
-    left: calc(50% - 39vw);
-    width: 16em;
-    transform: translateX(-50%);
+  .battle-hud { --unit: clamp(11px, 2.7vh, 14px); }
+  .battle-party { font-size: clamp(9.5px, 1.55vw, 11.5px); gap: .45em; }
+  .battle-timeline { font-size: clamp(8.5px, 1.35vw, 11px); }
+  .battle-toolbar-button { min-width: 2.25rem; min-height: 2.25rem; padding: .2rem .45rem; font-size: .72rem; }
+  .battle-commands { --seal-size: 1.9rem; --command-anchor-y: 59%; }
+  .battle-command {
+    min-height: 36px;
+    top: clamp(calc(var(--hud-top) + 5.8em), calc(var(--command-anchor-y) + var(--command-y)), calc(100% - 2.2rem));
   }
-  .battle-chosen { left: 22%; top: 70%; }
-  .battle-toolbar-button { min-width: 38px; min-height: 38px; }
-}
-@media (max-height: 350px) and (orientation: landscape) {
-  .battle-hud { --unit: 11px; }
-  .battle-submenu { right: 9vw; top: 44%; width: 53vw; }
+  .battle-command--attack { --command-y: 25vh; --command-x: -18vmin; }
+  .battle-command--ability { --command-y: -17vh; --command-x: -9vmin; }
+  .battle-command--defend { --command-y: 3vh; --command-x: -18vmin; }
+  .battle-command--item { --command-y: -14vh; --command-x: 16vmin; }
+  .battle-action { top: max(12%, calc(var(--hud-top) + .35rem)); width: 40%; font-size: .88em; }
+  .battle-action strong { width: 100%; }
+  .battle-target[data-resolving] {
+    left: auto;
+    right: var(--hud-right);
+    top: calc(var(--hud-top) + 2.75rem);
+    transform: none;
+    font-size: .82em;
+    width: min(14em, 28vw);
+  }
+  .battle-hud footer button { min-height: 36px; }
+  .battle-target footer { font-size: .92em; margin-top: .15em; }
+  .battle-submenu {
+    left: var(--hud-left);
+    right: auto;
+    top: calc(var(--hud-top) + 5.6em);
+    transform: none;
+    padding: 1.25em .95em 0;
+    width: min(46vw, 25em);
+    max-height: calc(100% - var(--hud-top) - var(--hud-bottom) - 6em);
+    overflow-y: auto;
+  }
   .battle-submenu .battle-crest { display: none; }
-  .battle-target { top: 55%; }
+  .battle-options { margin: .45em 0; }
+  .battle-option { padding: .34em .6em; }
+  .battle-submenu p { margin: .35em 0; padding: .25em .55em; font-size: .88em; }
+  .battle-submenu h2 { position: relative; top: auto; left: auto; transform: none; display: inline-block; margin-bottom: .35em; font-size: 1.25em; }
+  .battle-target {
+    left: auto;
+    right: var(--hud-right);
+    top: calc(var(--hud-top) + 2.75rem);
+    transform: none;
+    width: min(15.5em, 34vw);
+    padding: .25em .5em;
+  }
+  .battle-target .battle-gauge { margin: .2em 1.2em .35em; }
+  .battle-target .battle-target-step { top: 2.35em; width: 2em; height: 2em; }
+  .battle-chosen {
+    left: var(--hud-left);
+    top: calc(var(--hud-top) + 6.4em);
+    transform: none;
+    max-width: 44vw;
+  }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  .battle-hud { --unit: 10.5px; }
+  .battle-party { font-size: 9px; }
+  .battle-commands { --seal-size: 1.7rem; --command-anchor-y: 61%; }
+  .battle-command--ability { --command-y: -15vh; }
+  .battle-command--defend { --command-y: 5vh; }
+  .battle-command--attack { --command-y: 26vh; }
+  .battle-action { top: calc(var(--hud-top) + 3.4rem); width: 38%; }
+  .battle-submenu { width: min(47vw, 24em); top: calc(var(--hud-top) + 5.1em); }
+  .battle-target { top: calc(var(--hud-top) + 2.55rem); width: min(14.5em, 35vw); }
+}
+@media (pointer: coarse) {
+  .battle-command-shortcuts kbd,
+  .battle-hud footer kbd:not(.battle-pad),
+  .battle-result kbd:not(.battle-pad) {
+    display: none;
+  }
+}
+:root[data-input-mode='touch'] .battle-command-shortcuts kbd,
+:root[data-input-mode='touch'] .battle-hud footer kbd:not(.battle-pad),
+:root[data-input-mode='touch'] .battle-result kbd:not(.battle-pad),
+.game-viewport[data-input-mode='touch'] .battle-command-shortcuts kbd,
+.game-viewport[data-input-mode='touch'] .battle-hud footer kbd:not(.battle-pad),
+.game-viewport[data-input-mode='touch'] .battle-result kbd:not(.battle-pad) {
+  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .battle-hud * { transition: none; animation: none; }

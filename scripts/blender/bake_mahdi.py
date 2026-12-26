@@ -57,6 +57,7 @@ from djinns_rig_pipeline import (
     import_prepared_prop,
     load_mocap_take,
     make_relaxed_hand_pose,
+    make_thumbs_up_hand_pose,
     seat_handle,
     make_weapon_grip_pose,
     measure_sole_floor,
@@ -83,6 +84,7 @@ MAHDI_DRAW_FBX = MIXAMO_DIR / "mahdi/Standing Idle To Fight Idle (1).fbx"
 
 ROKOKO_GOODCOP = ROKOKO_ROOT / r"RokokoTVContest_MocapAssets\DETECTIVE SHOW\MIXAMO\Interogation_GoodCop_mixamo.fbx"
 ROKOKO_SHRUGGING = ROKOKO_ROOT / r"RokokoTVContest_MocapAssets\ClassicTV_Shots\Mixamo\Shrugging_mixamo.fbx"
+ROKOKO_SITCOM = ROKOKO_ROOT / r"RokokoTVContest_MocapAssets\ClassicTV_Shots\Mixamo\SitcomIntroShots_mixamo.fbx"
 ROKOKO_LAWYER = ROKOKO_ROOT / r"RokokoTVContest_MocapAssets\COURTROOM\MIXAMO\Lawyer_01_mixamo.fbx"
 ROKOKO_STOMACH = ROKOKO_ROOT / r"RokokoTVContest_MocapAssets\Illness\Mixamo\StomacheIssue_mixamo.fbx"
 
@@ -732,6 +734,7 @@ def main() -> None:
     seat_handle(rig, sword, "Right", 0.031, 0.018)
     relaxed_fingers = make_relaxed_hand_pose(rig, rest_pose, curl_rad=0.22)
     weapon_fingers = make_weapon_grip_pose(rig, rest_pose, sides=("Right",))
+    thumbs_up_fingers = make_thumbs_up_hand_pose(rig, rest_pose, sides=("Right",))
 
     # 6. Locomotion mocap (100% dynamic Mixamo)
     idle_raw = load_mocap_take(
@@ -812,6 +815,24 @@ def main() -> None:
     )
     talk_emph = stabilize_pelvis_and_feet(
         rig, body, apply_finger_grip(talk_emph_raw, relaxed_fingers), soles, cyclic=True, lock_stationary_feet=True,
+    )
+
+    # Relief thumbs-up from Rokoko SitcomIntroShots (frames 1192..1254: casual raised right-hand approval)
+    thumbs_raw = load_mocap_take(
+        ROKOKO_SITCOM, rig, fps=FPS, subwindow=(1192, 1254), intervals=66, is_rokoko=True, unyaw=True,
+    )
+    thumbs_left_rel = apply_finger_grip(thumbs_raw, relaxed_fingers, sides=("Left",))
+    thumbs_right_up = apply_finger_grip(thumbs_left_rel, thumbs_up_fingers, sides=("Right",))
+    thumbs_right_rel = apply_finger_grip(thumbs_left_rel, relaxed_fingers, sides=("Right",))
+    thumbs_blended = [
+        thumbs_right_rel[i].blend(
+            thumbs_right_up[i],
+            ease((i / 66.0) / 0.22) * (1.0 - ease(((i / 66.0) - 0.72) / 0.20)),
+        )
+        for i in range(len(thumbs_raw))
+    ]
+    talk_thumbs_up = stabilize_pelvis_and_feet(
+        rig, body, thumbs_blended, soles, cyclic=False, lock_stationary_feet=True,
     )
 
     # 8. Combat mocap (100% dynamic Mixamo, zero 40%/60% statue dilution)
@@ -974,6 +995,7 @@ def main() -> None:
         ("TalkUpbeat", talk_upbeat, True, None),
         ("TalkShrug", talk_shrug, True, None),
         ("TalkEmphatic", talk_emph, True, None),
+        ("TalkThumbsUp", talk_thumbs_up, False, None),
         ("DrawWeapon", draw_weapon, False, None),
         ("BattleIdle", battle_idle, True, None),
         ("FocusLoop", focus_loop, True, None),
@@ -1038,7 +1060,7 @@ def main() -> None:
         required_clips=(
             "Idle", "IdleVariant", "Walk", "WalkStart", "WalkStop",
             "Run", "RunStart", "RunStop", "TurnLeft90", "TurnRight90",
-            "TalkCalm", "Talk", "TalkUpbeat", "TalkShrug", "TalkEmphatic",
+            "TalkCalm", "Talk", "TalkUpbeat", "TalkShrug", "TalkEmphatic", "TalkThumbsUp",
             "DrawWeapon", "BattleIdle", "FocusLoop",
             "DashIn", "BattleAdvance", "LeapBack", "BattleRetreat",
             "Attack", "Guard", "Brace", "Block", "Dodge", "Hit",

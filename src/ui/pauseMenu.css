@@ -136,3 +136,9 @@
   .pm footer span { display: none }
   .pm footer button { padding: 2.5cqw 4cqw }
 }
+@media (pointer: coarse) {
+  .pm .pm-key-hint { display: none }
+}
+:root[data-input-mode='touch'] .pm .pm-key-hint {
+  display: none;
+}

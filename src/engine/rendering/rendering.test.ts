@@ -331,6 +331,9 @@ describe('DjinnsPostPipeline & modelLoader cel conversion', () => {
     expect(desktop.bloomPass.threshold).toBeCloseTo(0.92, 5);
     expect(desktop.creaseAoPass.material.fragmentShader).toContain('SAMPLE_COUNT = 8');
     expect(mobile.creaseAoPass.material.fragmentShader).toContain('SAMPLE_COUNT = 4');
+    expect(desktop.creaseAoPass.material.uniforms.uMirageStrength.value).toBeCloseTo(1.0, 5);
+    expect(desktop.creaseAoPass.material.fragmentShader).toContain('uMirageStrength');
+    expect(desktop.creaseAoPass.material.fragmentShader).toContain('uMirageHazeColor');
 
     desktop.dispose();
     mobile.dispose();

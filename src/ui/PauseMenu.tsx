@@ -6,6 +6,7 @@ import {
   type Hero, type Management, type Slot,
 } from '../core/party/management';
 import { platformStorage } from '../platform/storage';
+import { useInputMode } from '../platform/inputMode';
 import './pauseMenu.css';
 
 interface PauseProps { scene: Pick<DesertScene, 'checkpoint' | 'restoreCheckpoint'>; preview: boolean; onClose: () => void; muted?: boolean; onToggleSound?: () => void }
@@ -32,6 +33,7 @@ function Status({ hero, state }: { hero: Hero; state: Management }) {
 }
 
 export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: PauseProps) {
+  const isTouch = useInputMode() === 'touch';
   const [state, setState] = useState(() => session ?? createManagement(preview));
   const [tab, setTab] = useState(0);
   const [main, setMain] = useState(true);
@@ -209,11 +211,11 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
       </> : <>
         <div className={'pm-art pm-' + hero + (linked?.id === 'silat' && hero === 0 ? ' pm-wind' : '')} />
         <header>
-          <button onClick={() => select(tab - 1)} aria-label="Menu précédent">‹ <small>L1 / Q</small></button>
+          <button onClick={() => select(tab - 1)} aria-label="Menu précédent">‹ {!isTouch && <small className="pm-key-hint">L1 / Q</small>}</button>
           <h2>{tabs[currentTab]}</h2>
-          <button onClick={() => select(tab + 1)} aria-label="Menu suivant"><small>R1 / E</small> ›</button>
+          <button onClick={() => select(tab + 1)} aria-label="Menu suivant">{!isTouch && <small className="pm-key-hint">R1 / E</small>} ›</button>
           {heroes.map((name, i) => <button key={name} aria-pressed={hero === i} onClick={() => changeHero(i as Hero)}>
-            {name} <small>{i + 1} / {i ? 'R2' : 'L2'}</small>
+            {name} {!isTouch && <small className="pm-key-hint">{i + 1} / {i ? 'R2' : 'L2'}</small>}
           </button>)}
         </header>
         <div className="pm-details">
@@ -236,10 +238,14 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
         <Status state={state} hero={hero}/>
       </>}
       <footer>
-        <span>{main ? '↑ ↓　Choisir　　 ↵　Valider' : 'Eau　›　Feu　›　Vent　›　Terre　›　Eau'}</span>
+        {(!main || !isTouch) && (
+          <span className={main ? 'pm-key-hint' : undefined}>
+            {main ? '↑ ↓　Choisir　　 ↵　Valider' : 'Eau　›　Feu　›　Vent　›　Terre　›　Eau'}
+          </span>
+        )}
         {!main && currentTab === 2 && state.preview && drawer === null && loadout[slot] &&
-          <button onClick={remove}>Suppr · Retirer</button>}
-        <button onClick={back}>Esc · {main ? 'Reprendre' : 'Retour'}</button>
+          <button onClick={remove}>{!isTouch && <span className="pm-key-hint">Suppr · </span>}Retirer</button>}
+        <button onClick={back}>{!isTouch && <span className="pm-key-hint">Esc · </span>}{main ? 'Reprendre' : 'Retour'}</button>
       </footer>
     </div>
   </div>;

@@ -543,9 +543,23 @@ body,
 }
 
 @media (pointer: coarse) {
-  .opening-dialogue .hud-key {
+  .opening-dialogue .hud-key,
+  .road-guide span,
+  .road-menu kbd,
+  .road-marker kbd {
     display: none;
   }
+}
+
+:root[data-input-mode='touch'] .opening-dialogue .hud-key,
+:root[data-input-mode='touch'] .road-guide span,
+:root[data-input-mode='touch'] .road-menu kbd,
+:root[data-input-mode='touch'] .road-marker kbd,
+.game-viewport[data-input-mode='touch'] .opening-dialogue .hud-key,
+.game-viewport[data-input-mode='touch'] .road-guide span,
+.game-viewport[data-input-mode='touch'] .road-menu kbd,
+.game-viewport[data-input-mode='touch'] .road-marker kbd {
+  display: none;
 }
 
 @media (orientation: landscape) and (max-height: 29rem) {
@@ -599,7 +613,7 @@ body,
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  padding-top: clamp(1rem, 4vh, 3rem);
+  padding-top: clamp(0.45rem, 1.8vh, 1.4rem);
   pointer-events: none;
   text-align: center;
   animation: cinematicTitleFadeIn 1.15s ease-in-out both;
@@ -607,8 +621,8 @@ body,
 
 .cinematic-title-logo-img {
   display: block;
-  width: clamp(240px, 38vw, 480px);
-  max-width: min(86vw, 58vh);
+  width: clamp(220px, 34vw, 430px);
+  max-width: min(82vw, 44vh);
   height: auto;
   filter: drop-shadow(0 8px 28px rgba(10, 12, 24, 0.65));
   user-select: none;

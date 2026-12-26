@@ -1614,6 +1614,34 @@ def make_weapon_grip_pose(rig, base_pose, sides=("Right",)):
     return _pose_digits(rig, base_pose, sides, weapon=True)
 
 
+def make_thumbs_up_hand_pose(rig, base_pose, sides=("Right",)):
+    """Curl Index/Middle/Ring/Pinky cleanly into a fist and extend Thumb straight out."""
+    pose = base_pose.copy()
+    for _, side, sign in SIDES:
+        if side not in sides:
+            continue
+        hinge, forward, inward = _palm_axes(rig, side, sign)
+        thumb_side = -hinge * sign
+        hand = rig.data.bones[mixamo(side + "Hand")]
+        hand_delta = pose.rotations[hand.name] @ hand.matrix_local.to_quaternion().inverted()
+        fist = (76, 152, 212)
+        for digit in ("Index", "Middle", "Ring", "Pinky"):
+            for segment in (1, 2, 3):
+                bone = rig.data.bones[mixamo(f"{side}Hand{digit}{segment}")]
+                direction = bone.tail_local - bone.head_local
+                rest = math.atan2(direction.dot(inward), direction.dot(forward))
+                angle = math.radians(fist[segment - 1])
+                pose.rotations[bone.name] = hand_delta @ Quaternion(hinge, angle - rest) @ bone.matrix_local.to_quaternion()
+        desired_thumb = (thumb_side * 0.94 + forward * 0.28 - inward * 0.14).normalized()
+        for segment, slight in ((1, 0.0), (2, 0.04), (3, 0.08)):
+            bone = rig.data.bones[mixamo(f"{side}HandThumb{segment}")]
+            rest_dir = (bone.tail_local - bone.head_local).normalized()
+            goal = (desired_thumb - inward * slight).normalized()
+            dq = rest_dir.rotation_difference(goal)
+            pose.rotations[bone.name] = hand_delta @ dq @ bone.matrix_local.to_quaternion()
+    return pose
+
+
 def build_start_transition(idle_pose: PoseSample, cycle: list[PoseSample], intervals: int = 16) -> list[PoseSample]:
     """Blend smoothly from stationary idle_pose into the first stride of cycle."""
     out: list[PoseSample] = []

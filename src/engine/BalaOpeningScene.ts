@@ -222,7 +222,7 @@ export class BalaOpeningScene {
     } else if (beat === 'dry-reply') {
       mahdi.animator.play('cinematic', 'TalkShrug', { once: true });
     } else if (beat === 'relief') {
-      this.direct.play(mahdi, 'Talk', 0);
+      mahdi.animator.play('cinematic', 'TalkThumbsUp', { once: true });
     } else {
       mahdi.animator.play('cinematic', 'Listening');
     }

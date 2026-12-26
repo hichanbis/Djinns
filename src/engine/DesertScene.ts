@@ -147,6 +147,7 @@ export class DesertScene {
     this.container.appendChild(this.renderer.domElement);
     this.postPipeline = new DjinnsPostPipeline(this.renderer, this.scene, this.camera, {
       compactRendering: this.compactRendering,
+      reducedMotion: this.reduceMotion,
     });
 
     this.setupLights();
@@ -264,7 +265,7 @@ export class DesertScene {
     const [environment, cassim, mahdi] = await Promise.allSettled([
       loadEnvironment('./models/bala-road.glb?v=3'),
       loadCelModel('./models/cassim-mixamo.glb?v=8'),
-      loadCelModel('./models/mahdi-mixamo.glb?v=5'),
+      loadCelModel('./models/mahdi-mixamo.glb?v=6'),
     ]);
 
     if (this.disposed || environment.status === 'rejected' || cassim.status === 'rejected' || mahdi.status === 'rejected') {

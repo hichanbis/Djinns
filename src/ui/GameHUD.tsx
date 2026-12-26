@@ -1,4 +1,5 @@
 import type { OpeningState } from '../core/exploration/opening';
+import { useInputMode } from '../platform/inputMode';
 
 interface GameHUDProps {
   sceneStatus: 'loading' | 'ready' | 'error';
@@ -25,6 +26,7 @@ export function GameHUD({
   onReplay,
   onExitToTitle,
 }: GameHUDProps) {
+  const isTouch = useInputMode() === 'touch';
   const loadFailed = sceneStatus === 'error';
   const complete = sceneStatus === 'ready' && phase === 'complete';
   const soundToggle = (
@@ -111,7 +113,7 @@ export function GameHUD({
               onClick={() => { if (readyToAdvance) onInteract(); }}
             >
               Continuer
-              <kbd className="hud-key" aria-hidden="true">E</kbd>
+              {!isTouch && <kbd className="hud-key" aria-hidden="true">E</kbd>}
             </button>
           )}
         </section>

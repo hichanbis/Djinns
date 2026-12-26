@@ -164,9 +164,9 @@ export class BalaWoundCamera {
       case 'title-card': {
         shot = beat === 'departure' ? 'piste-de-bala' : 'logo-titre';
         const lift = beat === 'title-card' ? 1 : smoothstep(time, 1, 3);
-        // World-space frame held for the last three seconds and throughout the title.
-        this.lens.set(0.55, 4.65, -9.1 + 3.45 * this.portrait);
-        this.aim.set(0.58, 3.97, -36);
+        // Elevated wide crane frame held for the last three seconds and throughout the title.
+        this.lens.set(0.55, 5.95, -9.1 + 3.45 * this.portrait);
+        this.aim.set(0.58, 4.04, -36);
         this.fov = 43 + this.portrait * 9;
         if (lift < 1) {
           this.anchor.copy(journey.mount.position);
@@ -174,7 +174,7 @@ export class BalaWoundCamera {
           this.second.copy(this.lens);
           this.lens.copy(this.anchor);
           this.lens.x += this.reducedMotion ? -0.75 : lerp(-2.25, -1.6, this.portrait);
-          this.lens.y += 1.08;
+          this.lens.y += 1.25;
           this.lens.z += 6.4 + 3.45 * this.portrait;
           // Ease forward speed to zero as the boom swings behind the riders.
           const coast = Math.max(0, time - 1) / 2;

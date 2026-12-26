@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { movementTarget } from '../core/exploration/locomotion';
 import type { DesertScene } from '../engine/DesertScene';
+import { useInputMode } from '../platform/inputMode';
 import { TouchMovement } from './TouchMovement';
 
 interface RoadProps {
@@ -12,6 +13,7 @@ interface RoadProps {
 
 export function RoadHUD({ scene, nearby, onMenu, intro }: RoadProps) {
   const [reading, setReading] = useState(false);
+  const isTouch = useInputMode() === 'touch';
   const keys = useRef(new Set<string>()).current;
   const touch = useRef({ x: 0, z: 0 });
   const drag = useCallback((x: number, z: number) => { touch.current = { x, z }; }, []);
@@ -74,16 +76,16 @@ export function RoadHUD({ scene, nearby, onMenu, intro }: RoadProps) {
   return <>
     {!reading && <TouchMovement onMovement={drag} />}
     {!intro && <>
-      <button className="btn-hud road-menu" onClick={onMenu} aria-keyshortcuts="Tab M">Gestion <kbd>Tab</kbd></button>
+      <button className="btn-hud road-menu" onClick={onMenu} aria-keyshortcuts="Tab M">Gestion {!isTouch && <kbd>Tab</kbd>}</button>
       <div className="road-guide">
         <small>Route de Bala</small>
         <strong>Rejoindre la halte</strong>
-        <span>Flèches · ZQSD / WASD　 Maj pour marcher</span>
+        {!isTouch && <span>Flèches · ZQSD / WASD　 Maj pour marcher</span>}
       </div>
     </>}
     {nearby && <section className="road-marker" aria-live="polite">
       {reading && <><h2>Borne de Bala</h2><p>La flèche gravée indique Bala, au-delà du défilé. La piste continue jusqu’aux acacias.</p></>}
-      <button className="btn-hud" onClick={examine}>{reading ? 'Reprendre la route' : 'Examiner la borne'} <kbd>E</kbd></button>
+      <button className="btn-hud" onClick={examine}>{reading ? 'Reprendre la route' : 'Examiner la borne'} {!isTouch && <kbd>E</kbd>}</button>
     </section>}
   </>;
 }

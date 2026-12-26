@@ -5,6 +5,7 @@ import { advanceBattle, chooseBattleCommand, createAmbushBattle, type BattleComm
 import { advanceOpening, getOpeningLine, startOpening, type StartMode, scene11Timeline, scene12Timeline, type Scene11Beat, type Scene12Beat } from './core/exploration/opening';
 import { DesertScene, type SceneStatus } from './engine/DesertScene';
 import { GameAudio } from './platform/audio';
+import { useInputMode } from './platform/inputMode';
 import { BattleHUD } from './ui/BattleHUD';
 import { BattleSmoke } from './ui/BattleSmoke';
 import { GameHUD } from './ui/GameHUD';
@@ -12,6 +13,7 @@ import { TitleScreen } from './ui/TitleScreen';
 
 const BATTLE_STEP_MS = 105;
 type BattleTransition = 'enter' | 'retry' | 'leave';
+const createRandomAmbushBattle = () => createAmbushBattle(Math.floor(Math.random() * 0x100000000));
 
 export function App() {
   const [screen, setScreen] = useState<'title' | StartMode>('title');
@@ -71,7 +73,8 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading');
   const [advanceableBeat, setAdvanceableBeat] = useState<Scene11Beat | Scene12Beat | null>(null);
   const [transition, setTransition] = useState<BattleTransition | null>(null);
-  const [battle, setBattle] = useState(createAmbushBattle);
+  const inputMode = useInputMode();
+  const [battle, setBattle] = useState(createRandomAmbushBattle);
   const [impactedSequence, setImpactedSequence] = useState(0);
   const [presentedSequence, setPresentedSequence] = useState(0);
   const [highlightedTarget, setHighlightedTarget] = useState<string | null>(null);
@@ -197,7 +200,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
       advance({ type: 'cinematic-beat-finished', beat: 'battle-transition' });
       return;
     }
-    setBattle(createAmbushBattle());
+    setBattle(createRandomAmbushBattle());
     setImpactedSequence(0);
     setPresentedSequence(0);
     setHighlightedTarget(null);
@@ -226,7 +229,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
 
   return (
     <main className="game-viewport" ref={viewportRef} aria-label="Route de Bala"
-      data-phase={opening.phase} data-beat={playedBeat} data-scene-status={sceneStatus}>
+      data-phase={opening.phase} data-beat={playedBeat} data-scene-status={sceneStatus} data-input-mode={inputMode}>
       <div ref={canvasHostRef} className="canvas-host" />
       {sceneStatus === 'ready' && (opening.phase === 'intro' || opening.phase === 'exploration') && sceneRef.current && (
         menu ? <PauseMenu scene={sceneRef.current} preview={mode === 'exploration'} onClose={hideMenu} muted={muted} onToggleSound={onToggleSound} />
