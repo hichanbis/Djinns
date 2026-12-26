@@ -19,6 +19,10 @@ const musicGainByTrack: Record<MusicTrack, number> = {
   battle: 0.24,
 };
 
+const MUSIC_FADE_IN_TAU = 0.38;
+const MUSIC_FADE_OUT_TAU = 0.28;
+const MUSIC_FADE_OUT_STOP_MS = 1200;
+
 const fieldRecordings = {
   wind: 'bala-wind.mp3', camel: 'camel.wav', exhale: 'exhale.wav',
   cloth: 'cloth.wav', rustle: 'rustle.wav',
@@ -59,10 +63,16 @@ export function blendWindSeam(samples: Float32Array, overlap: number): void {
   }
 }
 
+interface MusicChannel {
+  element: HTMLAudioElement;
+  gain: GainNode;
+  fadingOut: boolean;
+  stopTimer?: ReturnType<typeof setTimeout>;
+}
+
 interface AudioMix {
   context: AudioContext;
-  music: HTMLAudioElement;
-  musicGain: GainNode;
+  music: Partial<Record<MusicTrack, MusicChannel>>;
   footsteps: AudioBuffer[];
   breath: AudioBuffer;
   recordings: Partial<Record<Recording, AudioBuffer>>;
@@ -74,7 +84,6 @@ export class GameAudio {
   private active = false;
   private mix: AudioMix | null = null;
   private track: MusicTrack = 'exploration';
-  private loadedTrack: MusicTrack | null = null;
   private hoof = 0;
   private strike = 0;
   private cloth = false;
@@ -90,10 +99,15 @@ export class GameAudio {
   }
 
   public setMusicTrack(track: MusicTrack): void {
-    if (this.track === track && (!this.mix || this.loadedTrack === track)) return;
+    if (this.track === track) return;
+    const previous = this.track;
     this.track = track;
     if (!this.mix) return;
-    this.loadMusicTrack(this.mix, track);
+    if (this.active && !this.soundMuted && !document.hidden) {
+      this.fadeOutTrack(this.mix, previous);
+    } else {
+      this.silenceTrack(this.mix, previous, true);
+    }
     this.syncPlayback();
   }
 
@@ -113,7 +127,11 @@ export class GameAudio {
     window.removeEventListener('pointerdown', this.syncPlayback, true);
     window.removeEventListener('keydown', this.syncPlayback, true);
     this.syncPlayback();
-    if (this.mix?.music.readyState) this.mix.music.currentTime = 0;
+    if (this.mix) {
+      for (const channel of Object.values(this.mix.music)) {
+        if (channel?.element.readyState) channel.element.currentTime = 0;
+      }
+    }
   }
 
   public setMuted(muted: boolean): void {
@@ -222,9 +240,10 @@ export class GameAudio {
   private syncPlayback = (): void => {
     if (!this.active || this.soundMuted || document.hidden) {
       if (!this.mix) return;
-      const { context, music, musicGain, effects } = this.mix;
-      musicGain.gain.setValueAtTime(0, context.currentTime);
-      music.pause();
+      const { effects } = this.mix;
+      for (const track of Object.keys(this.mix.music) as MusicTrack[]) {
+        this.silenceTrack(this.mix, track, false);
+      }
       this.mix.wind?.stop();
       this.mix.wind = undefined;
       for (const effect of effects) effect.stop();
@@ -234,44 +253,85 @@ export class GameAudio {
 
     const mix = this.mix ?? this.createMix();
     if (!mix) return;
-    if (this.loadedTrack !== this.track) this.loadMusicTrack(mix, this.track);
-    const { context, music, musicGain } = mix;
+    const { context } = mix;
     if (context.state !== 'running') void context.resume().catch(() => undefined);
     this.startWind(mix);
-    if (music.paused) {
-      musicGain.gain.setTargetAtTime(musicGainByTrack[this.track], context.currentTime, 0.3);
+    const channel = this.getMusicChannel(mix, this.track);
+    this.clearStopTimer(channel);
+    const now = context.currentTime ?? 0;
+    if (channel.element.paused) {
+      channel.fadingOut = false;
+      channel.gain.gain.cancelScheduledValues?.(now);
+      channel.gain.gain.setValueAtTime(0, now);
+      channel.gain.gain.setTargetAtTime(musicGainByTrack[this.track], now, MUSIC_FADE_IN_TAU);
       // The first play request must stay in the gesture handler for mobile browsers.
-      void music.play().catch(() => undefined);
+      void channel.element.play().catch(() => undefined);
+    } else if (channel.fadingOut) {
+      channel.fadingOut = false;
+      channel.gain.gain.cancelScheduledValues?.(now);
+      channel.gain.gain.setTargetAtTime(musicGainByTrack[this.track], now, MUSIC_FADE_IN_TAU);
     }
   };
 
-  private loadMusicTrack(mix: AudioMix, track: MusicTrack): void {
-    const { context, music, musicGain } = mix;
-    musicGain.gain.setValueAtTime(0, context.currentTime);
-    music.pause();
-    music.src = `${audioDirectory}${musicFiles[track]}`;
-    if (music.readyState) music.currentTime = 0;
-    this.loadedTrack = track;
+  private getMusicChannel(mix: AudioMix, track: MusicTrack): MusicChannel {
+    const existing = mix.music[track];
+    if (existing) return existing;
+    const element = new Audio();
+    element.preload = 'none';
+    element.loop = true;
+    element.src = `${audioDirectory}${musicFiles[track]}`;
+    const gain = mix.context.createGain();
+    gain.gain.value = 0;
+    mix.context.createMediaElementSource(element).connect(gain);
+    gain.connect(mix.context.destination);
+    const channel: MusicChannel = { element, gain, fadingOut: false };
+    mix.music[track] = channel;
+    return channel;
+  }
+
+  private clearStopTimer(channel: MusicChannel): void {
+    if (channel.stopTimer !== undefined) {
+      clearTimeout(channel.stopTimer);
+      channel.stopTimer = undefined;
+    }
+  }
+
+  private fadeOutTrack(mix: AudioMix, track: MusicTrack): void {
+    const channel = mix.music[track];
+    if (!channel || channel.element.paused) return;
+    this.clearStopTimer(channel);
+    channel.fadingOut = true;
+    const now = mix.context.currentTime ?? 0;
+    channel.gain.gain.cancelScheduledValues?.(now);
+    channel.gain.gain.setTargetAtTime(0, now, MUSIC_FADE_OUT_TAU);
+    channel.stopTimer = setTimeout(() => {
+      channel.stopTimer = undefined;
+      if (this.track === track) return;
+      this.silenceTrack(mix, track, true);
+    }, MUSIC_FADE_OUT_STOP_MS);
+  }
+
+  private silenceTrack(mix: AudioMix, track: MusicTrack, resetTime: boolean): void {
+    const channel = mix.music[track];
+    if (!channel) return;
+    this.clearStopTimer(channel);
+    channel.fadingOut = false;
+    const now = mix.context.currentTime ?? 0;
+    channel.gain.gain.cancelScheduledValues?.(now);
+    channel.gain.gain.setValueAtTime(0, now);
+    channel.element.pause();
+    if (resetTime && channel.element.readyState) channel.element.currentTime = 0;
   }
 
   private createMix(): AudioMix | null {
     if (typeof AudioContext === 'undefined') return null;
     try {
       const context = new AudioContext();
-      const music = new Audio();
-      music.preload = 'none';
-      music.loop = true;
-      music.src = `${audioDirectory}${musicFiles[this.track]}`;
-      this.loadedTrack = this.track;
-      const musicGain = context.createGain();
-      musicGain.gain.value = 0;
-      context.createMediaElementSource(music).connect(musicGain);
-      musicGain.connect(context.destination);
-
       const mix: AudioMix = {
-        context, music, musicGain, footsteps: [], recordings: {},
+        context, music: {}, footsteps: [], recordings: {},
         breath: this.createBreath(context), effects: new Set(),
       };
+      this.getMusicChannel(mix, this.track);
       this.mix = mix;
       for (const key of Object.keys(fieldRecordings) as Recording[]) {
         void this.loadSound(context, fieldRecordings[key]).then(buffer => {

@@ -155,8 +155,15 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
   }, [opening.phase, cinematicBeat, aftermathBeat, transition]);
 
   useEffect(() => {
-    audio.setMusicTrack(opening.phase === 'battle' ? 'battle' : 'exploration');
-  }, [audio, opening.phase]);
+    const targetTrack = transition === 'enter'
+      ? 'battle'
+      : transition === 'leave'
+        ? 'exploration'
+        : opening.phase === 'battle'
+          ? 'battle'
+          : 'exploration';
+    audio.setMusicTrack(targetTrack);
+  }, [audio, opening.phase, transition]);
 
   useEffect(() => {
     if (!playedBeat || minimumSeconds === undefined || sceneStatus !== 'ready' || transition) return;

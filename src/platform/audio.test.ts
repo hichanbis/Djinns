@@ -67,11 +67,13 @@ it('starts only one wind bed and silences it on mute, hidden tabs and return to 
   audio.start();
   await vi.waitFor(() => expect(playing.size).toBe(1));
   expect(musicElements[0]?.src).toContain('exploration-desert-avant-bala.mp3');
+  expect(musicElements[0]?.paused).toBe(false);
   audio.setMusicTrack('battle');
-  expect(musicElements[0]?.src).toContain('battle-sabre-et-basse.mp3');
+  expect(musicElements[1]?.src).toContain('battle-sabre-et-basse.mp3');
+  expect(musicElements[1]?.paused).toBe(false);
   expect(musicElements[0]?.paused).toBe(false);
   audio.setMusicTrack('exploration');
-  expect(musicElements[0]?.src).toContain('exploration-desert-avant-bala.mp3');
+  expect(musicElements[0]?.paused).toBe(false);
   audio.start();
   expect(playing.size).toBe(1);
   audio.playBattleUi('confirm');
@@ -136,4 +138,78 @@ it('starts directly with the battle track when selected before playback starts',
   expect(audio.currentTrack).toBe('battle');
   expect(srcs).toEqual([expect.stringContaining('battle-sabre-et-basse.mp3')]);
   audio.stop();
+});
+
+it('crossfades between exploration and battle tracks and pauses the outgoing track after fade-out', () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+    vi.stubGlobal('window', new EventTarget());
+    const musicGainNodes: { setTargetAtTime: ReturnType<typeof vi.fn>; setValueAtTime: ReturnType<typeof vi.fn>; cancelScheduledValues: ReturnType<typeof vi.fn> }[] = [];
+    class Node {
+      gain = { value: 0, setTargetAtTime: vi.fn(), setValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() };
+      connect() { return this; }
+    }
+    vi.stubGlobal('AudioContext', class {
+      currentTime = 1;
+      sampleRate = 100;
+      state = 'running';
+      createBuffer() { return { duration: 1, numberOfChannels: 1, sampleRate: 100, getChannelData: () => new Float32Array(100) }; }
+      async decodeAudioData() { return this.createBuffer(); }
+      createGain() {
+        const node = new Node();
+        musicGainNodes.push(node.gain);
+        return node;
+      }
+      createMediaElementSource() { return new Node(); }
+    });
+    const elements: { src: string; paused: boolean; readyState: number; currentTime: number; pause: ReturnType<typeof vi.fn>; play: ReturnType<typeof vi.fn> }[] = [];
+    vi.stubGlobal('Audio', class {
+      src = '';
+      paused = true;
+      readyState = 4;
+      currentTime = 12;
+      pause = vi.fn(() => { this.paused = true; });
+      play = vi.fn(async () => { this.paused = false; });
+      constructor() { elements.push(this); }
+    });
+    vi.stubGlobal('fetch', async () => ({ ok: false }));
+
+    const audio = new GameAudio();
+    audio.start();
+    expect(elements).toHaveLength(1);
+    expect(elements[0].src).toContain('exploration-desert-avant-bala.mp3');
+    expect(elements[0].paused).toBe(false);
+
+    // Crossfade to battle: exploration fades out while battle fades in.
+    audio.setMusicTrack('battle');
+    expect(elements).toHaveLength(2);
+    expect(elements[1].src).toContain('battle-sabre-et-basse.mp3');
+    expect(elements[1].paused).toBe(false);
+    expect(elements[0].paused).toBe(false);
+    expect(musicGainNodes[0].setTargetAtTime).toHaveBeenLastCalledWith(0, 1, expect.any(Number));
+    expect(musicGainNodes[1].setTargetAtTime).toHaveBeenLastCalledWith(0.24, 1, expect.any(Number));
+
+    // After fade-out completes, exploration is paused and rewound.
+    vi.advanceTimersByTime(1300);
+    expect(elements[0].paused).toBe(true);
+    expect(elements[0].currentTime).toBe(0);
+    expect(elements[1].paused).toBe(false);
+
+    // Crossfade back to exploration, then switch back to battle before fade finishes.
+    audio.setMusicTrack('exploration');
+    expect(elements[0].paused).toBe(false);
+    expect(elements[1].paused).toBe(false);
+    vi.advanceTimersByTime(400);
+    audio.setMusicTrack('battle');
+    vi.advanceTimersByTime(1300);
+    expect(elements[1].paused).toBe(false);
+    expect(elements[0].paused).toBe(true);
+
+    audio.stop();
+    expect(elements[0].paused).toBe(true);
+    expect(elements[1].paused).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

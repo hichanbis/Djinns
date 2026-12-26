@@ -464,7 +464,7 @@
 .battle-sight {
   color: #ffea90;
   position: absolute;
-  width: clamp(48px, 11vmin, 110px);
+  width: clamp(24px, 5.5vmin, 55px);
   left: var(--battle-chest-x, 62%);
   top: var(--battle-chest-y, 45%);
   transform: translate(-50%,-50%);
