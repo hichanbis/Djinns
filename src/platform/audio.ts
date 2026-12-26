@@ -6,6 +6,19 @@ const muteKey = 'djinns.audio.muted';
 const audioDirectory = `${import.meta.env.BASE_URL}audio/`;
 const footstepFiles = ['bala-sand-step-1.wav', 'bala-sand-step-2.wav', 'bala-sand-step-3.wav'];
 
+export type MusicTrack = 'exploration' | 'battle';
+export type BattleUiSound = 'confirm' | 'cancel';
+
+const musicFiles: Record<MusicTrack, string> = {
+  exploration: 'exploration-desert-avant-bala.mp3',
+  battle: 'battle-sabre-et-basse.mp3',
+};
+
+const musicGainByTrack: Record<MusicTrack, number> = {
+  exploration: 0.24,
+  battle: 0.24,
+};
+
 const fieldRecordings = {
   wind: 'bala-wind.mp3', camel: 'camel.wav', exhale: 'exhale.wav',
   cloth: 'cloth.wav', rustle: 'rustle.wav',
@@ -14,6 +27,7 @@ const fieldRecordings = {
   hitLight1: 'hit-light-1.wav', hitLight2: 'hit-light-2.wav', hitLight3: 'hit-light-3.wav',
   hitMedium1: 'hit-medium-1.wav', hitMedium2: 'hit-medium-2.wav', hitMedium3: 'hit-medium-3.wav',
   hitHeavy1: 'hit-heavy-1.wav', hitHeavy2: 'hit-heavy-2.wav', hitHeavy3: 'hit-heavy-3.wav',
+  uiConfirm: 'ui-confirm.wav', uiCancel: 'ui-cancel.wav',
 } as const;
 type Recording = keyof typeof fieldRecordings;
 
@@ -59,6 +73,8 @@ interface AudioMix {
 export class GameAudio {
   private active = false;
   private mix: AudioMix | null = null;
+  private track: MusicTrack = 'exploration';
+  private loadedTrack: MusicTrack | null = null;
   private hoof = 0;
   private strike = 0;
   private cloth = false;
@@ -67,6 +83,18 @@ export class GameAudio {
 
   public get muted(): boolean {
     return this.soundMuted;
+  }
+
+  public get currentTrack(): MusicTrack {
+    return this.track;
+  }
+
+  public setMusicTrack(track: MusicTrack): void {
+    if (this.track === track && (!this.mix || this.loadedTrack === track)) return;
+    this.track = track;
+    if (!this.mix) return;
+    this.loadMusicTrack(this.mix, track);
+    this.syncPlayback();
   }
 
   public start(): void {
@@ -111,6 +139,16 @@ export class GameAudio {
   private sample(mix: AudioMix, key: Recording, volume: number, rate: number): void {
     const buffer = mix.recordings[key];
     if (buffer) this.playEffect(mix, buffer, volume, rate);
+  }
+
+  public playBattleUi(cue: BattleUiSound): void {
+    const mix = this.mix;
+    if (!mix) return;
+    if (cue === 'confirm') {
+      this.sample(mix, 'uiConfirm', 0.28, 1);
+    } else {
+      this.sample(mix, 'uiCancel', 0.26, 1);
+    }
   }
 
   public playWeapon(cue: WeaponCue, weight: WeaponWeight = 'medium'): void {
@@ -196,15 +234,25 @@ export class GameAudio {
 
     const mix = this.mix ?? this.createMix();
     if (!mix) return;
+    if (this.loadedTrack !== this.track) this.loadMusicTrack(mix, this.track);
     const { context, music, musicGain } = mix;
     if (context.state !== 'running') void context.resume().catch(() => undefined);
     this.startWind(mix);
     if (music.paused) {
-      musicGain.gain.setTargetAtTime(0.24, context.currentTime, 0.3);
+      musicGain.gain.setTargetAtTime(musicGainByTrack[this.track], context.currentTime, 0.3);
       // The first play request must stay in the gesture handler for mobile browsers.
       void music.play().catch(() => undefined);
     }
   };
+
+  private loadMusicTrack(mix: AudioMix, track: MusicTrack): void {
+    const { context, music, musicGain } = mix;
+    musicGain.gain.setValueAtTime(0, context.currentTime);
+    music.pause();
+    music.src = `${audioDirectory}${musicFiles[track]}`;
+    if (music.readyState) music.currentTime = 0;
+    this.loadedTrack = track;
+  }
 
   private createMix(): AudioMix | null {
     if (typeof AudioContext === 'undefined') return null;
@@ -213,7 +261,8 @@ export class GameAudio {
       const music = new Audio();
       music.preload = 'none';
       music.loop = true;
-      music.src = `${audioDirectory}desert-city.mp3`;
+      music.src = `${audioDirectory}${musicFiles[this.track]}`;
+      this.loadedTrack = this.track;
       const musicGain = context.createGain();
       musicGain.gain.value = 0;
       context.createMediaElementSource(music).connect(musicGain);

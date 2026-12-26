@@ -1306,6 +1306,19 @@ it.each([
   expect(bootContact).toBeLessThan(0.035);
 
   const joint = part => scene.getObjectByName('mixamorig' + part).getWorldPosition(new Vector3());
+  // Weight settles back above the rear heel, with a near-vertical front shin.
+  const hips = joint('Hips');
+  const heel = joint('RightFoot');
+  expect(hips.y).toBeLessThan(raisedKnee.y);
+  expect(Math.abs(hips.z - heel.z)).toBeLessThan(0.13);
+  expect(Math.abs(raisedKnee.z - plantedBoot.z)).toBeLessThan(0.14);
+  expect(joint('Head').y - hips.y).toBeGreaterThan(0.15);
+  for (const phase of [0.58, 0.7, 0.82, 0.94, 1]) {
+    action.reset().play();
+    mixer.setTime(defeat.duration * phase);
+    expect(joint('LeftFoot').distanceTo(plantedBoot)).toBeLessThan(0.01);
+    if (phase >= 0.82) expect(joint('RightLeg').distanceTo(downKnee)).toBeLessThan(0.014);
+  }
   const palm = joint('LeftHand');
   const blade = scene.getObjectByName('AlRasWeapon');
   const loop = animations.find(clip => clip.name === 'DefeatLoop');

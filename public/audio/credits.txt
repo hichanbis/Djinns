@@ -1,10 +1,13 @@
 Djinns — Crédits audio de la route de Bala
 
-Musique — Desert City (ISRC USUAN1100564), par Kevin MacLeod (Incompetech)
-Œuvre originale : https://www.incompetech.com/music/royalty-free/index.html?isrc=USUAN1100564
-Licence Creative Commons Attribution 4.0 International : https://creativecommons.org/licenses/by/4.0/
-Adaptation pour Djinns : niveau ajusté, fin raccourcie et courts fondus aux extrémités pour la boucle. Réencodage MP3.
-Fichier distribué : desert-city.mp3
+Musiques — Route de Bala et combat contre les hommes d’Al Ras
+Sources projet fournies par l’auteur dans sources/audio/Music/ :
+- Exploration - Desert avant Bala.mp3 (scènes 1.1 et 1.2) -> fichier distribué : exploration-desert-avant-bala.mp3
+- Battle Theme - Sabre & Basse.mp3 (combat contre les hommes d’Al Ras) -> fichier distribué : battle-sabre-et-basse.mp3
+
+Bruitages d’interface de combat — Création originale Djinns
+Synthèse douce (deux notes boisées/pincées à attaque arrondie, sans transitoire agressif) générée par sources/audio/generate_ui_sfx.py (WAV mono 44,1 kHz 16 bits).
+Fichiers distribués : ui-confirm.wav et ui-cancel.wav
 
 Bruitages de pas — foley_footsteps_desert_boots_sand.wav, par Mossy4
 Enregistrement de bottes sur le sable et le gravier du désert : https://freesound.org/people/Mossy4/sounds/388289/

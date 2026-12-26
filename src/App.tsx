@@ -23,6 +23,7 @@ export function App() {
 
   function startGame(mode: StartMode) {
     resetMenuSession();
+    audio.setMusicTrack(mode === 'battle' ? 'battle' : 'exploration');
     audio.start();
     setScreen(mode);
   }
@@ -154,6 +155,10 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
   }, [opening.phase, cinematicBeat, aftermathBeat, transition]);
 
   useEffect(() => {
+    audio.setMusicTrack(opening.phase === 'battle' ? 'battle' : 'exploration');
+  }, [audio, opening.phase]);
+
+  useEffect(() => {
     if (!playedBeat || minimumSeconds === undefined || sceneStatus !== 'ready' || transition) return;
     const timer = window.setTimeout(() => setAdvanceableBeat(playedBeat), minimumSeconds * 1000);
     return () => window.clearTimeout(timer);
@@ -244,6 +249,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
           onExitToTitle={onExitToTitle}
           muted={muted}
           onToggleSound={onToggleSound}
+          onUiSound={(cue) => audio.playBattleUi(cue)}
           onHighlightTarget={setHighlightedTarget}
         />
       )}

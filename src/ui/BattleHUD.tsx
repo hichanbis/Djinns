@@ -11,6 +11,7 @@ import {
   type BattleCommandId,
 } from '../core/battle/ambush';
 import { battleCommandBindings, useBattleControls } from '../platform/battleControls';
+import type { BattleUiSound } from '../platform/audio';
 import portraitSheet from '../../references/concept-art/storyboard-scene1.1-panel - Chapitre 1 Acte  2.jpeg';
 import { BattleSeal, Crest, Sight } from './BattleOrnaments';
 import './battleHUD.css';
@@ -23,6 +24,7 @@ interface BattleHUDProps {
   onExitToTitle: () => void;
   muted: boolean;
   onToggleSound: () => void;
+  onUiSound?: (cue: BattleUiSound) => void;
   onHighlightTarget?: (targetId: string | null) => void;
   preparing?: AmbushBattleState['lastAction'];
 }
@@ -121,7 +123,7 @@ function InputHint({ pad, back = false }: { pad: boolean; back?: boolean }) {
 }
 
 export function BattleHUD({
-  battle, onChooseCommand, onRetry, onContinue, onExitToTitle, muted, onToggleSound, onHighlightTarget, preparing = null,
+  battle, onChooseCommand, onRetry, onContinue, onExitToTitle, muted, onToggleSound, onUiSound, onHighlightTarget, preparing = null,
 }: BattleHUDProps) {
   const [menu, setMenu] = useState<BattleMenu | null>(null);
   const [preview, setPreview] = useState<{ actorId: string; commandId: BattleCommandId } | null>(null);
@@ -190,10 +192,12 @@ export function BattleHUD({
       return;
     }
     setMenuTargetId(null);
+    onUiSound?.('confirm');
     setMenu({ actorId: actor.id, commandId, stage: 'details' });
   }
 
   function commit(commandId: BattleCommandId, target?: string) {
+    onUiSound?.('confirm');
     setMenu(null);
     setPreview(null);
     setMenuTargetId(null);
@@ -201,6 +205,7 @@ export function BattleHUD({
   }
 
   function goBack() {
+    onUiSound?.('cancel');
     if (activeMenu?.stage === 'targets') {
       setMenu({ ...activeMenu, stage: 'details' });
     } else {
@@ -212,6 +217,7 @@ export function BattleHUD({
 
   function openTargets() {
     if (!activeMenu || !selectedCommand?.enabled) return;
+    onUiSound?.('confirm');
     setMenuTargetId(selectedCommand.id === 'ability' ? attackTarget?.id ?? null : null);
     setMenu({ ...activeMenu, stage: 'targets' });
   }

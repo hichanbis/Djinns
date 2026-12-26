@@ -316,8 +316,8 @@ export class DesertScene {
 
   private async loadAmbushActors(): Promise<void> {
     const [captain, henchman, camel] = await Promise.allSettled([
-      loadCelModel('./models/al-ras-leader-mixamo.glb?v=11'),
-      loadCelModel('./models/al-ras-axe-mixamo.glb?v=6'),
+      loadCelModel('./models/al-ras-leader-mixamo.glb?v=12'),
+      loadCelModel('./models/al-ras-axe-mixamo.glb?v=7'),
       loadCelModel('./models/bala-camel.glb?v=4'),
     ]);
 

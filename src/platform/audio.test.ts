@@ -50,19 +50,35 @@ it('starts only one wind bed and silences it on mute, hidden tabs and return to 
     createBufferSource() { return new Node(); }
     createMediaElementSource() { return new Node(); }
   });
+  const musicElements: { src: string; paused: boolean; play: ReturnType<typeof vi.fn>; pause: ReturnType<typeof vi.fn> }[] = [];
   vi.stubGlobal('Audio', class {
+    src = '';
     paused = true;
-    pause() { this.paused = true; }
-    async play() { this.paused = false; }
+    readyState = 0;
+    currentTime = 0;
+    pause = vi.fn(() => { this.paused = true; });
+    play = vi.fn(async () => { this.paused = false; });
+    constructor() {
+      musicElements.push(this);
+    }
   });
   vi.stubGlobal('fetch', async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) }));
   const audio = new GameAudio();
   audio.start();
   await vi.waitFor(() => expect(playing.size).toBe(1));
+  expect(musicElements[0]?.src).toContain('exploration-desert-avant-bala.mp3');
+  audio.setMusicTrack('battle');
+  expect(musicElements[0]?.src).toContain('battle-sabre-et-basse.mp3');
+  expect(musicElements[0]?.paused).toBe(false);
+  audio.setMusicTrack('exploration');
+  expect(musicElements[0]?.src).toContain('exploration-desert-avant-bala.mp3');
   audio.start();
   expect(playing.size).toBe(1);
+  audio.playBattleUi('confirm');
+  audio.playBattleUi('cancel');
+  expect(playing.size).toBe(3);
   audio.playWeapon('swing', 'medium');
-  expect(playing.size).toBe(2);
+  expect(playing.size).toBe(4);
   gains.length = 0;
   audio.playWeapon('hit', 'light');
   audio.playWeapon('hit', 'medium');
@@ -70,11 +86,13 @@ it('starts only one wind bed and silences it on mute, hidden tabs and return to 
   expect(gains[0]).toBeLessThan(gains[1]);
   expect(gains[1]).toBeLessThan(gains[2]);
   audio.playWeapon('clash', 'heavy');
-  expect(playing.size).toBe(6);
+  expect(playing.size).toBe(8);
   audio.playOpeningSound('hoof', 0.56);
   expect(cutoffs.map(node => node.value)).toEqual([850, 1550]);
-  expect(playing.size).toBe(8);
+  expect(playing.size).toBe(10);
   audio.setMuted(true);
+  expect(playing.size).toBe(0);
+  audio.playBattleUi('confirm');
   expect(playing.size).toBe(0);
   audio.setMuted(false);
   expect(playing.size).toBe(1);
@@ -86,4 +104,36 @@ it('starts only one wind bed and silences it on mute, hidden tabs and return to 
   expect(playing.size).toBe(1);
   audio.stop();
   expect(playing.size).toBe(0);
+});
+
+it('starts directly with the battle track when selected before playback starts', () => {
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+  vi.stubGlobal('window', new EventTarget());
+  const srcs: string[] = [];
+  class Node {
+    gain = { value: 0, setTargetAtTime: vi.fn(), setValueAtTime: vi.fn() };
+    connect() { return this; }
+  }
+  vi.stubGlobal('AudioContext', class {
+    sampleRate = 100;
+    state = 'running';
+    createBuffer() { return { duration: 1, numberOfChannels: 1, sampleRate: 100, getChannelData: () => new Float32Array(100) }; }
+    async decodeAudioData() { return this.createBuffer(); }
+    createGain() { return new Node(); }
+    createMediaElementSource() { return new Node(); }
+  });
+  vi.stubGlobal('Audio', class {
+    paused = true;
+    set src(value: string) { srcs.push(value); }
+    pause() { this.paused = true; }
+    async play() { this.paused = false; }
+  });
+  vi.stubGlobal('fetch', async () => ({ ok: false }));
+
+  const audio = new GameAudio();
+  audio.setMusicTrack('battle');
+  audio.start();
+  expect(audio.currentTrack).toBe('battle');
+  expect(srcs).toEqual([expect.stringContaining('battle-sabre-et-basse.mp3')]);
+  audio.stop();
 });
