@@ -5,8 +5,8 @@ interface OpeningLine {
 }
 
 type CinematicEntry =
-  | { duration: number; line?: never; minimumSeconds?: never }
-  | { line: OpeningLine; minimumSeconds: number; duration?: never };
+  | { duration: number; line?: never }
+  | { line: OpeningLine; duration?: never };
 
 // Scène 1.1 — La pause sur la route de Bala (references/docs/scenario.md).
 // Rythme serré en cuts francs, privilégiant les plans cadrés plutôt que les longs déplacements.
@@ -14,11 +14,9 @@ const script = {
   halt: { duration: 1.5 },
   return: { duration: 1.6 },
   relief: {
-    minimumSeconds: 0.65,
     line: { speaker: 'Mahdi', text: 'Ah, ça va mieux !', voice: 's11-relief.wav' },
   },
   banter: {
-    minimumSeconds: 1.25,
     line: {
       speaker: 'Mahdi',
       text: "Avoue que tu stressais pour rien, Cassim. Même les hommes d'Al Ras ne traverseraient pas ce désert pour quelques pièces d'or.",
@@ -26,7 +24,6 @@ const script = {
     },
   },
   principle: {
-    minimumSeconds: 1,
     line: {
       speaker: 'Cassim',
       text: "Al Ras se fiche de la distance, Mahdi. C'est une question de principe pour lui.",
@@ -34,7 +31,6 @@ const script = {
     },
   },
   debt: {
-    minimumSeconds: 1,
     line: {
       speaker: 'Cassim',
       text: "Tant qu'on n'aura pas remboursé la dette, il ne lâchera pas l’affaire.",
@@ -42,7 +38,6 @@ const script = {
     },
   },
   'remount-order': {
-    minimumSeconds: 0.85,
     line: {
       speaker: 'Cassim',
       text: 'Remonte en selle, on ne traîne pas.',
@@ -51,12 +46,10 @@ const script = {
   },
   'offer-rein': { duration: 0.55 },
   'dry-reply': {
-    minimumSeconds: 0.7,
     line: { speaker: 'Mahdi', text: 'Toujours aussi joyeux...', voice: 's11-dry-reply.wav' },
   },
   ridge: { duration: 0.95 },
   'new-city': {
-    minimumSeconds: 1.1,
     line: {
       speaker: 'Mahdi',
       text: 'On va enfin voir une nouvelle ville ! À Bala, personne ne connaît notre réputation.',
@@ -65,17 +58,14 @@ const script = {
   },
   gravel: { duration: 0.65 },
   'fresh-start': {
-    minimumSeconds: 0.65,
     line: { speaker: 'Mahdi', text: 'On repart à zéro !', voice: 's11-fresh-start.wav' },
   },
   offscreen: {
-    minimumSeconds: 0.85,
     line: { speaker: 'Homme d’Al Ras', text: 'Vous repartez surtout à Damas.', voice: 's11-offscreen.wav' },
   },
   flank: { duration: 1.75 },
   'captain-draw': { duration: 1.15 },
   demand: {
-    minimumSeconds: 1,
     line: {
       speaker: 'Homme d’Al Ras',
       text: 'Al Ras veut son or... et il veut avoir une petite conversation avec vous.',
@@ -84,7 +74,6 @@ const script = {
   },
   'draw-blade': { duration: 0.95 },
   warning: {
-    minimumSeconds: 0.7,
     line: { speaker: 'Cassim', text: 'Mahdi, fais attention.', voice: 's11-warning.wav' },
   },
   'battle-transition': { duration: 0.45 },
@@ -123,8 +112,8 @@ export const initialOpeningState = startOpening('story');
 const woundScript = {
   'final-slash': { duration: 0.85 },
   flee: { duration: 1.2 },
+  purse: { duration: 0.8 },
   taunt: {
-    minimumSeconds: 0.95,
     line: {
       speaker: 'Homme d’Al Ras',
       text: 'Hehe, on reviendra pour le reste de la dette !',
@@ -132,10 +121,9 @@ const woundScript = {
     },
   },
   'empty-belt': { duration: 0.9 },
-  stumble: { duration: 1.1 },
+  stumble: { duration: 1.85 },
   reveal: { duration: 1.2 },
   burn: {
-    minimumSeconds: 1.7,
     line: {
       speaker: 'Mahdi',
       text: 'Aïe... Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc...',
@@ -144,7 +132,6 @@ const woundScript = {
   },
   catch: { duration: 0.9 },
   venom: {
-    minimumSeconds: 1.1,
     line: {
       speaker: 'Cassim',
       text: "Du venin… Je t'avais dit de faire attention !",
@@ -153,7 +140,6 @@ const woundScript = {
   },
   cord: { duration: 0.7 },
   apology: {
-    minimumSeconds: 0.9,
     line: {
       speaker: 'Mahdi',
       text: 'Désolé… en plus il a pris la bourse du marchand.',
@@ -161,7 +147,6 @@ const woundScript = {
     },
   },
   reassure: {
-    minimumSeconds: 1.5,
     line: {
       speaker: 'Cassim',
       text: "T'inquiète pas, le monde est plein de marchands crédules à la bourse pleine. On se refera.",
@@ -169,9 +154,8 @@ const woundScript = {
     },
   },
   support: { duration: 1.15 },
-  mount: { duration: 2.1 },
+  mount: { duration: 3.2 },
   bala: {
-    minimumSeconds: 1.45,
     line: {
       speaker: 'Cassim',
       text: "Bala est au bout de cette route. Tiens-toi à moi, je vais trouver quelqu'un pour te soigner.",

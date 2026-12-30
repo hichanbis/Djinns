@@ -1,3 +1,5 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { confirmDialogue, dialogueOffset, dialogueOffsets } from '../core/dialogue';
 import type { OpeningState } from '../core/exploration/opening';
 import { useInputMode } from '../platform/inputMode';
 
@@ -5,8 +7,7 @@ interface GameHUDProps {
   sceneStatus: 'loading' | 'ready' | 'error';
   phase: OpeningState['phase'];
   showTitleCard?: boolean;
-  line: { speaker: string; text: string } | null;
-  readyToAdvance: boolean;
+  line: { speaker: string; text: string; voice?: string } | null;
   muted: boolean;
   onInteract: () => void;
   onToggleSound: () => void;
@@ -19,14 +20,12 @@ export function GameHUD({
   phase,
   showTitleCard = false,
   line,
-  readyToAdvance,
   muted,
   onInteract,
   onToggleSound,
   onReplay,
   onExitToTitle,
 }: GameHUDProps) {
-  const isTouch = useInputMode() === 'touch';
   const loadFailed = sceneStatus === 'error';
   const complete = sceneStatus === 'ready' && phase === 'complete';
   const soundToggle = (
@@ -96,28 +95,73 @@ export function GameHUD({
           data-visible={Boolean(line) || undefined}
           aria-label="Dialogue"
         >
-          <div className="opening-subtitles" aria-live="polite" aria-atomic="true">
-            {line && (
-              <>
-                <p className="opening-speaker">{line.speaker}</p>
-                <p className="opening-line">{line.text}</p>
-              </>
-            )}
-          </div>
-          {line && (
-            <button
-              type="button"
-              className="btn-hud opening-dialogue-advance"
-              aria-keyshortcuts="E"
-              aria-disabled={!readyToAdvance}
-              onClick={() => { if (readyToAdvance) onInteract(); }}
-            >
-              Continuer
-              {!isTouch && <kbd className="hud-key" aria-hidden="true">E</kbd>}
-            </button>
-          )}
+          {line && <Dialogue key={line.voice ?? line.text} line={line} onAdvance={onInteract} />}
         </section>
       )}
+    </>
+  );
+}
+
+function Dialogue({ line, onAdvance }: {
+  line: NonNullable<GameHUDProps['line']>;
+  onAdvance: () => void;
+}) {
+  const isTouch = useInputMode() === 'touch';
+  const [count, setCount] = useState(0);
+  const offsets = useMemo(() => dialogueOffsets(line.text), [line.text]);
+  const complete = confirmDialogue(line.text, count) === 'advance';
+  const button = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (complete) return;
+    const start = performance.now();
+    let frame: number;
+    function reveal(now: number) {
+      setCount(current => dialogueOffset(offsets, now - start, current));
+      frame = requestAnimationFrame(reveal);
+    }
+    frame = requestAnimationFrame(reveal);
+    return () => cancelAnimationFrame(frame);
+  }, [complete, offsets]);
+
+  useEffect(() => {
+    function handleKey(event: KeyboardEvent) {
+      if (event.code !== 'KeyE' || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      button.current?.click();
+    }
+    const pressed = () => navigator.getGamepads?.().some(pad => pad?.buttons[0]?.pressed);
+    let held = pressed();
+    let frame: number;
+    function poll() {
+      const down = pressed();
+      if (down && !held) button.current?.click();
+      held = down;
+      frame = requestAnimationFrame(poll);
+    }
+    frame = requestAnimationFrame(poll);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  return (
+    <>
+      <div className="opening-subtitles" aria-live="polite" aria-atomic="true">
+        <p className="opening-speaker">{line.speaker}</p>
+        <p className="opening-line">
+          <span className="sr-only">{line.text}</span>
+          <span aria-hidden="true">{line.text.slice(0, count)}<span style={{ visibility: 'hidden' }}>{line.text.slice(count)}</span></span>
+        </p>
+      </div>
+      <button ref={button} type="button" className="btn-hud opening-dialogue-advance"
+        aria-keyshortcuts="E" aria-disabled={false}
+        onClick={() => complete ? onAdvance() : setCount(line.text.length)}>
+        {complete ? 'Continuer' : 'Afficher'}
+        {!isTouch && <kbd className="hud-key" aria-hidden="true">E</kbd>}
+      </button>
     </>
   );
 }

@@ -167,12 +167,58 @@ it('boards the injured rider before Cassim and keeps both saddled on the road to
   };
   journey.beginBoarding();
   // Cut 1 of mount (stirrup hoist): camel crouched, Mahdi's foot at stirrup.
-  beat('mount', 1, 24, 2.1);
+  const up = new Vector3(0, 1, 0);
+  const fromBelt = (joint) => world(cassim, joint).sub(world(mahdi, 'Hips'))
+    .applyAxisAngle(up, -mahdi.root.rotation.y);
+  for (let frame = 1; frame <= 24; frame++) {
+    beat('mount', frame, frame, 3.2);
+    for (const [side, sign] of [['Left', 1], ['Right', -1]]) {
+      const palm = fromBelt(side + 'HandMiddle1');
+      expect(palm.x * sign).toBeGreaterThan(0.155);
+      expect(palm.x * sign).toBeLessThan(0.23);
+      expect(Math.abs(palm.z)).toBeLessThan(0.07);
+      expect(fromBelt(side + 'ForeArm').x * sign).toBeGreaterThan(0.17);
+    }
+    expect(fromBelt('Head').z).toBeLessThan(-0.2);
+  }
+  expect(journey.stirrupContact(new Vector3()).y - journey.mountFoot.y).toBeLessThan(0.65);
   expect(saddleAtRest - saddle.getWorldPosition(new Vector3()).y).toBeGreaterThan(0.60);
   expect(Math.abs(hoof.getWorldPosition(new Vector3()).y - hoofAtRest)).toBeLessThan(0.075);
   expect(world(mahdi, 'LeftFoot').distanceTo(journey.stirrupContact(new Vector3()))).toBeLessThan(0.16);
   // Cut 2 of mount (>= 0.48): both riders seated on the saddle as camel rises.
-  beat('mount', 29, 60, 2.1);
+  beat('mount', 25, 60, 3.2);
+  const checkSeat = () => {
+    for (const actor of [mahdi, cassim]) {
+      for (const side of ['Left', 'Right']) {
+        const joint = name => saddle.worldToLocal(world(actor, side + name));
+        const hip = joint('UpLeg');
+        const knee = joint('Leg');
+        const ankle = joint('Foot');
+        const toe = joint('ToeBase');
+        // Thigh slopes forward, shin drops close to the flank, sole points ahead.
+        expect(knee.z - hip.z).toBeGreaterThan(0.115);
+        expect(hip.y - knee.y).toBeGreaterThan(0.11);
+        expect(knee.y - ankle.y).toBeGreaterThan(0.265);
+        expect(Math.hypot(knee.x - ankle.x, knee.z - ankle.z)).toBeLessThan(0.085);
+        expect(Math.abs(ankle.x)).toBeGreaterThan(0.31);
+        expect(Math.abs(ankle.x)).toBeLessThan(0.41);
+        expect(toe.z - ankle.z).toBeGreaterThan(0.11);
+        if (actor === mahdi) {
+          const ring = journey.mount.getObjectByName(side + '_brass_stirrup');
+          const center = saddle.worldToLocal(ring.localToWorld(ring.geometry.boundingBox.getCenter(new Vector3())));
+          expect(center.z).toBeGreaterThan(ankle.z);
+          expect(center.z).toBeLessThan(toe.z);
+          expect(Math.abs(center.x - ankle.x)).toBeLessThan(0.025);
+          expect(Math.abs(center.y - ankle.y)).toBeLessThan(0.05);
+        }
+      }
+    }
+  };
+  checkSeat();
+  const wrist = actor => saddle.worldToLocal(world(actor, 'RightHand'));
+  expect(wrist(cassim).y).toBeLessThan(0.31);
+  expect(wrist(mahdi).z).toBeGreaterThan(saddle.worldToLocal(world(mahdi, 'RightForeArm')).z + 0.1);
+  expect(world(cassim, 'RightHandMiddle1').distanceTo(world(mahdi, 'RightForeArm'))).toBeLessThan(0.16);
   expect(local(mahdi).z - local(cassim).z).toBeCloseTo(0.49);
   const views = [16 / 9, 9 / 16].map(aspect => {
     const camera = new PerspectiveCamera(45, aspect, 0.01, 100);
@@ -196,7 +242,10 @@ it('boards the injured rider before Cassim and keeps both saddled on the road to
     }
   }
   expect(Math.abs(saddleAtRest - saddle.getWorldPosition(new Vector3()).y)).toBeLessThan(0.12);
-  beat('departure', 1, 60, 6);
+  for (let frame = 1; frame <= 60; frame++) {
+    beat('departure', frame, frame, 6);
+    checkSeat();
+  }
   const atCut = journey.mount.position.clone();
   expect(atCut.z).toBeLessThan(-33);
   beat('title-card', 1, 1, 4);
@@ -209,15 +258,7 @@ it('boards the injured rider before Cassim and keeps both saddled on the road to
   expect(journey.mount.position.x).toBeGreaterThan(-1);
   expect(journey.mount.position.x).toBeLessThan(2);
   expect(local(mahdi).z - local(cassim).z).toBeCloseTo(0.49);
-  for (const actor of [cassim, mahdi]) {
-    for (const side of ['Left', 'Right']) {
-      const ankle = saddle.worldToLocal(world(actor, `${side}Foot`));
-      const knee = saddle.worldToLocal(world(actor, `${side}Leg`));
-      expect(ankle.y).toBeLessThan(-0.33);
-      expect(Math.abs(ankle.x)).toBeGreaterThan(0.38);
-      expect(knee.y).toBeGreaterThan(ankle.y + 0.19);
-    }
-  }
+  checkSeat();
   props.dispose();
 });
 

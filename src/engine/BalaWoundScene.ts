@@ -1,3 +1,4 @@
+import type { MouthPose } from '../core/voice';
 import * as THREE from 'three';
 import { scene12Timeline, type Scene12Beat } from '../core/exploration/opening';
 import { BalaWoundActing } from './BalaWoundActing';
@@ -15,8 +16,8 @@ export class BalaWoundScene {
 
   constructor(
     camera: THREE.PerspectiveCamera,
-    cassim: Actor,
-    mahdi: Actor,
+    private readonly cassim: Actor,
+    private readonly mahdi: Actor,
     private readonly groundActing: BalaWoundActing,
     private readonly retreat: BalaWoundRetreat,
     private readonly journey: BalaWoundJourney,
@@ -38,7 +39,7 @@ export class BalaWoundScene {
     this.finished = false;
   }
 
-  public update(dt: number): string {
+  public update(dt: number, pose?: MouthPose | null): string {
     const { beat } = this;
     const duration = scene12Timeline[beat].duration;
     this.elapsed = duration === undefined ? this.elapsed + dt : Math.min(this.elapsed + dt, duration);
@@ -46,6 +47,10 @@ export class BalaWoundScene {
 
     if (this.cassimSword) this.cassimSword.visible = beat === 'final-slash';
 
+    const line = scene12Timeline[beat].line;
+    this.cassim.animator.setDialogue(line?.speaker === 'Cassim' ? line : undefined, this.elapsed, pose);
+    this.mahdi.animator.setDialogue(line?.speaker === 'Mahdi' ? line : undefined, this.elapsed, pose);
+    this.retreat.accomplice.animator.setDialogue(beat === 'taunt' ? line : undefined, this.elapsed, pose);
     this.retreat.update(beat, progress, dt);
     if (beat === 'mount' || beat === 'bala' || beat === 'departure' || beat === 'title-card') {
       if (beat === 'mount') this.groundActing.release();

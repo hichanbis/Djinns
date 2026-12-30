@@ -1,3 +1,4 @@
+import { minColliderClearance } from '../core/exploration/desertColliders';
 import { BalaExplorationPhase } from './BalaExplorationPhase';
 import { CharacterAnimator, motionProfiles } from './animation/CharacterAnimator';
 import { readFile } from 'node:fs/promises';
@@ -9,6 +10,7 @@ import { BalaCinematicActing, retargetBalaMotion } from './BalaCinematicActing';
 import { SlashTrail } from './SlashTrail';
 import { BalaOpeningScene } from './BalaOpeningScene';
 import { BalaWoundActing } from './BalaWoundActing';
+import { BalaWoundCamera } from './BalaWoundCamera';
 import { BalaWoundRetreat } from './BalaWoundRetreat';
 
 async function readAsset(name) {
@@ -357,11 +359,26 @@ it('boards both riders, takes the purse into the desert and leaves the broken co
   expect(first.root.visible).toBe(true);
   expect(second.root.visible).toBe(true);
   mounts.forEach(({ root }, index) => {
-    expect(root.position.distanceTo(starts[index])).toBeGreaterThan(4);
+    expect(starts[index].z).toBeGreaterThan(-7);
+    expect(root.position.z - starts[index].z).toBeGreaterThan(4);
   });
   const joint = (actor, name) => actor.root.getObjectByName('mixamorig' + name).getWorldPosition(new Vector3());
-  for (let frame = 1; frame <= 20; frame++) {
+  for (let frame = 1; frame <= 48; frame++) retreat.update('purse', frame / 48, 1 / 60);
+  const camera = new PerspectiveCamera(45, 16 / 9, 0.01, 100);
+  const shots = new BalaWoundCamera(camera, null, mahdi, null, retreat, null, false);
+  expect(shots.update('purse', 0.8, 1, 1 / 60)).toBe('bourse-volee');
+  camera.updateMatrixWorld();
+  expect(Math.abs(purse.getWorldPosition(new Vector3()).project(camera).y)).toBeLessThan(0.65);
+  for (let frame = 1; frame <= 240; frame++) {
+    for (const { root } of mounts) {
+      expect(minColliderClearance(root.position.x, root.position.z, 0.65).clearance).toBeGreaterThan(0.35);
+    }
     retreat.update('taunt', 0, 1 / 60);
+    expect(shots.update('taunt', frame / 60, 0, 1 / 60)).toBe('raillerie');
+    camera.updateMatrixWorld();
+    const face = joint(guard, 'Head').add(new Vector3(0, 0.11, 0)).project(camera);
+    expect(Math.abs(face.y)).toBeLessThan(0.4);
+    expect(Math.abs(face.x)).toBeLessThan(0.25);
   }
   expect(purse.visible).toBe(true);
   for (const digit of ['Middle1', 'Middle3', 'Thumb3']) {
@@ -455,7 +472,10 @@ it('holds the wounded kneel through the reveal and lifts Mahdi to the saddle mar
   playBeat('flee', 0.6);
   const standing = height(mahdi);
   const cassimStanding = height(cassim);
-  playBeat('stumble', 1.1);
+  playBeat('empty-belt', 0.9);
+  const heading = mahdi.root.rotation.y;
+  playBeat('stumble', 1.85);
+  expect(mahdi.root.rotation.y).toBeCloseTo(heading, 2);
   expect(wound.visible).toBe(false);
   expect(height(mahdi)).toBeLessThan(standing - 0.15);
   expect(sounds).toEqual(['knee']);
@@ -482,7 +502,15 @@ it('holds the wounded kneel through the reveal and lifts Mahdi to the saddle mar
   expect(supportPalm.y).toBeLessThan(0.12);
   playBeat('cord', 0.7);
   expect(scene.cordHand.distanceTo(mahdi.root.position)).toBeLessThan(1.12);
-  playBeat('support', 1.15);
+  for (let frame = 1; frame <= 69; frame++) {
+    scene.update('support', frame / 60, frame / 69, 1 / 60);
+    const shoulder = joint(cassim, 'RightArm');
+    const elbow = joint(mahdi, 'LeftForeArm');
+    expect(elbow.y - shoulder.y).toBeGreaterThan(0.05);
+    expect(elbow.distanceTo(shoulder)).toBeLessThan(0.16);
+    expect(joint(cassim, 'LeftHandMiddle1').distanceTo(joint(mahdi, 'LeftHand'))).toBeLessThan(0.10);
+    expect(joint(cassim, 'RightHand').distanceTo(joint(mahdi, 'Spine1'))).toBeLessThan(0.20);
+  }
   expect(height(mahdi)).toBeGreaterThan(standing - 0.08);
   expect(scene.cordHand).toBeUndefined();
 });

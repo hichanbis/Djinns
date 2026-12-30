@@ -19,6 +19,10 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const mahdiSeat = v(0, 0.067, 0.19);
 const cassimSeat = v(0, 0.076, -0.30);
+// Ankle marks in saddle space. The riders share a saddle but only
+// the front rider has stirrups. The rear boots hang free of the packs.
+const frontAnkle = v(0.348, -0.47, 0.354);
+const rearAnkle = v(0.39, -0.49, -0.11);
 const fullGrip = 0.78;
 const upright = new THREE.Quaternion();
 const up = v(0, 1, 0);
@@ -38,6 +42,7 @@ function newTravel(x: number, y: number, z: number, heading: number): DromedaryT
 
 /** Positions the foot without shortening or stretching the shin or thigh. */
 class MountLeg {
+  private readonly coat: { panel: THREE.Object3D; back: boolean; saved: THREE.Quaternion }[] = [];
   private readonly thigh: THREE.Object3D;
   private readonly knee: THREE.Object3D;
   private readonly ankle: THREE.Object3D;
@@ -59,6 +64,10 @@ class MountLeg {
   private posed = false;
 
   constructor(private readonly actor: Actor, private readonly side: 'Left' | 'Right') {
+    for (const part of ['Front', 'Back']) {
+      const panel = actor.root.getObjectByName('Coat' + part + side[0]);
+      if (panel) this.coat.push({ panel, back: part === 'Back', saved: new THREE.Quaternion() });
+    }
     this.thigh = actor.root.getObjectByName(`mixamorig${side}UpLeg`)!;
     this.knee = actor.root.getObjectByName(`mixamorig${side}Leg`)!;
     this.ankle = actor.root.getObjectByName(`mixamorig${side}Foot`)!;
@@ -67,6 +76,7 @@ class MountLeg {
 
   restore(): void {
     if (!this.posed) return;
+    for (const { panel, saved } of this.coat) panel.quaternion.copy(saved);
     this.thigh.quaternion.copy(this.savedThigh);
     this.knee.quaternion.copy(this.savedKnee);
     this.ankle.quaternion.copy(this.savedAnkle);
@@ -79,6 +89,7 @@ class MountLeg {
 
   apply(target: THREE.Vector3, weight: number, toeHeading: number, flank = 0): void {
     if (weight <= 0) return;
+    for (const { panel, saved } of this.coat) saved.copy(panel.quaternion);
     this.savedThigh.copy(this.thigh.quaternion);
     this.savedKnee.copy(this.knee.quaternion);
     this.savedAnkle.copy(this.ankle.quaternion);
@@ -110,9 +121,24 @@ class MountLeg {
     this.ankle.getWorldPosition(this.anklePosition);
     this.toe.getWorldPosition(this.end);
     this.from.subVectors(this.end, this.anklePosition).normalize();
-    this.to.set(Math.sin(toeHeading), -0.47, Math.cos(toeHeading)).normalize();
+    const incline = flank ? -0.83 : -0.47;
+    this.to.set(Math.sin(toeHeading), incline, Math.cos(toeHeading)).normalize();
     this.joint.copy(this.from).lerp(this.to, weight * 0.83).normalize().add(this.anklePosition);
     this.swing(this.ankle, this.end, this.joint);
+    if (flank) this.drapeCoat(yaw);
+  }
+
+  // The baked coat follows the original wide riding stance. Let the front
+  // panels cover the new knees and the back panels fall beside the bedroll.
+  private drapeCoat(yaw: number): void {
+    const sign = this.side === 'Left' ? 1 : -1;
+    this.knee.getWorldPosition(this.kneePosition);
+    for (const { panel, back } of this.coat) {
+      panel.localToWorld(this.end.set(0, 0.42, 0));
+      this.joint.set(sign * 0.065, back ? -0.085 : 0, back ? -0.31 : 0.045)
+        .applyAxisAngle(up, yaw).add(this.kneePosition);
+      this.swing(panel, this.end, this.joint);
+    }
   }
 
   private swing(bone: THREE.Object3D, current: THREE.Vector3, desired: THREE.Vector3): void {
@@ -150,14 +176,24 @@ function makeRider(actor: Actor): Rider {
   };
 }
 
+function stirrupRig(mount: THREE.Group, side: 'Left' | 'Right') {
+  const ring = mount.getObjectByName(side + '_brass_stirrup');
+  const leather = mount.getObjectByName(side + '_stirrup_leather');
+  if (!(ring instanceof THREE.Mesh) || !(leather instanceof THREE.Mesh)) throw new Error('Étrier manquant');
+  ring.geometry.computeBoundingBox();
+  leather.geometry.computeBoundingBox();
+  return { ring, leather, rest: ring.position.clone(), strap: leather.matrix.clone(),
+    center: ring.geometry.boundingBox!.getCenter(v()), sign: side === 'Left' ? 1 : -1 };
+}
+
 /** Cut-driven mounting & departure toward Bala: brief stirrup hoist -> cut to both seated -> ride toward Bala. */
 export class BalaWoundJourney {
   readonly mount: THREE.Group;
   readonly mountFoot: THREE.Vector3;
   private readonly saddle: THREE.Object3D;
-  private readonly stirrup: THREE.Mesh;
+  private readonly stirrups: ReturnType<typeof stirrupRig>[];
+  private stirrupPose?: 'boarding' | 'riding';
   private readonly saddleBow: THREE.Mesh;
-  private readonly stirrupCenter = v();
   private readonly bowCenter = v();
   private readonly acting: readonly [BalaCinematicActing, BalaCinematicActing];
   private readonly riders: readonly [Rider, Rider];
@@ -184,6 +220,7 @@ export class BalaWoundJourney {
   private readonly fingerDirection = v();
   private readonly mahdiElbow = v();
   private readonly cassimElbow = v();
+  private readonly outsideElbow = v();
   private readonly mountTurn = new THREE.Quaternion();
   private mounting = false;
   private campTime = 0;
@@ -197,16 +234,11 @@ export class BalaWoundJourney {
   ) {
     this.mount = props.mounts[0];
     const saddle = this.mount.getObjectByName('RiderSocket');
-    const stirrup = this.mount.getObjectByName('Left_brass_stirrup');
     const bow = this.mount.getObjectByName('Front_saddle_bow');
-    if (!saddle || !(stirrup instanceof THREE.Mesh) || !(bow instanceof THREE.Mesh)) {
-      throw new Error('Dromadaire sans selle ou étrier pour la scène 1.2');
-    }
+    if (!saddle || !(bow instanceof THREE.Mesh)) throw new Error('Dromadaire sans selle pour la scène 1.2');
     this.saddle = saddle;
-    this.stirrup = stirrup;
+    this.stirrups = [stirrupRig(this.mount, 'Left'), stirrupRig(this.mount, 'Right')];
     this.saddleBow = bow;
-    this.stirrup.geometry.computeBoundingBox();
-    this.stirrup.geometry.boundingBox!.getCenter(this.stirrupCenter);
     this.saddleBow.geometry.computeBoundingBox();
     this.saddleBow.geometry.boundingBox!.getCenter(this.bowCenter);
     this.mountFoot = v(0.62, props.groundY(0.62, -7.50), -7.50);
@@ -222,6 +254,34 @@ export class BalaWoundJourney {
       v(0.24, 0, -32), v(0.95, 0, -41), v(0.68, 0, -49), v(0.40, 0, -57),
     ]);
     this.roadLength = this.road.getLength();
+  }
+
+  // Adjust only this camel's tack, leaving the shared GLB geometry intact.
+  // The leather follows the ring at its lower end and stays pinned at the top.
+  private setStirrups(pose: 'boarding' | 'riding'): void {
+    if (pose === this.stirrupPose) return;
+    this.stirrupPose = pose;
+    for (const { ring, leather, rest, strap, center, sign } of this.stirrups) {
+      ring.position.copy(rest);
+      const shift = v(0, sign === 1 ? -0.49 : 0, 0);
+      if (pose === 'riding') {
+        const parent = ring.parent!;
+        const contact = v(sign * frontAnkle.x, frontAnkle.y - 0.025, frontAnkle.z + 0.085);
+        parent.worldToLocal(this.saddle.localToWorld(contact));
+        shift.subVectors(contact, parent.worldToLocal(ring.localToWorld(center.clone())));
+      }
+      ring.position.add(shift);
+      const { min, max } = leather.geometry.boundingBox!;
+      const slope = shift.divideScalar(max.y - min.y);
+      leather.matrixAutoUpdate = false;
+      leather.matrix.copy(strap).multiply(new THREE.Matrix4().set(
+        1, -slope.x, 0, slope.x * max.y,
+        0, 1 - slope.y, 0, slope.y * max.y,
+        0, -slope.z, 1, slope.z * max.y,
+        0, 0, 0, 1,
+      ));
+      leather.matrixWorldNeedsUpdate = true;
+    }
   }
 
   beginBoarding(): void {
@@ -247,17 +307,13 @@ export class BalaWoundJourney {
   }
 
   stirrupContact(target: THREE.Vector3): THREE.Vector3 {
-    return this.stirrup.localToWorld(target.copy(this.stirrupCenter));
+    const { ring, center } = this.stirrups[0];
+    return ring.localToWorld(target.copy(center));
   }
 
   update(beat: JourneyBeat, time: number, progress: number, dt: number): void {
-    const line = scene12Timeline[beat].line;
     this.riders[0].actor.animator.setExpression('serious');
     this.riders[1].actor.animator.setExpression('pain');
-    const speechText = line?.text;
-    const speechProgress = time / Math.max(0.01, (speechText?.length ?? 0) / 16);
-    this.riders[0].actor.animator.setSpeaking(line?.speaker === 'Cassim' && time < line.text.length / 16, speechText, speechProgress);
-    this.riders[1].actor.animator.setSpeaking(false);
     const mount = this.travel[0];
 
     if (beat === 'mount') {
@@ -265,10 +321,14 @@ export class BalaWoundJourney {
         this.mounting = true;
         // Position both cleanly at the stirrup for Cut 1 without needing a prior walk.
         this.riders[1].actor.root.position.copy(this.mountFoot);
-        this.riders[1].actor.root.rotation.y = Math.PI / 2;
-        this.riders[0].actor.root.position.set(this.mountFoot.x - 0.4, this.mountFoot.y, this.mountFoot.z - 0.32);
-        this.riders[0].actor.root.rotation.y = Math.PI / 2;
+        this.riders[1].actor.root.position.z += 0.18;
+        const yaw = mount.heading - 2.04;
+        this.riders[1].actor.root.rotation.y = yaw;
+        this.riders[0].actor.root.position.copy(this.riders[1].actor.root.position)
+          .add(this.crewOffset.set(0, 0, -0.46).applyAxisAngle(up, yaw));
+        this.riders[0].actor.root.rotation.y = yaw;
         for (const rider of this.riders) {
+          rider.actor.animator.sample([['Idle', 0]], 0);
           rider.actor.root.updateMatrixWorld(true);
           rider.hips.getWorldPosition(rider.start);
           rider.leftLeg.anklePoint(rider.startLeft);
@@ -311,6 +371,7 @@ export class BalaWoundJourney {
     }
     this.travel[1].speed = 0;
     this.props.poseJourneyMounts(dt, this.travel);
+    this.setStirrups(beat === 'mount' && progress < 0.48 ? 'boarding' : 'riding');
     this.poseHeroes(beat, time, progress, dt);
     this.props.updateJourneyLeads(dt, this.hasReins ? this.reins : null);
   }
@@ -334,34 +395,35 @@ export class BalaWoundJourney {
     const cycle = this.travel[0].distance / camelStride * 2 * Math.PI;
     const riding = smoothstep(this.travel[0].speed, 1.8, 4.5);
     // Stagger the riders' response to the saddle instead of locking both torsos upright.
-    this.seatRider(this.riders[1], mahdiSeat, 0.05 + 0.16 * tipForward + riding * 0.042 * Math.sin(cycle - 0.9), dt);
-    this.seatRider(this.riders[0], cassimSeat, 0.12 + riding * 0.066 * Math.sin(cycle - 0.42), dt);
+    this.seatRider(this.riders[1], mahdiSeat, 0.14 + 0.11 * tipForward + riding * 0.042 * Math.sin(cycle - 0.9), dt);
+    this.seatRider(this.riders[0], cassimSeat, 0.17 + riding * 0.045 * Math.sin(cycle - 0.42), dt);
     this.saddle.getWorldQuaternion(this.mountTurn);
 
-    const shoulderDepth = this.saddle.worldToLocal(mahdiPose.landmark('rightShoulder', this.palm)).z;
-    const gripDepth = Math.max(0.184, shoulderDepth + 0.048);
-    this.saddle.localToWorld(this.mahdiHand.set(-0.318, 0.329, gripDepth));
-    this.saddle.localToWorld(this.brace.set(0.23, 0.22, 0.31));
-    this.mahdiElbow.set(-0.28, -1, -0.33).applyQuaternion(this.mountTurn);
-    this.rightPalmNormal.set(-0.74, -0.66, 0).applyQuaternion(this.mountTurn);
-    const gaze = this.saddle.localToWorld(this.head.set(0, 0.22, 2.1));
+    // Cassim supports the elbow from behind. Mahdi keeps his hand
+    // against his wounded side, with the forearm pointing forward.
+    this.saddle.localToWorld(this.cassimHand.set(-0.245, 0.205, 0.138));
+    this.saddle.localToWorld(this.mahdiHand.set(-0.165, 0.194, 0.355));
+    this.saddle.localToWorld(this.brace.set(0.145, 0.135, 0.405));
+    this.mahdiElbow.set(-0.6, -1, -0.55).applyQuaternion(this.mountTurn);
+    this.rightPalmNormal.set(-0.85, 0.15, 0.52).applyQuaternion(this.mountTurn);
+    this.fingerDirection.set(0.9, -0.15, 0.42).applyQuaternion(this.mountTurn);
+    const gaze = this.saddle.localToWorld(this.head.set(0, -0.25, 1.48));
     mahdiPose.apply({
       lookAt: gaze,
-      torsoLean: 0.08 + 0.10 * tipForward,
+      torsoLean: 0.14 + 0.08 * tipForward,
       rightHand: {
-        target: this.mahdiHand, grip: fullGrip * settling, followContact: true,
-        surfaceNormal: this.rightPalmNormal, followForearm: true, elbowToward: this.mahdiElbow,
+        target: this.mahdiHand, grip: 0.38 * settling, followContact: true,
+        surfaceNormal: this.rightPalmNormal, fingersToward: this.fingerDirection, elbowToward: this.mahdiElbow,
       },
-      leftHand: { target: this.brace, grip: 0.36, followContact: true },
+      leftHand: { target: this.brace, grip: 0.38, followContact: true },
     }, dt);
 
-    this.saddle.localToWorld(this.cassimHand.set(-0.270, 0.415, 0.295));
-    this.saddle.localToWorld(this.cassimLeft.set(0.32, lerp(0.22, 0.38, settling), lerp(0.24, 0.36, settling)));
+    this.saddle.localToWorld(this.cassimLeft.set(0.225, lerp(0.24, 0.28, settling), lerp(0.16, 0.27, settling)));
     if (beat === 'bala' || beat === 'mount') mahdiPose.landmark('head', this.gaze);
     else this.gaze.copy(balaGate).add(this.palm.set(0, 2.8, 0));
-    this.rightPalmNormal.set(-0.85, -0.95, 0).applyQuaternion(this.mountTurn);
+    this.rightPalmNormal.set(-0.65, -0.75, 0).applyQuaternion(this.mountTurn);
     this.leftPalmNormal.set(0.7, 0.7, 0).applyQuaternion(this.mountTurn);
-    this.cassimElbow.set(-0.70, -0.64, -0.12).applyQuaternion(this.mountTurn);
+    this.cassimElbow.set(-0.48, -1, -0.3).applyQuaternion(this.mountTurn);
     this.fingerDirection.set(0, -0.22, 1).applyQuaternion(this.mountTurn);
     cassimPose.apply({
       lookAt: this.gaze,
@@ -384,45 +446,63 @@ export class BalaWoundJourney {
   private stirrupCut(cutProgress: number, dt: number): void {
     const [cassimRider, mahdiRider] = this.riders;
     const [cassimPose, mahdiPose] = this.acting;
-    const lift = smoothstep(cutProgress, 0.15, 0.95);
+    const load = smoothstep(cutProgress, 0, 0.30);
+    const drive = smoothstep(cutProgress, 0.29, 0.89);
+    const lift = smoothstep(cutProgress, 0.36, 1);
     const standing = this.travel[0].heading - 2.04;
 
-    this.saddle.localToWorld(this.seat.set(0.54, mahdiSeat.y + 0.12 * lift, mahdiSeat.z - 0.08));
-    this.hips.copy(mahdiRider.start).lerp(this.seat, lift * 0.72);
-    this.poseRider(mahdiRider, this.hips, standing, 0.12, 'Idle', dt, 0, lerp(0.18, 0.55, lift));
+    this.saddle.localToWorld(this.seat.set(0.50, mahdiSeat.y, mahdiSeat.z - 0.08));
+    this.hips.copy(mahdiRider.start).lerp(this.seat, lift * 0.63);
+    this.poseRider(mahdiRider, this.hips, standing, 0.20, 'Idle', dt, 0, lerp(0.14, 0.33, lift));
 
     this.stirrupContact(this.stirrupTarget);
     this.stirrupTarget.y += 0.025;
     this.stirrupTarget.add(this.crewOffset.set(0, 0, -0.075).applyAxisAngle(up, this.travel[0].heading));
     mahdiRider.leftLeg.apply(this.stirrupTarget, smoothstep(cutProgress, 0, 0.35), this.travel[0].heading, 0);
 
-    this.hips.copy(cassimRider.start);
-    this.hips.x += 0.32 * lift;
-    this.hips.z += 0.10 * lift;
-    this.poseRider(cassimRider, this.hips, standing, 0.12, 'Support', dt, 0);
+    // Cassim loads both legs before Mahdi leaves the ground. Keep his
+    // feet planted and his chest back as he straightens under the load.
+    this.hips.copy(cassimRider.start).add(this.crewOffset
+      .set(0, -0.045 - 0.125 * (load - drive), 0.065 * drive).applyAxisAngle(up, standing));
+    this.poseRider(cassimRider, this.hips, standing, lerp(0.13, 0.025, drive), 'Idle', dt);
     cassimRider.leftLeg.apply(cassimRider.startLeft, 1, cassimRider.heading);
     cassimRider.rightLeg.apply(cassimRider.startRight, 1, cassimRider.heading);
 
+    // Hands straddle the pelvis instead of converging on the belt buckle.
+    // The wrists trail the palms, with the elbows below and outside the grip.
     mahdiPose.landmark('waist', this.hips);
-    this.cassimHand.copy(this.hips).add(this.crewOffset.set(-0.095, 0.06, 0.11));
-    this.cassimLeft.copy(this.hips).add(this.crewOffset.set(-0.11, 0.04, -0.15));
+    this.cassimHand.copy(this.hips).add(this.crewOffset.set(-0.185, 0.035, -0.08).applyAxisAngle(up, standing));
+    this.cassimLeft.copy(this.hips).add(this.crewOffset.set(0.168, 0.088, -0.096).applyAxisAngle(up, standing));
+    this.rightPalmNormal.set(-0.93, -0.33, -0.13).applyAxisAngle(up, standing);
+    this.leftPalmNormal.set(0.84, -0.28, -0.38).applyAxisAngle(up, standing);
+    this.fingerDirection.set(0, 0.32, 1).applyAxisAngle(up, standing);
+    this.cassimElbow.set(-0.52, -1, -0.28).applyAxisAngle(up, standing);
+    this.outsideElbow.set(0.52, -1, -0.28).applyAxisAngle(up, standing);
     cassimPose.apply({
       lookAt: mahdiPose.landmark('head', this.gaze),
-      rightHand: { target: this.cassimHand, followContact: true, grip: 0.42 },
-      leftHand: { target: this.cassimLeft, followContact: true, grip: 0.40 },
-      torsoLean: 0.12,
+      rightHand: { target: this.cassimHand, planted: true, elbowToward: this.cassimElbow,
+        surfaceNormal: this.rightPalmNormal, fingersToward: this.fingerDirection, grip: 0.18 },
+      leftHand: { target: this.cassimLeft, planted: true, elbowToward: this.outsideElbow,
+        surfaceNormal: this.leftPalmNormal, fingersToward: this.fingerDirection, grip: 0.20 },
+      torsoLean: lerp(0.10, 0.015, drive),
     }, dt);
 
     this.saddleBow.localToWorld(this.brace.copy(this.bowCenter));
     this.saddle.getWorldQuaternion(this.mountTurn);
-    this.brace.add(this.palm.set(0.13, 0.10, 0.01).applyQuaternion(this.mountTurn));
-    this.mahdiHand.copy(this.brace).add(this.palm.set(-0.22, -0.016, 0.028).applyQuaternion(this.mountTurn));
+    this.brace.add(this.palm.set(0.18, -0.043, 0.012).applyQuaternion(this.mountTurn));
+    // Only the sound arm pulls on the bow. Keep the injured side guarded
+    // through the lift, matching the seated pose across the cut.
+    this.mahdiHand.copy(this.hips).add(this.palm.set(-0.16, 0.13, 0.18).applyAxisAngle(up, standing));
+    this.rightPalmNormal.set(-0.8, 0, 0.6).applyAxisAngle(up, standing);
+    this.mahdiElbow.set(-0.7, -1, -0.65).applyAxisAngle(up, standing);
     this.leftPalmNormal.set(0, 1, 0).applyQuaternion(this.mountTurn);
-    this.fingerDirection.set(0, 0.02, 1).applyQuaternion(this.mountTurn);
+    this.fingerDirection.set(0.7, -0.15, 0.8).applyAxisAngle(up, standing);
     mahdiPose.apply({
       lookAt: this.saddle.localToWorld(this.gaze.set(0, 0.18, 1.3)),
-      leftHand: { target: this.brace, grip: 0.51, surfaceNormal: this.leftPalmNormal, fingersToward: this.fingerDirection },
-      rightHand: { target: this.mahdiHand, grip: 0.48, surfaceNormal: this.leftPalmNormal, fingersToward: this.fingerDirection },
+      leftHand: { target: this.brace, grip: 0.51, planted: true,
+        surfaceNormal: this.leftPalmNormal, followForearm: true, ridingGrip: true },
+      rightHand: { target: this.mahdiHand, grip: 0.18, followContact: true,
+        elbowToward: this.mahdiElbow, surfaceNormal: this.rightPalmNormal, fingersToward: this.fingerDirection },
       torsoLean: 0.14,
     }, dt);
     this.hasReins = false;
@@ -432,14 +512,12 @@ export class BalaWoundJourney {
     this.saddle.localToWorld(this.hips.copy(seat));
     this.poseRider(rider, this.hips, this.travel[0].heading, pitch, 'Ride', dt);
     const heading = this.travel[0].heading;
-    rider.leftLeg.apply(this.seatFoot(seat === mahdiSeat, 1), 1, heading, 0.70);
-    rider.rightLeg.apply(this.seatFoot(seat === mahdiSeat, -1), 1, heading, 0.70);
+    rider.leftLeg.apply(this.seatFoot(seat === mahdiSeat, 1), 1, heading, 1.37);
+    rider.rightLeg.apply(this.seatFoot(seat === mahdiSeat, -1), 1, heading, 1.37);
   }
 
   private seatFoot(front: boolean, sign: -1 | 1): THREE.Vector3 {
-    const x = front ? 0.51 : 0.47;
-    const y = front ? -0.438 : -0.465;
-    const z = front ? 0.12 : -0.43;
+    const { x, y, z } = front ? frontAnkle : rearAnkle;
     return this.saddle.localToWorld(this.footTarget.set(sign * x, y, z));
   }
 
@@ -452,7 +530,8 @@ export class BalaWoundJourney {
       actor.animator.sample([[front ? 'MountCamelFront' : 'MountCamelRear', boardPhase]], dt);
     } else {
       if (motion === 'Ride') {
-        actor.animator.play('cinematic', front ? 'RideWoundedLoop' : this.travel[0].speed > 1 ? 'RideTrot' : 'RideIdle');
+        const clip = front ? 'RideWoundedLoop' : this.travel[0].speed > 1 ? 'RideTrot' : 'RideIdle';
+        actor.animator.play('cinematic', clip, { fade: this.travel[0].crouch === 1 ? 0 : undefined });
       } else {
         this.direct.play(actor, motion, speed);
       }

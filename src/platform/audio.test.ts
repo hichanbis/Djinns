@@ -283,6 +283,7 @@ it('plays voices on demand, ducks music and wind, interrupts overlapping lines a
   await vi.waitFor(() => expect(fetched.some(u => u.endsWith('voices/s11-relief.wav'))).toBe(true));
   await vi.waitFor(() => expect(sources.length).toBeGreaterThanOrEqual(2));
   const firstVoice = sources[sources.length - 1];
+  expect(audio.voicePose()).toEqual({ open: 0, round: 0 });
   expect(firstVoice.start).toHaveBeenCalledTimes(1);
   // Music ducked gently below exploration base 0.36 while voice plays.
   expect(gainTargets.some(t => Math.abs(t.value - 0.36 * 0.75) < 0.001)).toBe(true);
@@ -290,14 +291,18 @@ it('plays voices on demand, ducks music and wind, interrupts overlapping lines a
   // Interrupting with a second line stops the first voice immediately.
   const countBeforeSecond = sources.length;
   audio.playVoice('s11-banter.wav');
+  expect(audio.voicePose()).toBeUndefined();
   expect(firstVoice.stop).toHaveBeenCalledTimes(1);
   await vi.waitFor(() => expect(sources.length).toBe(countBeforeSecond + 1));
   const secondVoice = sources[sources.length - 1];
   expect(secondVoice.start).toHaveBeenCalledTimes(1);
+  firstVoice.onended?.();
+  expect(audio.voicePose()).toEqual({ open: 0, round: 0 });
 
   // Ending the voice restores music gain to full 0.36.
   gainTargets.length = 0;
   secondVoice.onended?.();
+  expect(audio.voicePose()).toBeUndefined();
   expect(gainTargets.some(t => Math.abs(t.value - 0.36) < 0.001)).toBe(true);
 
   // Playing a cached voice does not re-fetch and stops cleanly on mute.

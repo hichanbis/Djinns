@@ -1,3 +1,4 @@
+import { analyseVoice, sampleVoice, type MouthPose } from '../core/voice';
 import { platformStorage } from './storage';
 import type { OpeningSound } from '../engine/BalaOpeningScene';
 import type { WeaponCue, WeaponWeight } from '../engine/BalaBattleScene';
@@ -92,7 +93,7 @@ interface AudioMix {
   breath: AudioBuffer;
   recordings: Partial<Record<Recording, AudioBuffer>>;
   voices: Map<string, AudioBuffer>;
-  voice?: AudioBufferSourceNode;
+  voice?: { source: AudioBufferSourceNode; started: number; track: MouthPose[] };
   wind?: AudioBufferSourceNode;
   windGain?: GainNode;
   effects: Set<AudioBufferSourceNode>;
@@ -107,6 +108,7 @@ export class GameAudio {
   private cloth = false;
   private lastFootstep = -1;
   private lastCryByFighter = new Map<string, number>();
+  private readonly articulations = new WeakMap<AudioBuffer, MouthPose[]>();
   private voiceToken = 0;
   private voiceDucking = false;
   private soundMuted = platformStorage.getItem(muteKey) === 'true';
@@ -222,6 +224,14 @@ export class GameAudio {
     this.sample(mix, mix.recordings[key] ? key : profile.keys[0], profile.volume, profile.baseRate + Math.random() * 0.05);
   }
 
+  public voicePose(): MouthPose | undefined | null {
+    if (this.soundMuted || !this.mix) return null;
+    const { context, voice } = this.mix;
+    if (!voice || context.state !== 'running') return undefined;
+    const output = context.getOutputTimestamp?.().contextTime;
+    return sampleVoice(voice.track, (output || context.currentTime) - voice.started);
+  }
+
   public playVoice(filename: string): void {
     this.stopVoice();
     if (!this.active || this.soundMuted || document.hidden) return;
@@ -246,9 +256,8 @@ export class GameAudio {
     const mix = this.mix;
     if (!mix) return;
     if (mix.voice) {
-      const current = mix.voice;
+      const current = mix.voice.source;
       mix.voice = undefined;
-      current.onended = null;
       current.stop();
     }
     if (this.voiceDucking) {
@@ -265,13 +274,18 @@ export class GameAudio {
     source.buffer = buffer;
     gain.gain.value = VOICE_GAIN;
     source.connect(gain).connect(mix.context.destination);
-    mix.voice = source;
+    let track = this.articulations.get(buffer);
+    if (!track) {
+      track = analyseVoice(buffer.getChannelData(0), buffer.sampleRate);
+      this.articulations.set(buffer, track);
+    }
+    mix.voice = { source, started: mix.context.currentTime, track };
     this.voiceDucking = true;
     this.applyVoiceDucking(mix);
     source.onended = () => {
       source.disconnect();
       gain.disconnect();
-      if (mix.voice === source) {
+      if (mix.voice?.source === source) {
         mix.voice = undefined;
         this.voiceDucking = false;
         this.applyVoiceDucking(mix);

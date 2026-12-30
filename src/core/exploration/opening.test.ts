@@ -36,7 +36,7 @@ describe('Route de Bala opening', () => {
       const line = getOpeningLine(opening);
       if (line) {
         lines.push(line.text);
-        expect(scene11Timeline[beat].minimumSeconds).toBeGreaterThan(0);
+        expect(line.voice).toMatch(/\.wav$/);
         expect(advanceOpening(opening, { type: 'cinematic-beat-finished', beat })).toBe(opening);
         opening = advanceOpening(opening);
       } else {
@@ -75,7 +75,7 @@ describe('Route de Bala opening', () => {
     expect(advanceOpening(initialOpeningState, 'battle-won')).toBe(initialOpeningState);
 
     const expectedBeats: Scene12Beat[] = [
-      'final-slash', 'flee', 'taunt', 'empty-belt', 'stumble', 'reveal', 'burn',
+      'final-slash', 'flee', 'purse', 'taunt', 'empty-belt', 'stumble', 'reveal', 'burn',
       'catch', 'venom', 'cord', 'apology', 'reassure', 'support', 'mount',
       'bala', 'departure', 'title-card',
     ];
@@ -87,7 +87,7 @@ describe('Route de Bala opening', () => {
       const line = getOpeningLine(opening);
       if (line) {
         lines.push(line.text);
-        expect(scene12Timeline[beat].minimumSeconds).toBeGreaterThan(0);
+        expect(line.voice).toMatch(/\.wav$/);
         expect(advanceOpening(opening, finish)).toBe(opening);
         opening = advanceOpening(opening);
       } else {

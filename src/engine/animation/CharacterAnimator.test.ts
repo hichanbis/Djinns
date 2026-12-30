@@ -134,6 +134,17 @@ describe('CharacterAnimator', () => {
     expect(events.every(e => e.clip === 'Run')).toBe(true);
   });
 
+  it('uses the voice pose even after the estimated subtitle time and closes on interruption', () => {
+    const { animator, weights } = fixture();
+    animator.setDialogue({ text: 'Ah' }, 3, { open: 0.85, round: 0.46 });
+    animator.sample([['Idle', 0.1]], 0.2);
+    expect(weights[1]).toBeCloseTo(0.85);
+    expect(weights[5]).toBeCloseTo(0.46);
+    animator.setDialogue(undefined, 0, { open: 1, round: 1 });
+    animator.sample([['Idle', 0.2]], 0.15);
+    expect(weights[1]).toBeLessThan(0.01);
+  });
+
   it('follows the current line on a cut and releases rounding during silence', () => {
     const { animator, weights } = fixture();
     animator.setSpeaking(true, 'ou', 0.5);

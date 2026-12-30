@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { camelStride, camelContacts } from './animation/CamelGait';
+import { scene12Timeline } from '../core/exploration/opening';
 import { crossedFootfall } from '../core/exploration/locomotion';
 import { BalaCinematicActing } from './BalaCinematicActing';
 import { Lead } from './BalaCinematicProps';
@@ -19,14 +20,16 @@ interface RetreatDirection {
   dust?(origin: THREE.Vector3, strength: number): void;
 }
 
+// The fugitives are already south of camp. Keep the purse carrier on
+// the east side of the road, clear of the milestone and of the other rider.
 const escapePaths = [
-  [[0.22, -16.30], [-2.4, -16.30], [-5.8, -14.6], [-7.3, -10.0], [-7.8, -4.7], [-8.4, 2.8]],
-  [[2.28, -17.35], [-0.3, -17.35], [-4.3, -15.8], [-5.6, -11.1], [-5.8, -6.5], [-5.9, 2.0]],
+  [[-1.10, -3.4], [-1.25, 2], [-0.95, 8], [-1.45, 16], [-1.25, 27]],
+  [[1.05, -5.0], [1.32, 1], [1.18, 8], [0.98, 16], [1.35, 27]],
 ] as const;
 
 const { lerp } = THREE.MathUtils;
 const up = new THREE.Vector3(0, 1, 0);
-const mountHeading = -Math.PI / 2;
+const mountHeading = 0;
 
 function makeRoute(marks: readonly (readonly [number, number])[]): THREE.CatmullRomCurve3 {
   return new THREE.CatmullRomCurve3(marks.map(([x, z]) => new THREE.Vector3(x, 0, z)));
@@ -157,26 +160,26 @@ export class BalaWoundRetreat {
       this.purse.visible = false;
       return;
     }
-    if (beat !== 'flee' && beat !== 'taunt') {
+    if (beat !== 'flee' && beat !== 'purse' && beat !== 'taunt') {
       this.hideMountedFugitives();
       return;
     }
 
     this.direction.mounts.forEach(({ root }) => { root.visible = true; });
     if (beat === 'taunt') this.tauntTime += dt;
-    const taunting = beat === 'taunt' && this.tauntTime < 3.2;
-    this.accomplice.animator.setSpeaking(taunting);
     this.accomplice.animator.setExpression(beat === 'taunt' ? 'smile' : 'serious');
-    this.captain.animator.setSpeaking(false);
     this.captain.animator.setExpression('serious');
-    // Carry the escape velocity through the close-up. Ease off as the men
-    // recede instead of stepping down to a walking pace on the cut.
+    // Continuous gallop through the insert. Ease out at the far end of
+    // the canyon if the player leaves the dialogue open.
     const t = this.tauntTime;
-    const distance = beat === 'flee'
-      ? 0.6 + 6.8 * progress
-      : 7.4 + 4.2 * t + (6.8 / 1.2 - 4.2) * (1 - Math.exp(-t));
-    const speed = beat === 'flee' ? 6.8 / 1.2 : 4.2 + (6.8 / 1.2 - 4.2) * Math.exp(-t);
-
+    const gallop = 5.6;
+    const flee = scene12Timeline.flee.duration!;
+    const insert = scene12Timeline.purse.duration!;
+    const travelTime = beat === 'flee' ? flee * progress
+      : beat === 'purse' ? flee + insert * progress
+      : flee + insert + 3.2 * (1 - Math.exp(-t / 3.2));
+    const distance = 0.6 + gallop * travelTime;
+    const speed = beat === 'taunt' ? gallop * Math.exp(-t / 3.2) : gallop;
     this.escapeRoutes.forEach((route, index) => {
       const mount = this.direction.mounts[index];
       const pace = index ? 0.96 : 1;
@@ -188,7 +191,9 @@ export class BalaWoundRetreat {
       this.direction.place(mount, this.point.x, this.point.z);
       this.ride(index, speed * pace, traveled, dt);
     });
-    this.riderHands(1, 1, dt);
+    const lift = beat === 'flee' ? THREE.MathUtils.smoothstep(progress, 0.55, 1)
+      : beat === 'purse' ? 1 : 1 - THREE.MathUtils.smoothstep(t, 0, 0.55);
+    this.riderHands(1, lift, dt);
     this.positionPurse();
     this.fleeAim.copy(this.direction.mounts[0].root.position).lerp(this.direction.mounts[1].root.position, 0.5);
   }
@@ -226,7 +231,9 @@ export class BalaWoundRetreat {
       leftHand: { target: this.extraSupport, elbowToward: this.leftElbow, surfaceNormal: this.leftNormal, followForearm: true,
         followContact: true, ridingGrip: true, grip: index ? 0.86 : 1 },
       torsoLean: 0.08 + 0.046 * Math.sin(phase * 2 * Math.PI - 0.6),
-      torsoTurn: index ? 0.14 * reveal : 0,
+      torsoTurn: index ? 0.28 - 0.14 * reveal : 0,
+      speaking: index === 1 && this.accomplice.animator.speaking,
+      lookAt: index ? socket.localToWorld(this.point.set(2.2, 0.58, 0.75)) : undefined,
     }, dt);
     this.positionReins(index, dt);
   }

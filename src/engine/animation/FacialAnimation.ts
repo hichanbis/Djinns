@@ -1,3 +1,4 @@
+import type { MouthPose } from '../../core/voice';
 import { MathUtils, Mesh, Object3D } from 'three';
 
 export type Expression = 'neutral' | 'serious' | 'pain' | 'smile';
@@ -25,10 +26,20 @@ export class FacialAnimation {
   private mouthOpen = 0;
   private clock = 0;
   expression: Expression = 'neutral';
-  private speech?: ReturnType<typeof articulation>;
+  speech?: MouthPose;
   private rounding = 0;
   wince = 0;
   intensity = 1;
+
+  // null means no sound available. An undefined pose is silence or a pending decode.
+  setDialogue(line: { text: string } | undefined, elapsed: number, pose: MouthPose | null | undefined) {
+    if (line && pose === null) {
+      const progress = elapsed / Math.max(1.2, line.text.length / 15);
+      this.setSpeaking(progress < 1, line.text, progress);
+    } else {
+      this.speech = line ? pose ?? undefined : undefined;
+    }
+  }
 
   setSpeaking(active: boolean, text?: string, progress = 0) {
     this.speech = active ? (text ? articulation(text, progress) : { open: 0.4, round: 0 }) : undefined;
@@ -59,8 +70,8 @@ export class FacialAnimation {
 
     const restMouth = inPain ? 0.13 + 0.025 * Math.sin(3 * t) : 0;
     const targetMouth = this.speech?.open ?? restMouth;
-    this.rounding = MathUtils.damp(this.rounding, this.speech?.round ?? 0, 20, dt);
-    this.mouthOpen = MathUtils.damp(this.mouthOpen, targetMouth, 19, dt);
+    this.rounding = MathUtils.damp(this.rounding, this.speech?.round ?? 0, 30, dt);
+    this.mouthOpen = MathUtils.damp(this.mouthOpen, targetMouth, 32, dt);
 
     if (this.mouthOverlay) {
       if (this.mouthOpen > 0.01) {

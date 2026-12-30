@@ -1,3 +1,4 @@
+import type { MouthPose } from '../core/voice';
 import { smoothCamelRun } from './animation/CamelGait';
 import { BalaExplorationPhase } from './BalaExplorationPhase';
 import type { MovementVector } from '../core/exploration/locomotion';
@@ -33,6 +34,7 @@ interface SceneEvents {
   onStatus: (status: SceneStatus) => void;
   onFootstep: (intensity: number) => void;
   onWeapon: (cue: WeaponCue, weight: WeaponWeight, actorId?: string) => void;
+  voicePose: () => MouthPose | null | undefined;
   onOpeningSound: (cue: OpeningSound, intensity: number) => void;
   onCinematicBeatFinished: (beat: Scene11Beat) => void;
   onAftermathBeatFinished: (beat: Scene12Beat) => void;
@@ -579,12 +581,12 @@ export class DesertScene {
       this.cinematicProps?.update(dt, 1, 0);
       this.exploration.update(dt, this.movement, this.phase === 'intro');
     } else if (this.phase === 'cinematic') {
-      if (this.opening) this.container.dataset.shot = this.opening.update(dt);
+      if (this.opening) this.container.dataset.shot = this.opening.update(dt, this.events.voicePose());
     } else if (this.phase === 'battle') {
       this.battleScene.update(dt);
     } else if (this.phase === 'aftermath' && this.aftermath) {
       this.retreatDust.update(dt, this.container.clientHeight * this.renderer.getPixelRatio());
-      this.container.dataset.shot = this.aftermath.update(this.aftermathCovered ? 0 : dt);
+      this.container.dataset.shot = this.aftermath.update(this.aftermathCovered ? 0 : dt, this.events.voicePose());
     }
     this.postPipeline.render(dt);
   };

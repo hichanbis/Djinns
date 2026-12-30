@@ -15,6 +15,8 @@ interface HandCue {
   wristWeight?: number;
   /** Track a mounted moving contact in the same frame once its pose has blended in. */
   followContact?: boolean;
+  /** A cut opens on an established hold, without a reach from the previous shot. */
+  planted?: boolean;
   /** Outward normal of the contacted surface. The palm faces into it. */
   surfaceNormal?: THREE.Vector3;
   /** Preferred world-space direction from the wrist toward the fingers. */
@@ -345,11 +347,11 @@ export class BalaCinematicActing {
 
   private placeHand(arm: Arm, cue: HandCue | undefined, dt: number): void {
     const wasReleased = arm.weight < 0.001;
-    const blend = 1 - Math.exp(-14 * dt);
+    const blend = cue?.planted ? 1 : 1 - Math.exp(-14 * dt);
     arm.weight = THREE.MathUtils.lerp(arm.weight, cue ? 1 : 0, blend);
     arm.grip = THREE.MathUtils.lerp(arm.grip, THREE.MathUtils.clamp(cue?.grip ?? 0, 0, 1), blend);
     if (arm.weight < 0.001) return;
-    if (cue) arm.target.lerp(cue.target, wasReleased || cue.followContact ? 1 : blend);
+    if (cue) arm.target.lerp(cue.target, wasReleased || cue.followContact || cue.planted ? 1 : blend);
 
     arm.upper.getWorldPosition(this.shoulder);
     arm.elbow.getWorldPosition(this.elbow);

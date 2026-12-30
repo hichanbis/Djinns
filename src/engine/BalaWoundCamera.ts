@@ -47,36 +47,43 @@ export class BalaWoundCamera {
         // Both Al Ras men already mounted and galloping away fast.
         shot = 'fuite-chameaux';
         this.anchor.copy(flight.fleeAim);
-        this.anchor.y += 1.35;
-        this.frame(this.anchor, [2.8, 0.85, 5.2], 46, 0.45);
+        this.anchor.y += 1.60;
+        this.frame(this.anchor, [3.15, 0.86, -5.6], 43, 0.45);
         break;
-      case 'taunt':
+      case 'purse':
         // Tight close-up on the stolen purse in the second man's hand.
         shot = 'bourse-volee';
         flight.purse.getWorldPosition(this.anchor);
+        this.anchor.y -= 0.09;
         const heading = flight.purseHeading;
         this.frame(this.anchor, [
-          Math.cos(heading) * 1.78 + Math.sin(heading) * 0.45,
-          0.25,
-          -Math.sin(heading) * 1.78 + Math.cos(heading) * 0.45,
+          Math.cos(heading) * 0.99 + Math.sin(heading) * 0.32,
+          0.06,
+          -Math.sin(heading) * 0.99 + Math.cos(heading) * 0.32,
         ], 38, 0.22);
+        break;
+      case 'taunt':
+        shot = 'raillerie';
+        this.head(flight.accomplice, this.anchor);
+        this.anchor.y -= 0.08;
+        this.frame(this.anchor, [1.48, 0.04, 1.02], 38, 0.28);
         break;
       case 'empty-belt':
         // Cut to Mahdi touching his belt and finding only the broken cord.
         shot = 'ceinture-vide';
         this.head(mahdi, this.anchor);
-        this.anchor.y -= 0.32;
+        this.anchor.y -= 0.50;
         this.frame(this.anchor, [1.35, 0.14, 1.15], 40, 0.28);
         break;
       case 'stumble':
-        if (progress < 0.52) {
+        if (progress < 0.60) {
           shot = 'genou-au-sol';
           this.anchor.copy(mahdi.root.position);
-          this.anchor.y += 0.72;
-          this.frame(this.anchor, [lerp(1.54, 1.84, this.portrait), 0.48, lerp(1.66, 0.25, this.portrait)], 44, 0.50);
+          this.anchor.y += 0.97 - 0.30 * smoothstep(progress, 0.22, 0.60);
+          this.frame(this.anchor, [1.36, 0.13, lerp(1.13, 0.95, this.portrait)], 39, 0.50);
         } else {
           shot = 'cassim-accourt';
-          this.groundPair(0.76, [lerp(1.62, 1.84, this.portrait), 0.49, lerp(1.55, 0.18, this.portrait)], 43);
+          this.groundPair(0.72, [lerp(1.62, 1.85, this.portrait), 0.38, lerp(1.48, 0.65, this.portrait)], 44);
         }
         break;
       case 'reveal':
@@ -129,23 +136,32 @@ export class BalaWoundCamera {
         break;
       case 'support':
         shot = 'relever';
-        this.groundPair(0.88 + progress * 0.25, [lerp(-2.55, -2.0, this.portrait), 0.56, 0.72], 45);
+        this.head(mahdi, this.anchor);
+        this.head(cassim, this.second);
+        this.anchor.lerp(this.second, 0.5).y -= 0.19;
+        this.frame(this.anchor, [0.58, 0.11, 2.08], 33, 0.52);
         break;
       case 'mount':
         if (progress < 0.48) {
           shot = 'etrier';
-          this.anchor.copy(journey.mountFoot);
-          this.anchor.y += 1.25;
-          this.frame(this.anchor, [-2.18, 0.28, 1.92], 48, 0.52);
+          if (progress < 0.19) {
+            journey.stirrupContact(this.anchor);
+            this.frame(this.anchor, [-0.57, -0.015, 1.08], 37, 0.42);
+          } else {
+            shot = 'hisser';
+            this.head(mahdi, this.anchor);
+            this.anchor.y -= 0.34;
+            this.frame(this.anchor, [-1.24, 0.11, 1.78], 38, 0.45);
+          }
           break;
         }
         shot = 'en-selle';
         journey.armContact(this.anchor);
         this.mountAxes();
         this.aim.copy(this.anchor);
-        this.aim.y -= 0.08;
-        this.lens.copy(this.aim).addScaledVector(this.side, lerp(2.05, 1.72, this.portrait))
-          .addScaledVector(this.forward, lerp(0.85, 1.35, this.portrait));
+        this.aim.y -= 0.06;
+        this.lens.copy(this.aim).addScaledVector(this.side, lerp(2.23, 1.72, this.portrait))
+          .addScaledVector(this.forward, lerp(1.48, 1.35, this.portrait));
         this.lens.y += 0.28;
         this.fov = 43 + 7 * this.portrait;
         break;
@@ -154,11 +170,11 @@ export class BalaWoundCamera {
         journey.armContact(this.anchor);
         this.mountAxes();
         this.aim.copy(this.anchor);
-        this.aim.y -= 0.12;
-        this.lens.copy(this.aim).addScaledVector(this.side, lerp(1.98, 1.65, this.portrait))
-          .addScaledVector(this.forward, lerp(0.82, 1.35, this.portrait));
+        this.aim.y += 0.095;
+        this.lens.copy(this.aim).addScaledVector(this.side, lerp(1.86, 1.65, this.portrait))
+          .addScaledVector(this.forward, lerp(1.38, 1.35, this.portrait));
         this.lens.y += 0.26;
-        this.fov = 42 + 7 * this.portrait;
+        this.fov = 30 + 13 * this.portrait;
         break;
       case 'departure':
       case 'title-card': {
@@ -191,7 +207,7 @@ export class BalaWoundCamera {
     }
 
     const focalLength = shot === 'entaille' ? 65
-      : shot === 'bourse-volee' ? 56
+      : shot === 'bourse-volee' || shot === 'raillerie' ? 56
         : ['coup-final', 'ceinture-vide', 'regard-mahdi', 'brulure', 'venin-cassim', 'cordon', 'cassim-ferme'].includes(shot) ? 50
           : 0;
     if (focalLength) {
@@ -199,7 +215,7 @@ export class BalaWoundCamera {
     }
     const blend = shot !== this.shot || this.reducedMotion ? 1 : 1 - Math.exp(-13 * dt);
     this.shot = shot;
-    if (beat === 'departure' || beat === 'title-card') camera.position.copy(this.lens);
+    if (beat === 'departure' || beat === 'title-card' || beat === 'purse' || beat === 'taunt') camera.position.copy(this.lens);
     else camera.position.lerp(this.lens, blend);
     camera.lookAt(this.aim);
     if (camera.fov !== this.fov) {
@@ -228,8 +244,9 @@ export class BalaWoundCamera {
 
   private head(actor: Actor, target: THREE.Vector3): void {
     const bone = actor.root.getObjectByName('mixamorigHead');
-    if (bone) bone.getWorldPosition(target).add(this.second.set(0, 0.14, 0));
-    else target.copy(actor.root.position).add(this.second.set(0, 1.25, 0));
+    if (bone) bone.getWorldPosition(target);
+    else target.copy(actor.root.position);
+    target.y += bone ? 0.14 : 1.25;
   }
 
   private mountAxes(): void {

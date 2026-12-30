@@ -80,6 +80,8 @@ export class CharacterAnimator {
     this.face.wince = wince;
     this.face.intensity = MathUtils.clamp(intensity, 0, 1);
   }
+  get speaking() { return Boolean(this.face.speech); }
+  setDialogue(...args: Parameters<FacialAnimation['setDialogue']>) { this.face.setDialogue(...args); }
   setSpeaking(value: boolean, text?: string, progress?: number) { this.face.setSpeaking(value, text, progress); }
   lookAt(worldTarget?: Vector3) { this.target = worldTarget; }
   freeze(durationSec: number) { this.frozen = Math.max(this.frozen, durationSec); }

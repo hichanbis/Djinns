@@ -59,7 +59,7 @@ export const ROAD_STATIC_COLLIDERS: readonly RockCollider[] = [
   { id: 'canyon-boulder-w3', x: -6.9, z: 4.8, rx: 1.35, rz: 1.55, yaw: -0.18, kind: 'boulder' },
   { id: 'canyon-boulder-e3', x: 7.4, z: 2.2, rx: 1.65, rz: 1.85, yaw: 0.40, kind: 'boulder' },
 
-  // Zone 2 — Lay-by props & outer canyon shoulders (kept clear of Scene 1.2 west camel escape x=-8.4..-4.3)
+  // Zone 2 — Lay-by props & outer canyon shoulders
   { id: 'layby-acacia-trunk', x: -4.5, z: -8.65, rx: 0.26, rz: 0.26, yaw: 0.0, kind: 'trunk' },
   { id: 'caravan-post', x: 4.35, z: -8.1, rx: 0.24, rz: 0.24, yaw: 0.0, kind: 'post' },
   { id: 'west-shoulder-1', x: -10.5, z: -2.0, rx: 1.30, rz: 1.80, yaw: -0.17, kind: 'boulder' },

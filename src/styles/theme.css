@@ -382,6 +382,15 @@ body,
   text-transform: uppercase;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .opening-line {
   color: #fff8eb;
   font-size: clamp(1rem, 1.7vw, 1.28rem);
@@ -612,8 +621,7 @@ body,
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  padding-top: clamp(0.45rem, 1.8vh, 1.4rem);
+  justify-content: center;
   pointer-events: none;
   text-align: center;
   animation: cinematicTitleFadeIn 1.15s ease-in-out both;

@@ -1,3 +1,4 @@
+import type { MouthPose } from '../core/voice';
 import * as THREE from 'three';
 import { scene11Timeline, type Scene11Beat } from '../core/exploration/opening';
 import { prepareListeningPose, BalaCinematicActing, retargetBalaMotion } from './BalaCinematicActing';
@@ -111,16 +112,13 @@ export class BalaOpeningScene {
     this.props.update(0, 1, 0);
   }
 
-  public update(dt: number): string {
+  public update(dt: number, pose?: MouthPose | null): string {
     const { beat, cassim, mahdi } = this;
     const duration = scene11Timeline[beat].duration;
-    const speaker = scene11Timeline[beat].line?.speaker;
-    const speaking = this.time < Math.max(1.2, (scene11Timeline[beat].line?.text.length ?? 0) / 15);
-    const speechText = scene11Timeline[beat].line?.text;
-    const speechProgress = this.time / Math.max(1.2, (speechText?.length ?? 0) / 15);
-    cassim.animator.setSpeaking(speaking && speaker === 'Cassim', speechText, speechProgress);
-    mahdi.animator.setSpeaking(speaking && speaker === 'Mahdi', speechText, speechProgress);
-    this.captain.animator.setSpeaking(speaking && speaker === 'Homme d’Al Ras', speechText, speechProgress);
+    const line = scene11Timeline[beat].line;
+    cassim.animator.setDialogue(line?.speaker === 'Cassim' ? line : undefined, this.time, pose);
+    mahdi.animator.setDialogue(line?.speaker === 'Mahdi' ? line : undefined, this.time, pose);
+    this.captain.animator.setDialogue(line?.speaker === 'Homme d’Al Ras' ? line : undefined, this.time, pose);
     const resolve = beat === 'principle' ? 0.5 + 0.5 * smoothstep(this.time, 0.12, 0.65)
       : beat === 'warning' ? 0.55 + 0.45 * smoothstep(this.time, 0.16, 0.44) : 1;
     cassim.animator.setExpression(beat === 'relief' || beat === 'banter' ? 'neutral' : 'serious', 0, resolve);
@@ -270,14 +268,13 @@ export class BalaOpeningScene {
       const reachRein = smoothstep(progress, 0, 0.22) * (1 - smoothstep(progress, 0.40, 0.85));
       hand.lerp(wrist.set(-0.073, -0.074, 0.076).add(leadMeet), reachRein);
     }
-    const speakingNow = this.time < Math.max(1.2, (scene11Timeline[beat].line?.text.length ?? 0) / 15);
     mahdiPose.apply({
       lookAt: mahdiLook,
       eyeTarget: beat === 'offscreen' ? noiseSource
         : beat === 'dry-reply' && this.time < 0.32 ? leadMeet : undefined,
       torsoTurn: speaker === 'Mahdi' ? 0.10 : 0,
       torsoLean: beat === 'offscreen' ? 0.08 : 0,
-      speaking: speakingNow && speaker === 'Mahdi',
+      speaking: this.mahdi.animator.speaking,
       rightHand: belt || mahdiHoldsLead ? { target: hand, grip: belt ? 0.55 : 0.86 } : undefined,
     }, dt);
 
@@ -293,7 +290,7 @@ export class BalaOpeningScene {
       eyeTarget: beat === 'warning' && this.time < 0.38 ? mahdiHead
         : beat === 'remount-order' ? leadMeet : undefined,
       torsoTurn: towardsNoise ? -0.14 : 0,
-      speaking: speakingNow && speaker === 'Cassim',
+      speaking: this.cassim.animator.speaking,
       leftHand: cassimHoldsLead ? { target: otherHand, grip: 0.88 } : undefined,
       rightHand: swordHand ?? (cassimHoldsLead && (!mahdiHoldsLead || transferring && handoff < 1)
         ? { target: hand, grip: 0.83 * (1 - handoff) } : undefined),
@@ -362,8 +359,7 @@ export class BalaOpeningScene {
     }
     guard.animator.update(dt, { grounded: true });
     setCaptainSwordVisibility(captain.root, drawn ? 'drawn' : drawing && progress >= captainRelease ? 'drawing' : 'sheathed');
-    const captainSpeaking = beat === 'demand' && this.time < Math.max(1.2, (scene11Timeline[beat].line?.text.length ?? 0) / 15);
-    this.acting[2].apply({ lookAt: this.head(cassim, this.targets[6]), speaking: captainSpeaking }, dt);
+    this.acting[2].apply({ lookAt: this.head(cassim, this.targets[6]), speaking: captain.animator.speaking }, dt);
     this.acting[3].apply({ lookAt: this.head(mahdi, this.targets[7]) }, dt);
   }
 

@@ -2,7 +2,7 @@ import { RoadHUD } from './ui/RoadHUD';
 import { PauseMenu, resetMenuSession } from './ui/PauseMenu';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { advanceBattle, chooseBattleCommand, createAmbushBattle, type BattleCommandId } from './core/battle/ambush';
-import { advanceOpening, getOpeningLine, startOpening, type StartMode, scene11Timeline, scene12Timeline, type Scene11Beat, type Scene12Beat } from './core/exploration/opening';
+import { advanceOpening, getOpeningLine, startOpening, type StartMode } from './core/exploration/opening';
 import { DesertScene, type SceneStatus } from './engine/DesertScene';
 import { GameAudio } from './platform/audio';
 import { useInputMode } from './platform/inputMode';
@@ -71,7 +71,6 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
   const [nearby, setNearby] = useState(false);
   const [menu, setMenu] = useState(false);
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading');
-  const [advanceableBeat, setAdvanceableBeat] = useState<Scene11Beat | Scene12Beat | null>(null);
   const [transition, setTransition] = useState<BattleTransition | null>(null);
   const inputMode = useInputMode();
   const [battle, setBattle] = useState(createRandomAmbushBattle);
@@ -93,8 +92,6 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
   const cinematicBeat = opening.phase === 'cinematic' ? opening.beat : undefined;
   const aftermathBeat = opening.phase === 'aftermath' ? opening.beat : undefined;
   const playedBeat = cinematicBeat ?? aftermathBeat;
-  const minimumSeconds = cinematicBeat ? scene11Timeline[cinematicBeat].minimumSeconds
-    : aftermathBeat ? scene12Timeline[aftermathBeat].minimumSeconds : undefined;
   const battleActive = opening.phase === 'battle' && sceneStatus === 'ready';
   const action = battle.lastAction;
   const playingAction = action !== null && presentedSequence < action.sequence;
@@ -129,6 +126,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
           audio.playWeapon(cue, weight);
           if (cue === 'swing' && actorId) audio.playBattleCry(actorId);
         },
+        voicePose: () => audio.voicePose(),
         onOpeningSound: (cue, intensity) => audio.playOpeningSound(cue, intensity),
         onAftermathBeatFinished: (beat) => advance({ type: 'aftermath-beat-finished', beat }),
         onBattleImpact: setImpactedSequence,
@@ -172,12 +170,6 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
   }, [audio, opening.phase, transition]);
 
   useEffect(() => {
-    if (!playedBeat || minimumSeconds === undefined || sceneStatus !== 'ready' || transition) return;
-    const timer = window.setTimeout(() => setAdvanceableBeat(playedBeat), minimumSeconds * 1000);
-    return () => window.clearTimeout(timer);
-  }, [playedBeat, minimumSeconds, sceneStatus, transition]);
-
-  useEffect(() => {
     if (sceneStatus !== 'ready' || transition || !line?.voice) {
       audio.stopVoice();
       return;
@@ -196,12 +188,6 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
     const timer = window.setTimeout(() => setBattle(advanceBattle), BATTLE_STEP_MS);
     return () => window.clearTimeout(timer);
   }, [battleActive, battle, playingAction, transition]);
-
-  const canInteract = sceneStatus === 'ready' && !transition && line !== null
-    && advanceableBeat === playedBeat;
-  const interact = useCallback(() => {
-    if (canInteract) advance('advance');
-  }, [canInteract]);
 
   const switchUnderSmoke = useCallback(() => {
     if (transition === 'leave') {
@@ -226,19 +212,6 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
     setBattle((state) => chooseBattleCommand(state, commandId, targetId));
   }
 
-  useEffect(() => {
-    if (!canInteract) return;
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.code !== 'KeyE' || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
-      event.preventDefault();
-      interact();
-    }
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [canInteract, interact]);
-
   return (
     <main className="game-viewport" ref={viewportRef} aria-label="Route de Bala"
       data-phase={opening.phase} data-beat={playedBeat} data-scene-status={sceneStatus} data-input-mode={inputMode}>
@@ -252,11 +225,10 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
           sceneStatus={sceneStatus}
           phase={opening.phase}
           showTitleCard={aftermathBeat === 'title-card'}
-          readyToAdvance={canInteract}
-          line={line}
+          line={transition ? null : line}
           muted={muted}
           onToggleSound={onToggleSound}
-          onInteract={interact}
+          onInteract={() => advance('advance')}
           onReplay={onReplay}
           onExitToTitle={onExitToTitle}
         />
