@@ -9,7 +9,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC_DIR = Path(__file__).resolve().parent / "chapter1"
+BATTLE_SRC_DIR = Path(__file__).resolve().parent / "battle"
 DST_DIR = ROOT / "public" / "audio" / "voices"
+
+BATTLE_EXPORTS = [
+    ("battle-cassim-1.wav", "battle-cassim-1.wav"),
+    ("battle-cassim-2.wav", "battle-cassim-2.wav"),
+    ("battle-cassim-3.wav", "battle-cassim-3.wav"),
+    ("battle-mahdi-1.wav", "battle-mahdi-1.wav"),
+    ("battle-mahdi-2.wav", "battle-mahdi-2.wav"),
+    ("battle-mahdi-3.wav", "battle-mahdi-3.wav"),
+    ("battle-alras-1.wav", "battle-alras-1.wav"),
+    ("battle-alras-2.wav", "battle-alras-2.wav"),
+    ("battle-alras-3.wav", "battle-alras-3.wav"),
+]
 
 EXPORTS = [
     ("s11_01_mahdi_relief.wav", "s11-relief.wav"),
@@ -99,7 +112,15 @@ def main() -> int:
         dur, size = process_wav(src, dst)
         total_bytes += size
         print(f"OK  {dst_name:<24} {dur:4.2f}s  ({size/1024:6.1f} Ko)")
-    print(f"DONE {len(EXPORTS)} fichiers -> {DST_DIR} ({total_bytes / (1024 * 1024):.2f} Mo)")
+    for src_name, dst_name in BATTLE_EXPORTS:
+        src = BATTLE_SRC_DIR / src_name
+        if not src.exists():
+            continue
+        dst = DST_DIR / dst_name
+        dur, size = process_wav(src, dst)
+        total_bytes += size
+        print(f"OK  {dst_name:<24} {dur:4.2f}s  ({size/1024:6.1f} Ko)")
+    print(f"DONE {len(EXPORTS) + len(BATTLE_EXPORTS)} fichiers -> {DST_DIR} ({total_bytes / (1024 * 1024):.2f} Mo)")
     return 0
 
 

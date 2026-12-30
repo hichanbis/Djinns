@@ -178,7 +178,7 @@ it.each([
   const strikeAction = attacker.animator.mixer.existingAction(strike);
   expect(strikeAction?.time).toBeCloseTo(strike.duration * contactPhase - 0.001, 6);
   expect(onImpact).not.toHaveBeenCalled();
-  expect(onWeapon.mock.calls).toEqual([['swing', expectedWeight]]);
+  expect(onWeapon.mock.calls).toEqual([['swing', expectedWeight, actorId]]);
 
   updateAt(impact + 0.001);
   expect(strikeAction?.time).toBeCloseTo(strike.duration * contactPhase, 6);
@@ -202,6 +202,6 @@ it.each([
   expect(attacker.root.position).toEqual(home);
   expect(onImpact).toHaveBeenCalledExactlyOnceWith(1);
   expect(onComplete).toHaveBeenCalledExactlyOnceWith(1);
-  expect(onWeapon.mock.calls).toEqual([['swing', expectedWeight], ['hit', expectedWeight]]);
+  expect(onWeapon.mock.calls).toEqual([['swing', expectedWeight, actorId], ['hit', expectedWeight]]);
   scene.dispose();
 });

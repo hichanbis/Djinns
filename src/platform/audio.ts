@@ -37,8 +37,18 @@ const fieldRecordings = {
   hitMedium1: 'hit-medium-1.wav', hitMedium2: 'hit-medium-2.wav', hitMedium3: 'hit-medium-3.wav',
   hitHeavy1: 'hit-heavy-1.wav', hitHeavy2: 'hit-heavy-2.wav', hitHeavy3: 'hit-heavy-3.wav',
   uiConfirm: 'ui-confirm.wav', uiCancel: 'ui-cancel.wav',
+  cryCassim1: 'voices/battle-cassim-1.wav', cryCassim2: 'voices/battle-cassim-2.wav', cryCassim3: 'voices/battle-cassim-3.wav',
+  cryMahdi1: 'voices/battle-mahdi-1.wav', cryMahdi2: 'voices/battle-mahdi-2.wav', cryMahdi3: 'voices/battle-mahdi-3.wav',
+  cryAlRas1: 'voices/battle-alras-1.wav', cryAlRas2: 'voices/battle-alras-2.wav', cryAlRas3: 'voices/battle-alras-3.wav',
 } as const;
 type Recording = keyof typeof fieldRecordings;
+
+const criesByFighter: Record<string, { keys: readonly [Recording, Recording, Recording]; volume: number; baseRate: number }> = {
+  cassim: { keys: ['cryCassim1', 'cryCassim2', 'cryCassim3'], volume: 0.52, baseRate: 0.98 },
+  mahdi: { keys: ['cryMahdi1', 'cryMahdi2', 'cryMahdi3'], volume: 0.52, baseRate: 0.98 },
+  'al-ras-leader': { keys: ['cryAlRas1', 'cryAlRas2', 'cryAlRas3'], volume: 0.48, baseRate: 0.97 },
+  'al-ras-left': { keys: ['cryAlRas1', 'cryAlRas2', 'cryAlRas3'], volume: 0.48, baseRate: 0.89 },
+};
 
 const hitByWeight: Record<WeaponWeight, readonly [Recording, Recording, Recording]> = {
   light: ['hitLight1', 'hitLight2', 'hitLight3'],
@@ -96,6 +106,7 @@ export class GameAudio {
   private strike = 0;
   private cloth = false;
   private lastFootstep = -1;
+  private lastCryByFighter = new Map<string, number>();
   private voiceToken = 0;
   private voiceDucking = false;
   private soundMuted = platformStorage.getItem(muteKey) === 'true';
@@ -195,6 +206,20 @@ export class GameAudio {
       const profile = swingProfileByWeight[weight];
       this.sample(mix, Math.random() < 0.5 ? 'swing1' : 'swing2', profile.volume, profile.rate + 0.16 * Math.random());
     }
+  }
+
+  public playBattleCry(actorId: string): void {
+    const mix = this.mix;
+    const profile = criesByFighter[actorId];
+    if (!mix || !profile) return;
+    const previous = this.lastCryByFighter.get(actorId) ?? -1;
+    const count = profile.keys.length;
+    const index = previous < 0
+      ? Math.floor(Math.random() * count)
+      : (previous + 1 + Math.floor(Math.random() * (count - 1))) % count;
+    this.lastCryByFighter.set(actorId, index);
+    const key = profile.keys[index];
+    this.sample(mix, mix.recordings[key] ? key : profile.keys[0], profile.volume, profile.baseRate + Math.random() * 0.05);
   }
 
   public playVoice(filename: string): void {

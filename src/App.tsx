@@ -125,7 +125,10 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
           if (beat === 'battle-transition') setTransition(mode === 'cinematics' ? 'leave' : 'enter');
           else advance({ type: 'cinematic-beat-finished', beat });
         },
-        onWeapon: (cue, weight) => audio.playWeapon(cue, weight),
+        onWeapon: (cue, weight, actorId) => {
+          audio.playWeapon(cue, weight);
+          if (cue === 'swing' && actorId) audio.playBattleCry(actorId);
+        },
         onOpeningSound: (cue, intensity) => audio.playOpeningSound(cue, intensity),
         onAftermathBeatFinished: (beat) => advance({ type: 'aftermath-beat-finished', beat }),
         onBattleImpact: setImpactedSequence,

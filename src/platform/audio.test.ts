@@ -89,9 +89,14 @@ it('starts only one wind bed and silences it on mute, hidden tabs and return to 
   expect(gains[1]).toBeLessThan(gains[2]);
   audio.playWeapon('clash', 'heavy');
   expect(playing.size).toBe(8);
+  audio.playBattleCry('cassim');
+  audio.playBattleCry('mahdi');
+  audio.playBattleCry('al-ras-leader');
+  audio.playBattleCry('al-ras-left');
+  expect(playing.size).toBe(12);
   audio.playOpeningSound('hoof', 0.56);
   expect(cutoffs.map(node => node.value)).toEqual([850, 1550]);
-  expect(playing.size).toBe(10);
+  expect(playing.size).toBe(14);
   audio.setMuted(true);
   expect(playing.size).toBe(0);
   audio.playBattleUi('confirm');

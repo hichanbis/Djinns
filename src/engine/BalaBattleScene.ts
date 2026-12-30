@@ -67,7 +67,7 @@ function weaponWeightFor(actorId: string): WeaponWeight {
 
 interface BattlePresentationEvents {
   onImpact: (sequence: number) => void;
-  onWeapon?: (cue: WeaponCue, weight: WeaponWeight) => void;
+  onWeapon?: (cue: WeaponCue, weight: WeaponWeight, actorId?: string) => void;
   onComplete: (sequence: number) => void;
   onFootstep: (intensity: number) => void;
   onHudAnchors?: (anchors: BattleHudAnchors | null) => void;
@@ -399,7 +399,7 @@ export class BalaBattleScene {
     if (approach) {
       this.updateTraversal(beat, approach, elapsed);
       if (!beat.swung && elapsed >= timing.impact - 0.15) {
-        this.events.onWeapon?.('swing', weaponWeightFor(action.actorId));
+        this.events.onWeapon?.('swing', weaponWeightFor(action.actorId), action.actorId);
         beat.swung = true;
       }
       if (!beat.braced && elapsed >= approach.arrivesAt * 0.38) {

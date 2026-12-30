@@ -61,3 +61,9 @@ Casting : Cassim (Orus), Mahdi (Puck), Homme d’Al Ras (Charon).
 Masters éditables : sources/audio/voices/chapter1/
 Adaptation pour Djinns : rognage des silences d’entrée/sortie, normalisation crête à -1,5 dBFS et courts fondus via sources/audio/voices/export_chapter1_voices.py (WAV mono 24 kHz 16 bits).
 Fichiers distribués dans public/audio/voices/ : s11-relief.wav, s11-banter.wav, s11-principle.wav, s11-debt.wav, s11-remount-order.wav, s11-dry-reply.wav, s11-new-city.wav, s11-fresh-start.wav, s11-offscreen.wav, s11-demand.wav, s11-warning.wav, s12-taunt.wav, s12-burn.wav, s12-venom.wav, s12-apology.wav, s12-reassure.wav et s12-bala.wav.
+
+Cris d’attaque en combat — Synthèse vocale Gemini TTS (Vertex AI)
+Modèle : gemini-3.8-flash-tts via sources/audio/voices/generate_battle_cries.py, mêmes voix que les dialogues (Cassim = Orus, Mahdi = Puck, Hommes d’Al Ras = Charon).
+Masters éditables : sources/audio/voices/battle/
+Adaptation pour Djinns : rognage des silences, normalisation crête à -1,5 dBFS et courts fondus via sources/audio/voices/export_chapter1_voices.py (WAV mono 24 kHz 16 bits).
+Fichiers distribués dans public/audio/voices/ : battle-cassim-1.wav, battle-cassim-2.wav, battle-cassim-3.wav, battle-mahdi-1.wav, battle-mahdi-2.wav, battle-mahdi-3.wav, battle-alras-1.wav, battle-alras-2.wav et battle-alras-3.wav.

@@ -32,7 +32,7 @@ interface SceneEvents {
   onRoadFinished: (intro: boolean) => void;
   onStatus: (status: SceneStatus) => void;
   onFootstep: (intensity: number) => void;
-  onWeapon: (cue: WeaponCue, weight: WeaponWeight) => void;
+  onWeapon: (cue: WeaponCue, weight: WeaponWeight, actorId?: string) => void;
   onOpeningSound: (cue: OpeningSound, intensity: number) => void;
   onCinematicBeatFinished: (beat: Scene11Beat) => void;
   onAftermathBeatFinished: (beat: Scene12Beat) => void;
