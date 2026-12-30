@@ -36,37 +36,37 @@ Cassim observe en arrière pour voir s’ils ont été suivis pendant que  *Mahd
 
 Gameplay bref: cassim doit rejoindre la halte où sont mahdi et les chameaux. Il peut se déplacer et ouvrir les menus. Les menus accessibles à ce moment là sont Objets, Aptitudes, Charger/sauvegarder et paramètres. *Quand il arrive à hauteur de la halte, déclenchement de la cinématique :, cassim est positionné à coté des chameaux et mahdi revient en rajustant sa ceinture, Cassim tient les deux longes.*
 
-- **Mahdi :** « Ah, ça va mieux \!»
+- **Mahdi (soulagé, léger, un peu espiègle) :** « Ah, ça va mieux \! »
 
 *Mahdi cherche le regard de son frère. Cassim continue de scruter la piste en arrière.*
 
-- **Mahdi :** «Avoue que tu stressais pour rien, Cassim. Même les hommes d'Al Ras ne traverseraient pas ce désert pour quelques pièces d'or. »  
-- **Cassim :** « Al Ras se fiche de la distance, Mahdi. C'est une question de principe pour lui.»  
-- Cassim: «Tant qu'on n'aura pas remboursé la dette, il ne lâchera pas l’affaire.”  
-- Cassim : «Remonte en selle, on ne traîne pas. »
+- **Mahdi (taquin, confiant, décontracté) :** « Avoue que tu stressais pour rien, Cassim. Même les hommes d'Al Ras ne traverseraient pas ce désert pour quelques pièces d'or. »  
+- **Cassim (neutre, posé) :** « Al Ras se fiche de la distance, Mahdi. C'est une question de principe pour lui. »  
+- **Cassim (sec, réaliste, un peu las) :** « Tant qu'on n'aura pas remboursé la dette, il ne lâchera pas l’affaire. »  
+- **Cassim (froid, ferme, sec) :** « Remonte en selle, on ne traîne pas. »
 
 *Il tend sa longe à Mahdi.*
 
-- **Mahdi :** « Toujours aussi joyeux...»
+- **Mahdi (sarcastique, ironique) :** « Toujours aussi joyeux... »
 
 *Mahdi prend la longe et se tourne vers Bala. Son sourire revient.*
 
-- **Mahdi :** « On va enfin voir une nouvelle ville \! À Bala, personne ne connaît notre réputation. »
+- **Mahdi (optimiste, voix qui s’éclaire) :** « On va enfin voir une nouvelle ville \! À Bala, personne ne connaît notre réputation. »
 
 *Du gravier crisse derrière les rochers. Une oreille du chameau pivote.*
 
-- **Mahdi (enthousiaste) :** « On repart à zéro \! »  
-- **Homme d'Al Ras (hors champ) :** « Vous repartez surtout à Damas.»
+- **Mahdi (très enthousiaste, plein d’entrain) :** « On repart à zéro \! »  
+- **Homme d'Al Ras (hors champ, projeté, goguenard, calme et menaçant) :** « Vous repartez surtout à Damas. »
 
 *Le sourire de Mahdi tombe. Le premier homme contourne le massif et débouche sur la piste, la main au pommeau. Pendant que les deux frères le regardent, le second passe de l’autre côté du massif, entre eux et les chameaux.&nbsp;*
 
 *Le premier homme s’arrête. Il tire sa lame.*
 
-- **Homme d'Al Ras :** « Al Ras veut son or... et il veut avoir une petite conversation avec vous. »
+- **Homme d'Al Ras (posé mais froid, ironie menaçante) :** « Al Ras veut son or... et il veut avoir une petite conversation avec vous. »
 
 *Les deux lâchent leur longe. Cassim dégaine.*
 
-- **Cassim :** « Mahdi, fais attention»
+- **Cassim (ferme, tendu, alerte et protecteur, sans chuchoter) :** « Mahdi, fais attention. »
 
 Transition en combat.
 
@@ -78,7 +78,9 @@ Transition en combat.
 
 *À la fin du combat, cinématique :*
 
-*Cassim est face caméra, on aperçoit la fin du mouvement de coup d’épée qu’il vient de donner pour faire tomber l'homme d’Al Ras. Les 2 hommes sont sur leur chameaux et partent très vite. Gros plan sur la bourse dans la main du second homme . L’homme d’Al Ras crie “Hehe, on reviendra pour le reste de la dette\!” .*
+*Cassim est face caméra, on aperçoit la fin du mouvement de coup d’épée qu’il vient de donner pour faire tomber l'homme d’Al Ras. Les 2 hommes sont sur leur chameaux et partent très vite. Gros plan sur la bourse dans la main du second homme.*
+
+- **Homme d'Al Ras (crié à distance en fuyant, ricanement narquois et triomphant) :** « Hehe, on reviendra pour le reste de la dette \! »
 
 *&nbsp;Mahdi reconnaît la bourse, porte la main à sa ceinture et ne trouve que le cordon rompu.*
 
@@ -86,25 +88,25 @@ Transition en combat.
 
 *Mahdi relève les yeux vers son frère et tente un sourire, mais son souffle se coupe. Le regard de cassim descend vers la main que Mahdi presse contre son flanc. Entre ses doigts, le tissu s’assombrit. Mahdi écarte légèrement la main et Cassim découvre l’entaille.*
 
-- **Mahdi (blêmissant, essayant de sourire) :** « Aïe... Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc... »
+- **Mahdi (blêmissant, grimace de douleur, tente de crâner avec un sourire forcé puis souffle court) :** « Aïe... Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc... »
 
 *Sur les derniers mots, Mahdi pose une main au sol pour se relever. Son bras cède. Cassim le rattrape sous les épaules.&nbsp;*
 
-- **Cassim :** « Du venin… Je t'avais dit de rester derrière moi \! »
+- **Cassim (choc contenu puis inquiétude qui éclate en reproche tendu et urgent) :** « Du venin… Je t'avais dit de faire attention \! »
 
 *Mahdi baisse les yeux. De sa main libre, il cherche le cordon rompu à sa ceinture et le montre à Cassim, comme s’il lui devait encore une explication.*
 
-- **Mahdi (la voix pâteuse) :** « Désolé… en plus il a pris la bourse du marchand.»
+- **Mahdi (la voix pâteuse, coupable, affaiblie, souffle haché) :** « Désolé… en plus il a pris la bourse du marchand. »
 
 *Cassim regarde le cordon, puis la main que Mahdi presse contre sa plaie. Ses doigts tremblent.&nbsp;*
 
-- Cassim (le visage fermé) : « On s’en fiche de la bourse, tiens-toi à moi.»
+- **Cassim (calme, posé, rassurant avec un léger sourire complice) :** « T'inquiète pas, le monde est plein de marchands crédules à la bourse pleine. On se refera. »
 
 *Cassim passe le bras de son frère autour de ses épaules et le remet debout.&nbsp;*
 
 *Cassim aide Mahdi à prendre appui sur l’étrier, puis le hisse sur la selle. Mahdi bascule en avant. Cassim le retient et monte derrière lui. Il lui fait passer un bras autour du sien avant de prendre les rênes.*
 
-- **Cassim (le visage fermé) :** « Bala est au bout de cette route. On va trouver quelqu'un pour te soigner. »
+- **Cassim (calme, solide, rassurant et déterminé) :** « Bala est au bout de cette route. Tiens-toi à moi, je vais trouver quelqu'un pour te soigner. »
 
 *Ils partent en direction des remparts de Bala. La caméra prend de la hauteur derrière eux pendant que les deux s’éloignent. Affichage du logo titre.*
 

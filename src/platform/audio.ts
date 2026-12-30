@@ -22,6 +22,11 @@ const musicGainByTrack: Record<MusicTrack, number> = {
 const MUSIC_FADE_IN_TAU = 0.38;
 const MUSIC_FADE_OUT_TAU = 0.28;
 const MUSIC_FADE_OUT_STOP_MS = 1200;
+const WIND_BASE_GAIN = 0.74;
+const VOICE_GAIN = 0.88;
+const VOICE_DUCK_FACTOR = 0.55;
+const VOICE_DUCK_IN_TAU = 0.12;
+const VOICE_DUCK_OUT_TAU = 0.32;
 
 const fieldRecordings = {
   wind: 'bala-wind.mp3', camel: 'camel.wav', exhale: 'exhale.wav',
@@ -76,7 +81,10 @@ interface AudioMix {
   footsteps: AudioBuffer[];
   breath: AudioBuffer;
   recordings: Partial<Record<Recording, AudioBuffer>>;
+  voices: Map<string, AudioBuffer>;
+  voice?: AudioBufferSourceNode;
   wind?: AudioBufferSourceNode;
+  windGain?: GainNode;
   effects: Set<AudioBufferSourceNode>;
 }
 
@@ -88,6 +96,8 @@ export class GameAudio {
   private strike = 0;
   private cloth = false;
   private lastFootstep = -1;
+  private voiceToken = 0;
+  private voiceDucking = false;
   private soundMuted = platformStorage.getItem(muteKey) === 'true';
 
   public get muted(): boolean {
@@ -187,6 +197,85 @@ export class GameAudio {
     }
   }
 
+  public playVoice(filename: string): void {
+    this.stopVoice();
+    if (!this.active || this.soundMuted || document.hidden) return;
+    const mix = this.mix ?? this.createMix();
+    if (!mix) return;
+    const token = ++this.voiceToken;
+    const cached = mix.voices.get(filename);
+    if (cached) {
+      this.startVoiceBuffer(mix, cached, token);
+      return;
+    }
+    void this.loadSound(mix.context, `voices/${filename}`).then((buffer) => {
+      if (!buffer) return;
+      mix.voices.set(filename, buffer);
+      if (this.voiceToken !== token || this.mix !== mix) return;
+      this.startVoiceBuffer(mix, buffer, token);
+    });
+  }
+
+  public stopVoice(): void {
+    this.voiceToken++;
+    const mix = this.mix;
+    if (!mix) return;
+    if (mix.voice) {
+      const current = mix.voice;
+      mix.voice = undefined;
+      current.onended = null;
+      current.stop();
+    }
+    if (this.voiceDucking) {
+      this.voiceDucking = false;
+      this.applyVoiceDucking(mix);
+    }
+  }
+
+  private startVoiceBuffer(mix: AudioMix, buffer: AudioBuffer, token: number): void {
+    if (!this.active || this.soundMuted || document.hidden || this.voiceToken !== token) return;
+    if (mix.context.state !== 'running') void mix.context.resume().catch(() => undefined);
+    const source = mix.context.createBufferSource();
+    const gain = mix.context.createGain();
+    source.buffer = buffer;
+    gain.gain.value = VOICE_GAIN;
+    source.connect(gain).connect(mix.context.destination);
+    mix.voice = source;
+    this.voiceDucking = true;
+    this.applyVoiceDucking(mix);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+      if (mix.voice === source) {
+        mix.voice = undefined;
+        this.voiceDucking = false;
+        this.applyVoiceDucking(mix);
+      }
+    };
+    source.start();
+  }
+
+  private targetMusicGain(track: MusicTrack): number {
+    return musicGainByTrack[track] * (this.voiceDucking ? VOICE_DUCK_FACTOR : 1);
+  }
+
+  private targetWindGain(): number {
+    return WIND_BASE_GAIN * (this.voiceDucking ? VOICE_DUCK_FACTOR : 1);
+  }
+
+  private applyVoiceDucking(mix: AudioMix): void {
+    if (!this.active || this.soundMuted || document.hidden) return;
+    const now = mix.context.currentTime ?? 0;
+    const tau = this.voiceDucking ? VOICE_DUCK_IN_TAU : VOICE_DUCK_OUT_TAU;
+    const channel = mix.music[this.track];
+    if (channel && !channel.element.paused && !channel.fadingOut) {
+      channel.gain.gain.setTargetAtTime(this.targetMusicGain(this.track), now, tau);
+    }
+    if (mix.windGain) {
+      mix.windGain.gain.setTargetAtTime(this.targetWindGain(), now, tau);
+    }
+  }
+
   private startWind(mix: AudioMix): void {
     const buffer = mix.recordings.wind;
     if (!buffer || mix.wind || !this.active || this.soundMuted || document.hidden) return;
@@ -197,10 +286,15 @@ export class GameAudio {
     source.loopStart = 1;
     source.connect(gain).connect(mix.context.destination);
     gain.gain.value = 0;
-    gain.gain.setTargetAtTime(0.74, mix.context.currentTime, 0.6);
-    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    gain.gain.setTargetAtTime(this.targetWindGain(), mix.context.currentTime, 0.6);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+      if (mix.windGain === gain) mix.windGain = undefined;
+    };
     source.start(0, 1);
     mix.wind = source;
+    mix.windGain = gain;
   }
 
   public playOpeningSound(cue: OpeningSound, intensity: number): void {
@@ -239,6 +333,7 @@ export class GameAudio {
 
   private syncPlayback = (): void => {
     if (!this.active || this.soundMuted || document.hidden) {
+      this.stopVoice();
       if (!this.mix) return;
       const { effects } = this.mix;
       for (const track of Object.keys(this.mix.music) as MusicTrack[]) {
@@ -246,6 +341,7 @@ export class GameAudio {
       }
       this.mix.wind?.stop();
       this.mix.wind = undefined;
+      this.mix.windGain = undefined;
       for (const effect of effects) effect.stop();
       effects.clear();
       return;
@@ -263,13 +359,13 @@ export class GameAudio {
       channel.fadingOut = false;
       channel.gain.gain.cancelScheduledValues?.(now);
       channel.gain.gain.setValueAtTime(0, now);
-      channel.gain.gain.setTargetAtTime(musicGainByTrack[this.track], now, MUSIC_FADE_IN_TAU);
+      channel.gain.gain.setTargetAtTime(this.targetMusicGain(this.track), now, MUSIC_FADE_IN_TAU);
       // The first play request must stay in the gesture handler for mobile browsers.
       void channel.element.play().catch(() => undefined);
     } else if (channel.fadingOut) {
       channel.fadingOut = false;
       channel.gain.gain.cancelScheduledValues?.(now);
-      channel.gain.gain.setTargetAtTime(musicGainByTrack[this.track], now, MUSIC_FADE_IN_TAU);
+      channel.gain.gain.setTargetAtTime(this.targetMusicGain(this.track), now, MUSIC_FADE_IN_TAU);
     }
   };
 
@@ -328,7 +424,7 @@ export class GameAudio {
     try {
       const context = new AudioContext();
       const mix: AudioMix = {
-        context, music: {}, footsteps: [], recordings: {},
+        context, music: {}, footsteps: [], recordings: {}, voices: new Map(),
         breath: this.createBreath(context), effects: new Set(),
       };
       this.getMusicChannel(mix, this.track);

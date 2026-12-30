@@ -213,3 +213,94 @@ it('crossfades between exploration and battle tracks and pauses the outgoing tra
     vi.useRealTimers();
   }
 });
+
+it('plays voices on demand, ducks music and wind, interrupts overlapping lines and stops on mute', async () => {
+  const visibility = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal('document', visibility);
+  vi.stubGlobal('window', new EventTarget());
+
+  interface MockSource {
+    loop: boolean;
+    onended: (() => void) | null;
+    start: ReturnType<typeof vi.fn>;
+    stop: ReturnType<typeof vi.fn>;
+    disconnect: ReturnType<typeof vi.fn>;
+  }
+  const sources: MockSource[] = [];
+  const gainTargets: { node: object; value: number }[] = [];
+  class Node {
+    loop = false;
+    onended: (() => void) | null = null;
+    gain = {
+      value: 0,
+      setTargetAtTime: vi.fn((value: number) => { gainTargets.push({ node: this, value }); }),
+      setValueAtTime: vi.fn(),
+      cancelScheduledValues: vi.fn(),
+    };
+    connect() { return this; }
+    disconnect = vi.fn();
+    start = vi.fn();
+    stop = vi.fn();
+  }
+  vi.stubGlobal('AudioContext', class {
+    currentTime = 2;
+    sampleRate = 100;
+    state = 'running';
+    createBuffer() { return { duration: 4, numberOfChannels: 1, sampleRate: 100, getChannelData: () => new Float32Array(400) }; }
+    async decodeAudioData() { return this.createBuffer(); }
+    createGain() { return new Node(); }
+    createBufferSource() {
+      const node = new Node();
+      sources.push(node);
+      return node;
+    }
+    createMediaElementSource() { return new Node(); }
+  });
+  vi.stubGlobal('Audio', class {
+    src = '';
+    paused = true;
+    readyState = 4;
+    currentTime = 0;
+    pause = vi.fn(() => { this.paused = true; });
+    play = vi.fn(async () => { this.paused = false; });
+  });
+  const fetched: string[] = [];
+  vi.stubGlobal('fetch', async (url: string) => {
+    fetched.push(url);
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) };
+  });
+
+  const audio = new GameAudio();
+  audio.start();
+  await vi.waitFor(() => expect(sources.length).toBeGreaterThanOrEqual(1));
+
+  audio.playVoice('s11-relief.wav');
+  await vi.waitFor(() => expect(fetched.some(u => u.endsWith('voices/s11-relief.wav'))).toBe(true));
+  await vi.waitFor(() => expect(sources.length).toBeGreaterThanOrEqual(2));
+  const firstVoice = sources[sources.length - 1];
+  expect(firstVoice.start).toHaveBeenCalledTimes(1);
+  // Music ducked below base 0.24 while voice plays.
+  expect(gainTargets.some(t => Math.abs(t.value - 0.24 * 0.55) < 0.001)).toBe(true);
+
+  // Interrupting with a second line stops the first voice immediately.
+  const countBeforeSecond = sources.length;
+  audio.playVoice('s11-banter.wav');
+  expect(firstVoice.stop).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(sources.length).toBe(countBeforeSecond + 1));
+  const secondVoice = sources[sources.length - 1];
+  expect(secondVoice.start).toHaveBeenCalledTimes(1);
+
+  // Ending the voice restores music gain to full 0.24.
+  gainTargets.length = 0;
+  secondVoice.onended?.();
+  expect(gainTargets.some(t => Math.abs(t.value - 0.24) < 0.001)).toBe(true);
+
+  // Playing a cached voice does not re-fetch and stops cleanly on mute.
+  const fetchCountBeforeCache = fetched.length;
+  audio.playVoice('s11-relief.wav');
+  expect(fetched.length).toBe(fetchCountBeforeCache);
+  const cachedVoice = sources[sources.length - 1];
+  audio.setMuted(true);
+  expect(cachedVoice.stop).toHaveBeenCalledTimes(1);
+  audio.stop();
+});

@@ -100,10 +100,10 @@ describe('Route de Bala opening', () => {
     expect(lines).toEqual([
       'Hehe, on reviendra pour le reste de la dette !',
       'Aïe... Je crois que celui de gauche a compris à qui il avait à faire. Par contre ça brûle drôlement son truc...',
-      "Du venin… Je t'avais dit de rester derrière moi !",
+      "Du venin… Je t'avais dit de faire attention !",
       'Désolé… en plus il a pris la bourse du marchand.',
-      "On s’en fiche de la bourse, tiens-toi à moi.",
-      "Bala est au bout de cette route. On va trouver quelqu'un pour te soigner.",
+      "T'inquiète pas, le monde est plein de marchands crédules à la bourse pleine. On se refera.",
+      "Bala est au bout de cette route. Tiens-toi à moi, je vais trouver quelqu'un pour te soigner.",
     ]);
     expect(opening).toEqual({ phase: 'complete' });
     expect(advanceOpening(opening)).toBe(opening);
@@ -111,6 +111,17 @@ describe('Route de Bala opening', () => {
 
   it('ignores a completion from the first scene during the empty belt shot', () => {
     const emptyBelt = { phase: 'aftermath', beat: 'empty-belt' } as const;
+    expect(advanceOpening(emptyBelt, { type: 'aftermath-beat-finished', beat: 'empty-belt' })).not.toBe(emptyBelt);
     expect(advanceOpening(emptyBelt, { type: 'cinematic-beat-finished', beat: 'halt' })).toBe(emptyBelt);
+  });
+
+  it('binds every spoken line in scenes 1.1 and 1.2 to a unique voice asset', () => {
+    const entries = [...Object.values(scene11Timeline), ...Object.values(scene12Timeline)];
+    const voices = entries.flatMap(entry => (entry.line ? [entry.line.voice] : []));
+    expect(voices).toHaveLength(17);
+    expect(new Set(voices).size).toBe(17);
+    for (const file of voices) {
+      expect(file).toMatch(/^s1[12]-[a-z-]+\.wav$/);
+    }
   });
 });

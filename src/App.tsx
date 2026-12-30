@@ -175,6 +175,15 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
   }, [playedBeat, minimumSeconds, sceneStatus, transition]);
 
   useEffect(() => {
+    if (sceneStatus !== 'ready' || transition || !line?.voice) {
+      audio.stopVoice();
+      return;
+    }
+    audio.playVoice(line.voice);
+    return () => audio.stopVoice();
+  }, [audio, line?.voice, sceneStatus, transition]);
+
+  useEffect(() => {
     if (!battleActive) return;
     sceneRef.current?.updateBattle(displayedBattle, highlightedTarget);
   }, [battleActive, displayedBattle, highlightedTarget]);

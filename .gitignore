@@ -2,6 +2,11 @@ node_modules/
 dist/
 .DS_Store
 *.log
+.env
+.env.local
 
 # Exports intermediaires pour Mixamo
 sources/3d/mixamo-upload/
+
+# Essais de casting vocal intermediaires
+sources/audio/voices/casting/
