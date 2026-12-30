@@ -279,8 +279,8 @@ it('plays voices on demand, ducks music and wind, interrupts overlapping lines a
   await vi.waitFor(() => expect(sources.length).toBeGreaterThanOrEqual(2));
   const firstVoice = sources[sources.length - 1];
   expect(firstVoice.start).toHaveBeenCalledTimes(1);
-  // Music ducked below base 0.24 while voice plays.
-  expect(gainTargets.some(t => Math.abs(t.value - 0.24 * 0.55) < 0.001)).toBe(true);
+  // Music ducked gently below exploration base 0.36 while voice plays.
+  expect(gainTargets.some(t => Math.abs(t.value - 0.36 * 0.75) < 0.001)).toBe(true);
 
   // Interrupting with a second line stops the first voice immediately.
   const countBeforeSecond = sources.length;
@@ -290,10 +290,10 @@ it('plays voices on demand, ducks music and wind, interrupts overlapping lines a
   const secondVoice = sources[sources.length - 1];
   expect(secondVoice.start).toHaveBeenCalledTimes(1);
 
-  // Ending the voice restores music gain to full 0.24.
+  // Ending the voice restores music gain to full 0.36.
   gainTargets.length = 0;
   secondVoice.onended?.();
-  expect(gainTargets.some(t => Math.abs(t.value - 0.24) < 0.001)).toBe(true);
+  expect(gainTargets.some(t => Math.abs(t.value - 0.36) < 0.001)).toBe(true);
 
   // Playing a cached voice does not re-fetch and stops cleanly on mute.
   const fetchCountBeforeCache = fetched.length;

@@ -15,18 +15,18 @@ const musicFiles: Record<MusicTrack, string> = {
 };
 
 const musicGainByTrack: Record<MusicTrack, number> = {
-  exploration: 0.24,
+  exploration: 0.36,
   battle: 0.24,
 };
 
 const MUSIC_FADE_IN_TAU = 0.38;
 const MUSIC_FADE_OUT_TAU = 0.28;
 const MUSIC_FADE_OUT_STOP_MS = 1200;
-const WIND_BASE_GAIN = 0.74;
-const VOICE_GAIN = 0.88;
-const VOICE_DUCK_FACTOR = 0.55;
-const VOICE_DUCK_IN_TAU = 0.12;
-const VOICE_DUCK_OUT_TAU = 0.32;
+const WIND_BASE_GAIN = 0.62;
+const VOICE_GAIN = 0.78;
+const VOICE_DUCK_FACTOR = 0.75;
+const VOICE_DUCK_IN_TAU = 0.15;
+const VOICE_DUCK_OUT_TAU = 0.35;
 
 const fieldRecordings = {
   wind: 'bala-wind.mp3', camel: 'camel.wav', exhale: 'exhale.wav',
@@ -269,9 +269,11 @@ export class GameAudio {
     const tau = this.voiceDucking ? VOICE_DUCK_IN_TAU : VOICE_DUCK_OUT_TAU;
     const channel = mix.music[this.track];
     if (channel && !channel.element.paused && !channel.fadingOut) {
+      channel.gain.gain.cancelScheduledValues?.(now);
       channel.gain.gain.setTargetAtTime(this.targetMusicGain(this.track), now, tau);
     }
     if (mix.windGain) {
+      mix.windGain.gain.cancelScheduledValues?.(now);
       mix.windGain.gain.setTargetAtTime(this.targetWindGain(), now, tau);
     }
   }
