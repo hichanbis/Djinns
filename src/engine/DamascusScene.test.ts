@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { sequence } from '../core/damascusSequence';
-import { camera } from './DamascusScene';
+import { camera, panelTwoShadowPose } from './DamascusScene';
 
 const { shots } = sequence();
 
@@ -57,6 +57,27 @@ it('pulls back to the full sunrise with both riders in frame', () => {
   const end = camera({ shot, time: shot.length }, false);
   expect(end.zoom).toBe(1);
   expect(camera({ shot, time: 0 }, true)).toEqual(end);
+});
+
+it('pans panel 02 across the courtyard from the shadow setup to the merchant', () => {
+  const shot = shots.find(s => s.id === '02')!;
+  const start = camera({ shot, time: 0 }, false);
+  const end = camera({ shot, time: shot.length }, false);
+  expect(start.dx).toBe(0);
+  expect(end.dx).toBeLessThan(-60);
+  expect(camera({ shot, time: shot.length / 2 }, true)).toEqual({ zoom: 1, dx: 0, dy: 0 });
+});
+
+it('animates the projected demon shadow on panel 02 and freezes it for reduced motion', () => {
+  const shot = shots.find(s => s.id === '02')!;
+  const samples = Array.from({ length: 40 }, (_, i) => panelTwoShadowPose((i / 39) * shot.length, false));
+  const span = (key: 'arm' | 'head' | 'rise' | 'tilt') =>
+    Math.max(...samples.map(s => s[key])) - Math.min(...samples.map(s => s[key]));
+  expect(span('arm')).toBeGreaterThan(0.2);
+  expect(span('head')).toBeGreaterThan(0.12);
+  expect(span('rise')).toBeGreaterThan(18);
+  expect(span('tilt')).toBeGreaterThan(0.05);
+  expect(panelTwoShadowPose(2.4, true)).toEqual({ tilt: 0, rise: 0, head: 0, arm: 0, opacity: 0.9 });
 });
 
 it('matches framing on the cut and removes the impact shake for reduced motion', () => {

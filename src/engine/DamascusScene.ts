@@ -4,6 +4,7 @@ import type { MouthPose } from '../core/voice';
 import { animateEscape, backdrops } from './DamascusEscape';
 import { acting } from './DamascusActing';
 import { createPanelRenderer } from './DamascusPanel';
+import { createCourtyardShadow } from './DamascusShadow';
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 function ease(x: number) {
@@ -19,7 +20,7 @@ export function camera(frame: Pick<Frame, 'shot' | 'time'>, still: boolean) {
   let zoom = 1, x = 800, y = 450, dx = 0, dy = 0;
   if (!still) switch (id) {
     case '01': zoom = 1 + 0.13 * p; x = 1010; y = 570; break;
-    case '02': zoom = 1.09 - 0.07 * p; x = 66; y = 165; break;
+    case '02': zoom = 1.088 - 0.033 * p; x = 1560 * p; y = 188; break;
     case '03': zoom = 1.1 + 0.48 * p; x = 1100; y = 570; break;
     case '05': zoom = 2 - 0.98 * ease((t - 0.47) / 0.74); x = 1580; y = 84; break;
     case '06': zoom = 1.24 - 0.23 * ease(t / 1.12); x = 1100; y = 125; break;
@@ -60,7 +61,7 @@ export function camera(frame: Pick<Frame, 'shot' | 'time'>, still: boolean) {
 
 export async function loadIllustrations() {
   const { blink, smile, speaking } = damascusShot.faces;
-  const names = [...panels.map(panelFile), ...Object.values(backdrops), blink, smile, speaking, 'acting.jpg', 'mahdi.png'];
+  const names = [...panels.map(panelFile), ...Object.values(backdrops), 'backdrop-02.jpg', blink, smile, speaking, 'acting.jpg', 'mahdi.png'];
   const images = await Promise.all(names.map(async name => {
     const img = new Image();
     img.src = import.meta.env.BASE_URL + damascusShot.directory + name;
@@ -78,6 +79,7 @@ export function createScene(canvas: HTMLCanvasElement, images: Record<string, HT
     blink: images[faces.blink], smile: images[faces.smile], speaking: images[faces.speaking],
   }, scene.closeup);
   const escape = animateEscape(ctx, images);
+  const courtyardShadow = createCourtyardShadow();
   const animate = acting(images['acting.jpg'], images['mahdi.png']);
   const outgoing = document.createElement('canvas');
   let last: Panel | undefined;
@@ -108,13 +110,15 @@ export function createScene(canvas: HTMLCanvasElement, images: Record<string, HT
     ctx.translate(dx, dy);
     ctx.scale(zoom, zoom);
     if (still || !escape(frame, art)) {
+      const base = id === '02' && !still ? images['backdrop-02.jpg'] : art;
       ctx.save();
-      const scale = Math.max(1600 / art.naturalWidth, 900 / art.naturalHeight);
-      ctx.translate((1600 - art.naturalWidth * scale) / 2, 0);
+      const scale = Math.max(1600 / base.naturalWidth, 900 / base.naturalHeight);
+      ctx.translate((1600 - base.naturalWidth * scale) / 2, 0);
       ctx.scale(scale, scale);
-      ctx.drawImage(art, 0, 0);
+      ctx.drawImage(base, 0, 0);
       animate(ctx, frame, pose, still);
       ctx.restore();
+      if (id === '02' && !still) courtyardShadow(ctx, panelTwoShadowPose(time, false));
     }
     effects(ctx, id, still ? 0 : time, still);
     ctx.restore();
@@ -206,14 +210,7 @@ function effects(ctx: CanvasRenderingContext2D, id: Panel, t: number, still: boo
       haze(552, 0.065);
       break;
     case '02':
-      glow(105, 142, 156, flicker * 0.53);
-      glow(224, 586, 290, flicker * 0.7);
-      glow(1415, 65, 158, 0.16, '#92cdff');
-      for (let i = 0; i < 10; i++) {
-        const p = (t / 4 + i / 10) % 1;
-        glow(180 + 54 * Math.sin(9 * p - t), 655 - p * 445, 84, Math.sin(p * Math.PI) * 0.25, '#bcdfff');
-      }
-      haze(801, 0.32);
+      panelTwoEffects(ctx, t, still, flicker, glow, glint, haze);
       break;
     case '03':
       glow(1174, 163, 245, flicker * 0.43);
@@ -288,5 +285,169 @@ function effects(ctx: CanvasRenderingContext2D, id: Panel, t: number, still: boo
     case '13':
       glow(790, 442, 280, 0.18, '#ffdc86');
       break;
+  }
+}
+
+const panelTwoBladePath = 'M750 582 Q715 538 702 478';
+
+// Subtle lantern-puppet sway & claw flex for the giant projected demon shadow on panel 02.
+export function panelTwoShadowPose(seconds: number, reducedMotion: boolean) {
+  if (reducedMotion) return { tilt: 0, rise: 0, head: 0, arm: 0, opacity: 0.9 };
+  const t = seconds;
+  const reach = ease((t - 1.15) / 1.35) - ease((t - 3.25) / 1.15);
+  return {
+    tilt: 0.03 * Math.sin(t * 1.95) + 0.011 * Math.sin(t * 3.6),
+    rise: 9 * Math.sin(t * 2.35) + 14 * reach,
+    head: 0.075 * Math.sin(t * 2.65) + 0.06 * reach,
+    arm: 0.13 * Math.sin(t * 2.15) + 0.11 * reach,
+    opacity: 0.9 + 0.04 * Math.sin(t * 6.8) + 0.02 * Math.sin(t * 14.1),
+  };
+}
+
+function panelTwoEffects(
+  ctx: CanvasRenderingContext2D,
+  t: number,
+  still: boolean,
+  flicker: number,
+  glow: (x: number, y: number, r: number, strength: number, color?: string) => void,
+  glint: (x: number, y: number, at: number) => void,
+  haze: (y: number, alpha: number) => void,
+) {
+  const sway = still ? 0 : Math.sin(t * 2.7) * 12 + Math.sin(t * 6.3) * 4;
+  ctx.globalCompositeOperation = 'screen';
+
+  // 1. Volumetric amber projection cone rising from Mahdi's lantern onto the wall
+  // (starts above the lantern glass and tapers cleanly inside the stone corner).
+  ctx.save();
+  const beam = ctx.createLinearGradient(294, 600, 195 + sway, 48);
+  beam.addColorStop(0, 'rgba(255, 206, 102, 0.28)');
+  beam.addColorStop(0.5, 'rgba(255, 174, 72, 0.13)');
+  beam.addColorStop(1, 'rgba(255, 160, 56, 0)');
+  ctx.fillStyle = beam;
+  ctx.globalAlpha = 0.54 + 0.24 * flicker;
+  ctx.beginPath();
+  ctx.moveTo(284, 602);
+  ctx.lineTo(314, 594);
+  ctx.lineTo(404 + sway * 0.45, 36);
+  ctx.lineTo(18 + sway * 0.85, 92);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 2. All six courtyard lanterns with staggered flame flickers.
+  glow(104, 146, 172, flicker * 0.54);
+  glow(104, 146, 54, flicker * 0.72, '#ffdf88');
+  glow(303, 626, 185, flicker * 0.36);
+  glow(303, 626, 56, flicker * 0.76, '#ffe699');
+  const archLanterns: readonly [number, number, number, number][] = [
+    [566, 405, 118, 0.44],
+    [777, 405, 128, 0.46],
+    [1311, 405, 118, 0.44],
+    [1496, 178, 215, 0.56],
+  ];
+  for (const [lx, ly, r, base] of archLanterns) {
+    const f = still ? 0.82 : 0.76 + 0.15 * Math.sin(6.3 * t + lx * 0.03) + 0.09 * Math.sin(15.7 * t + ly * 0.04);
+    glow(lx, ly, r, base * f);
+    glow(lx, ly, r * 0.3, base * 1.15 * f, '#ffe292');
+  }
+
+  // 4. Active glowing blue smoke machine (vials, nozzle jet, chimney & floor mist).
+  const machinePulse = still ? 0.85 : 0.76 + 0.24 * Math.sin(t * 5.2);
+  glow(93, 677, 68, 0.62 * machinePulse, '#62d4ff');
+  glow(228, 695, 58, 0.58 * machinePulse, '#62d4ff');
+  glow(192, 745, 96, 0.74 * machinePulse, '#7de0ff');
+  glow(162, 622, 64, 0.26 * flicker, '#ffcf76');
+
+  // Rising bluish-white smoke curling out of the brass chimney stack.
+  for (let i = 0; i < 11; i++) {
+    const p = (t / 3.4 + i / 11) % 1;
+    const sx = 160 + 46 * Math.sin(p * 7.5 - t * 1.4 + i) + p * 34;
+    const sy = 548 - p * 315;
+    glow(sx, sy, 46 + p * 68, Math.sin(p * Math.PI) * 0.3, '#b8ddff');
+  }
+
+  // Horizontal billowing smoke jet pouring out of the circular nozzle across the tiles.
+  for (let i = 0; i < 14; i++) {
+    const p = (t / 2.9 + i / 14) % 1;
+    const sx = 192 + p * 1240;
+    const sy = 758 + 38 * Math.sin(p * 11 - t * 2.1 + i * 1.3) + p * 38;
+    const r = 44 + p * 135;
+    glow(sx, sy, r, Math.sin(p * Math.PI) * (0.34 - 0.12 * p), '#a8d6ff');
+  }
+
+  // Delicate drifting wisps curling along the courtyard floor.
+  if (!still) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#cbe7ff';
+    for (let i = 0; i < 8; i++) {
+      const p = (t / 3.8 + i / 8) % 1;
+      const x = 185 + p * 1360;
+      const y = 780 + 26 * Math.sin(i * 2.7 + t * 1.6);
+      const w = 68 + p * 95;
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.24;
+      ctx.lineWidth = 4 + p * 5;
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.5, y + 10);
+      ctx.bezierCurveTo(x - w * 0.15, y - 22, x + w * 0.2, y + 18, x + w * 0.5, y - 14);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  haze(804, 0.36);
+
+  // 5. Floating golden dust motes in the lantern-lit air (continuity with panel 04).
+  if (!still) {
+    ctx.fillStyle = '#ffdf96';
+    for (let i = 1; i <= 36; i++) {
+      const p = (i * 0.381966 + t * (0.045 + (i % 5) * 0.011)) % 1;
+      const mx = 22 + 405 * ((i * 0.754878) % 1) + 12 * Math.sin(t * 1.4 + i);
+      const my = 655 - 615 * p;
+      ctx.globalAlpha = Math.sin(Math.PI * p) * (0.42 + 0.26 * Math.sin(i + t * 2.4));
+      ctx.beginPath();
+      ctx.arc(mx, my, 1.1 + (i % 4) * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 6. Cassim's raised scimitar traveling blade gleam + star glint, plus merchant glint.
+  const sweep = (t - 1.45) / 0.8;
+  if (!still && sweep > 0 && sweep < 1) {
+    const sy = 582 - 104 * sweep;
+    const band = ctx.createLinearGradient(0, sy - 42, 0, sy + 42);
+    band.addColorStop(0, '#fff4d600');
+    band.addColorStop(0.5, '#fffef4');
+    band.addColorStop(1, '#fff4d600');
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    ctx.strokeStyle = band;
+    ctx.lineWidth = 5;
+    ctx.shadowBlur = 16;
+    ctx.shadowColor = '#ffe09c';
+    ctx.stroke(new Path2D(panelTwoBladePath));
+    ctx.restore();
+  }
+  glint(708, 496, 2.05);
+  glint(1144, 462, 3.25);
+
+  // 7. Corrected crescent moon halo, distant dome moonlight, and twinkling stars.
+  glow(1160, 62, 165, 0.22, '#a7d6ff');
+  glow(1390, 175, 115, 0.11, '#8ec2ff');
+  if (!still) {
+    const stars: readonly [number, number][] = [
+      [495, 58], [670, 38], [745, 96], [890, 72], [1030, 34], [1235, 86], [1340, 42],
+    ];
+    for (const [sx, sy] of stars) {
+      const tw = Math.max(0, Math.sin(t * 3.1 + sx * 0.05));
+      if (tw <= 0.15) continue;
+      glow(sx, sy, 12, 0.45 * tw, '#dff0ff');
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.scale(0.18 * tw, 0.18 * tw);
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.85 * tw;
+      ctx.fill(new Path2D('M0 -28 L3 -3 L22 0 L3 3 L0 28 L-3 3 L-22 0 L-3 -3Z'));
+      ctx.restore();
+    }
   }
 }

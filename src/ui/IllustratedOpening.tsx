@@ -19,6 +19,12 @@ function playFoley(audio: GameAudio, { shot, time }: Frame, from: number) {
     if (from < at && time >= at) audio.playDamascusSound(...args);
   }
   switch (shot.id) {
+    case '02':
+      cue(0.25, 'rustle', 0.24, 0.58);
+      cue(1.35, 'cloth', 0.22, 0.72);
+      cue(2.05, 'swing1', 0.16, 1.38);
+      cue(3.1, 'rustle', 0.2, 0.52);
+      break;
     case '05':
       cue(0.54, 'swing1', 0.21, 1.28);
       cue(1.11, 'cloth', 0.4, 0.85);
