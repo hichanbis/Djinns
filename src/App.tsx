@@ -9,6 +9,7 @@ import { useInputMode } from './platform/inputMode';
 import { BattleHUD } from './ui/BattleHUD';
 import { BattleSmoke } from './ui/BattleSmoke';
 import { GameHUD } from './ui/GameHUD';
+import { IllustratedOpening } from './ui/IllustratedOpening';
 import { TitleScreen } from './ui/TitleScreen';
 
 const BATTLE_STEP_MS = 105;
@@ -16,19 +17,24 @@ type BattleTransition = 'enter' | 'retry' | 'leave';
 const createRandomAmbushBattle = () => createAmbushBattle(Math.floor(Math.random() * 0x100000000));
 
 export function App() {
-  const [screen, setScreen] = useState<'title' | StartMode>('title');
+  const [screen, setScreen] = useState<'title' | 'damascus' | StartMode>('title');
   const [run, setRun] = useState(0);
   const [audio] = useState(() => new GameAudio());
   const [muted, setMuted] = useState(audio.muted);
 
   useEffect(() => () => audio.stop(), [audio]);
 
-  function startGame(mode: StartMode) {
+  const startGame = useCallback((mode: StartMode) => {
     resetMenuSession();
     audio.setMusicTrack(mode === 'battle' ? 'battle' : 'exploration');
     audio.start();
     setScreen(mode);
-  }
+  }, [audio]);
+
+  const enterBala = useCallback(() => {
+    audio.stop();
+    startGame('story');
+  }, [audio, startGame]);
 
   function exitToTitle() {
     audio.stop();
@@ -41,7 +47,16 @@ export function App() {
   }
 
   if (screen === 'title') {
-    return <TitleScreen onNewGame={startGame} />;
+    return <TitleScreen onNewGame={startGame} onPreview={() => {
+      audio.setMusicTrack('damascus');
+      audio.start('voice-only');
+      setScreen('damascus');
+    }} />;
+  }
+
+  if (screen === 'damascus') {
+    return <IllustratedOpening audio={audio} muted={muted} onToggleSound={toggleSound}
+      onFinish={enterBala} onExitToTitle={exitToTitle} />;
   }
 
   return (

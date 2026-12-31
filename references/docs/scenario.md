@@ -11,7 +11,8 @@
 \[Gros plan sur la ville de Damas de nuit puis plan sur une cour intérieure luxueuse. Une fumée épaisse bleutée envahit la scène. Une silhouette cornue de cuir projette une ombre gigantesque sur le mur grâce à une lanterne à verres teintés cachée derrière un paravent. Début de musique épique\]
 
 - **Marchand (terrifié) :** « Par les cieux... Il est encore là \! Bannissez-le, je vous en supplie \! »  
-- **Cassim (voix posée, brandissant son épée de la main droite) :** « Reculez, maître. Ce n'est pas une créature pour des bannisseurs ordinaires. Mais rappelez-vous, le travail a un prix. »  
+- **Cassim (théâtral, solennel et projeté, brandissant son épée de la main droite) :** « Reculez, maître. Ce n'est pas une créature pour des bannisseurs ordinaires. »  
+- **Cassim (redescendant d'un ton, filou, léger sourire en coin) :** « Mais rappelez-vous, le travail a un prix. »  
 - **Marchand :** « Prenez \! Prenez la bourse, mais renvoyez-le d'où il vient \! »
 
 \[Cassim attrape la bourse d'or au vol. Il fait un moulinet théâtral avec le calame et crie une formule inventée de toutes pièces\]

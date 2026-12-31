@@ -214,6 +214,21 @@ it('crossfades between exploration and battle tracks and pauses the outgoing tra
     audio.stop();
     expect(elements[0].paused).toBe(true);
     expect(elements[1].paused).toBe(true);
+
+    audio.setMusicTrack('damascus');
+    audio.start('voice-only');
+    audio.setDamascusScore(true);
+    expect(elements[2].src).toContain('damascus-sands-of-battle.mp3');
+    expect(elements[2].paused).toBe(false);
+    audio.setMuted(true);
+    expect(elements[2].paused).toBe(true);
+    audio.setMuted(false);
+    expect(elements[2].paused).toBe(false);
+    audio.setDamascusScore(false);
+    window.dispatchEvent(new Event('keydown'));
+    expect(elements[2].paused).toBe(true);
+    expect(elements[2].currentTime).toBe(0);
+    audio.stop();
   } finally {
     vi.useRealTimers();
   }
@@ -312,5 +327,20 @@ it('plays voices on demand, ducks music and wind, interrupts overlapping lines a
   const cachedVoice = sources[sources.length - 1];
   audio.setMuted(true);
   expect(cachedVoice.stop).toHaveBeenCalledTimes(1);
+  audio.stop();
+
+  // The illustration uses the same mixer without the desert music or wind.
+  audio.setMuted(false);
+  audio.start('voice-only');
+  const before = sources.length;
+  await audio.prepareVoice('s10-step-back.wav');
+  expect(sources).toHaveLength(before);
+  audio.playVoice('s10-step-back.wav', 1.25);
+  expect(sources[before].start).toHaveBeenCalledWith(0, 1.25);
+  audio.playVoice('s10-step-back.wav', 5);
+  expect(sources[before].stop).toHaveBeenCalledOnce();
+  expect(sources).toHaveLength(before + 1);
+  audio.start();
+  expect(sources[before + 1].loop).toBe(true);
   audio.stop();
 });

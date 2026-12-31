@@ -1,4 +1,4 @@
-"""Generate all Chapter 1 voice lines for Cassim (Puck) and Mahdi (Laomedeia) via Vertex AI gemini-3.8-flash-tts."""
+"""Generate Chapter 1 dialogue via Vertex AI Gemini TTS."""
 
 from __future__ import annotations
 
@@ -22,6 +22,10 @@ ENDPOINT = (
 )
 
 CAST = {
+    "Marchand": {
+        "voice": "Algenib",
+        "age_cue": "Riche marchand d'une cinquantaine d'années, voix masculine grave, ample et légèrement rocailleuse, français de France",
+    },
     "Cassim": {
         "voice": "Orus",
         "age_cue": "Jeune homme français de 18 ans, voix masculine jeune mais posée et ferme, accent français natif",
@@ -42,14 +46,44 @@ CAST = {
 LINES = [
     # Scène 1.0 — Le fiasco de Damas
     {
-        "id": "s10_01_cassim_step_back",
+        "id": "s10_00_merchant_plea",
+        "scene": "1.0",
+        "beat": "plea",
+        "speaker": "Marchand",
+        "direction": "Terrifié, implorant",
+        "style": "saisi d'effroi, le souffle court, s'écrie avec panique puis supplie de le sauver. Jeu théâtral de dessin animé.",
+        "text": "Par les cieux... Il est encore là ! Bannissez-le, je vous en supplie !",
+        "tts_text": "Par les cieux... Il est encore là ! Bannissez-le, je vous en supplie !",
+    },
+    {
+        "id": "s10_01a_cassim_step_back",
         "scene": "1.0",
         "beat": "step-back",
         "speaker": "Cassim",
-        "direction": "Voix posée, assurée, légèrement théâtrale",
-        "style": "ton posé, assuré et légèrement théâtral, comme un bannisseur sûr de lui qui rassure un client tout en négociant son prix.",
-        "text": "Reculez, maître. Ce n'est pas une créature pour des bannisseurs ordinaires. Mais rappelez-vous, le travail a un prix.",
-        "tts_text": "Reculez, maître. Ce n'est pas une créature pour des bannisseurs ordinaires. <short pause> Mais rappelez-vous, le travail a un prix.",
+        "direction": "Théâtral, solennel et projeté",
+        "style": "ton très théâtral, solennel, dramatique et héroïque, voix projetée qui en fait des caisses pour impressionner un marchand terrifié.",
+        "text": "Reculez, maître. Ce n'est pas une créature pour des bannisseurs ordinaires.",
+        "tts_text": "Reculez, maître ! <short pause> Ce n'est pas une créature pour des bannisseurs ordinaires.",
+    },
+    {
+        "id": "s10_01b_cassim_price",
+        "scene": "1.0",
+        "beat": "price",
+        "speaker": "Cassim",
+        "direction": "Moins théâtral, filou, léger sourire en coin",
+        "style": "ton qui redescend aussitôt, malin, filou, opportuniste et roublard, léger sourire en coin dans la voix, pragmatique et complice.",
+        "text": "Mais rappelez-vous, le travail a un prix.",
+        "tts_text": "Mais rappelez-vous... <short pause> le travail a un prix.",
+    },
+    {
+        "id": "s10_01c_merchant_purse",
+        "scene": "1.0",
+        "beat": "purse",
+        "speaker": "Marchand",
+        "direction": "Paniqué, jetant la bourse",
+        "style": "encore terrorisé, précipité et haletant, il jette son or pour en finir au plus vite, insiste sur le deuxième Prenez.",
+        "text": "Prenez ! Prenez la bourse, mais renvoyez-le d'où il vient !",
+        "tts_text": "Prenez ! Prenez la bourse, mais renvoyez-le d'où il vient !",
     },
     {
         "id": "s10_02_cassim_flame",
@@ -70,6 +104,16 @@ LINES = [
         "style": "tousse légèrement en se relevant dans la fumée, puis improvise avec un sourire gêné et maladroit pour rattraper le coup.",
         "text": "Euh... je crois que le djinn est banni. Il avait pris possession de cette machine de cuir et de métal ! Incroyable hein… non ?",
         "tts_text": "<cough> Euh... je crois que le djinn est banni. Il avait pris possession de cette machine de cuir et de métal ! <short pause> Incroyable hein… non ?",
+    },
+    {
+        "id": "s10_03b_merchant_guards",
+        "scene": "1.0",
+        "beat": "guards",
+        "speaker": "Marchand",
+        "direction": "Fou de rage, appelle ses gardes",
+        "style": "hors de lui après avoir été dupé. Il explose de colère en trois cris distincts et crescendo, puis hurle le dernier mot pour appeler ses gardes.",
+        "text": "Des charlatans ! Des voleurs ! Gardes !",
+        "tts_text": "Des charlatans ! Des voleurs ! Gardes !",
     },
     {
         "id": "s10_04_cassim_knot",
@@ -401,7 +445,7 @@ def write_html_board() -> Path:
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Chapitre 1 — Voix Cassim (Puck) & Mahdi (Laomedeia)</title>
+<title>Djinns — Voix du chapitre 1</title>
 <style>
   body {{ font-family: system-ui, sans-serif; background: #161412; color: #f3ece1; margin: 24px; }}
   h1 {{ margin: 0 0 8px; font-size: 1.5rem; }}
@@ -423,7 +467,7 @@ def write_html_board() -> Path:
 </head>
 <body>
   <h1>Chapitre 1 — Voix complètes (Scènes 1.0, 1.1 et 1.2)</h1>
-  <p class="sub">Cassim : <strong>Orus</strong> · Mahdi : <strong>Puck</strong> · Homme d’Al Ras : <strong>Charon</strong> · Modèle : <code>{MODEL_NAME}</code> (Vertex AI, WAV)</p>
+  <p class="sub">{" · ".join(f"{name} ({actor['voice']})" for name, actor in CAST.items())} · <code>{MODEL_NAME}</code> (Vertex AI, WAV)</p>
   <table>
     <thead><tr><th>ID</th><th>Personnage</th><th>Réplique</th><th>Audio</th></tr></thead>
     <tbody>{''.join(rows)}</tbody>

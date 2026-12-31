@@ -2,6 +2,7 @@ Djinns — Crédits audio de la route de Bala
 
 Musiques — Route de Bala et combat contre les hommes d’Al Ras
 Sources projet fournies par l’auteur dans sources/audio/Music/ :
+- Battle theme - Sands of Battle.mp3 (scène 1.0) -> fichier distribué : damascus-sands-of-battle.mp3
 - Exploration - Desert avant Bala.mp3 (scènes 1.1 et 1.2) -> fichier distribué : exploration-desert-avant-bala.mp3
 - Battle Theme - Sabre & Basse.mp3 (combat contre les hommes d’Al Ras) -> fichier distribué : battle-sabre-et-basse.mp3
 
@@ -55,10 +56,19 @@ Fichiers distribués : hit-light-1.wav, hit-light-2.wav, hit-light-3.wav, hit-me
 Les appuis des dromadaires associent les enregistrements de sabots et de sable
 crédités ci-dessus, avec filtrage et atténuation dans GameAudio.
 
-Voix du Chapitre 1 (Scènes 1.1 et 1.2) — Synthèse vocale Gemini TTS (Vertex AI)
+Voix du Chapitre 1 (Scènes 1.0, 1.1 et 1.2) — Synthèse vocale Gemini TTS (Vertex AI)
 Modèle : gemini-3.8-flash-tts (français) via sources/audio/voices/generate_chapter1.py.
-Casting : Cassim (Orus), Mahdi (Puck), Homme d’Al Ras (Charon).
+Casting : Cassim (Orus), Mahdi (Puck), Marchand (Algenib), Homme d’Al Ras (Charon).
 Masters éditables : sources/audio/voices/chapter1/
+Scène 1.0 — Le fiasco de Damas
+s10_00_merchant_plea.wav → public/audio/voices/s10-plea.wav
+s10_01c_merchant_purse.wav → public/audio/voices/s10-purse.wav
+s10_02_cassim_flame.wav → public/audio/voices/s10-flame.wav
+s10_03_mahdi_banished.wav → public/audio/voices/s10-banished.wav
+s10_03b_merchant_guards.wav → public/audio/voices/s10-guards.wav
+s10_04_cassim_knot.wav → public/audio/voices/s10-knot.wav
+s10_01a_cassim_step_back.wav → public/audio/voices/s10-step-back.wav
+s10_01b_cassim_price.wav → public/audio/voices/s10-price.wav
 Adaptation pour Djinns : rognage des silences d’entrée/sortie, normalisation crête à -1,5 dBFS et courts fondus via sources/audio/voices/export_chapter1_voices.py (WAV mono 24 kHz 16 bits).
 Fichiers distribués dans public/audio/voices/ : s11-relief.wav, s11-banter.wav, s11-principle.wav, s11-debt.wav, s11-remount-order.wav, s11-dry-reply.wav, s11-new-city.wav, s11-fresh-start.wav, s11-offscreen.wav, s11-demand.wav, s11-warning.wav, s12-taunt.wav, s12-burn.wav, s12-venom.wav, s12-apology.wav, s12-reassure.wav et s12-bala.wav.
 

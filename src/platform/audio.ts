@@ -7,15 +7,17 @@ const muteKey = 'djinns.audio.muted';
 const audioDirectory = `${import.meta.env.BASE_URL}audio/`;
 const footstepFiles = ['bala-sand-step-1.wav', 'bala-sand-step-2.wav', 'bala-sand-step-3.wav'];
 
-export type MusicTrack = 'exploration' | 'battle';
+export type MusicTrack = 'exploration' | 'battle' | 'damascus';
 export type BattleUiSound = 'confirm' | 'cancel';
 
 const musicFiles: Record<MusicTrack, string> = {
+  damascus: 'damascus-sands-of-battle.mp3',
   exploration: 'exploration-desert-avant-bala.mp3',
   battle: 'battle-sabre-et-basse.mp3',
 };
 
 const musicGainByTrack: Record<MusicTrack, number> = {
+  damascus: 0.22,
   exploration: 0.36,
   battle: 0.24,
 };
@@ -110,6 +112,8 @@ export class GameAudio {
   private lastCryByFighter = new Map<string, number>();
   private readonly articulations = new WeakMap<AudioBuffer, MouthPose[]>();
   private voiceToken = 0;
+  private voiceOnly = false;
+  private scored = false;
   private voiceDucking = false;
   private soundMuted = platformStorage.getItem(muteKey) === 'true';
 
@@ -134,7 +138,8 @@ export class GameAudio {
     this.syncPlayback();
   }
 
-  public start(): void {
+  public start(mode: 'game' | 'voice-only' = 'game'): void {
+    this.voiceOnly = mode === 'voice-only';
     if (!this.active) {
       this.active = true;
       document.addEventListener('visibilitychange', this.syncPlayback);
@@ -145,6 +150,7 @@ export class GameAudio {
   }
 
   public stop(): void {
+    this.scored = false;
     this.active = false;
     document.removeEventListener('visibilitychange', this.syncPlayback);
     window.removeEventListener('pointerdown', this.syncPlayback, true);
@@ -232,7 +238,22 @@ export class GameAudio {
     return sampleVoice(voice.track, (output || context.currentTime) - voice.started);
   }
 
-  public playVoice(filename: string): void {
+  public silentPose(filename: string, offset: number): MouthPose | undefined {
+    const buffer = this.mix?.voices.get(filename);
+    return buffer && sampleVoice(this.voiceTrack(buffer), offset);
+  }
+
+  public async prepareVoice(filename: string): Promise<number | undefined> {
+    const mix = this.mix ?? (this.active ? this.createMix() : null);
+    if (!mix) return;
+    const cached = mix.voices.get(filename);
+    if (cached) return cached.duration;
+    const buffer = await this.loadSound(mix.context, `voices/${filename}`);
+    if (buffer) mix.voices.set(filename, buffer);
+    return buffer?.duration;
+  }
+
+  public playVoice(filename: string, offset = 0): void {
     this.stopVoice();
     if (!this.active || this.soundMuted || document.hidden) return;
     const mix = this.mix ?? this.createMix();
@@ -240,14 +261,13 @@ export class GameAudio {
     const token = ++this.voiceToken;
     const cached = mix.voices.get(filename);
     if (cached) {
-      this.startVoiceBuffer(mix, cached, token);
+      this.startVoiceBuffer(mix, cached, token, offset);
       return;
     }
-    void this.loadSound(mix.context, `voices/${filename}`).then((buffer) => {
-      if (!buffer) return;
-      mix.voices.set(filename, buffer);
+    void this.prepareVoice(filename).then(() => {
       if (this.voiceToken !== token || this.mix !== mix) return;
-      this.startVoiceBuffer(mix, buffer, token);
+      const buffer = mix.voices.get(filename);
+      if (buffer) this.startVoiceBuffer(mix, buffer, token, offset);
     });
   }
 
@@ -266,20 +286,25 @@ export class GameAudio {
     }
   }
 
-  private startVoiceBuffer(mix: AudioMix, buffer: AudioBuffer, token: number): void {
-    if (!this.active || this.soundMuted || document.hidden || this.voiceToken !== token) return;
+  private voiceTrack(buffer: AudioBuffer) {
+    let track = this.articulations.get(buffer);
+    if (!track) {
+      track = analyseVoice(buffer.getChannelData(0), buffer.sampleRate);
+      this.articulations.set(buffer, track);
+    }
+    return track;
+  }
+
+  private startVoiceBuffer(mix: AudioMix, buffer: AudioBuffer, token: number, offset: number): void {
+    if (!this.active || this.soundMuted || document.hidden || this.voiceToken !== token || offset >= buffer.duration) return;
     if (mix.context.state !== 'running') void mix.context.resume().catch(() => undefined);
     const source = mix.context.createBufferSource();
     const gain = mix.context.createGain();
     source.buffer = buffer;
     gain.gain.value = VOICE_GAIN;
     source.connect(gain).connect(mix.context.destination);
-    let track = this.articulations.get(buffer);
-    if (!track) {
-      track = analyseVoice(buffer.getChannelData(0), buffer.sampleRate);
-      this.articulations.set(buffer, track);
-    }
-    mix.voice = { source, started: mix.context.currentTime, track };
+    const track = this.voiceTrack(buffer);
+    mix.voice = { source, started: mix.context.currentTime - offset, track };
     this.voiceDucking = true;
     this.applyVoiceDucking(mix);
     source.onended = () => {
@@ -291,7 +316,7 @@ export class GameAudio {
         this.applyVoiceDucking(mix);
       }
     };
-    source.start();
+    source.start(0, offset);
   }
 
   private targetMusicGain(track: MusicTrack): number {
@@ -319,7 +344,7 @@ export class GameAudio {
 
   private startWind(mix: AudioMix): void {
     const buffer = mix.recordings.wind;
-    if (!buffer || mix.wind || !this.active || this.soundMuted || document.hidden) return;
+    if (!buffer || mix.wind || this.voiceOnly || !this.active || this.soundMuted || document.hidden) return;
     const source = mix.context.createBufferSource();
     const gain = mix.context.createGain();
     source.buffer = buffer;
@@ -336,6 +361,17 @@ export class GameAudio {
     source.start(0, 1);
     mix.wind = source;
     mix.windGain = gain;
+  }
+
+  public setDamascusScore(enabled: boolean): void {
+    if (this.track !== 'damascus' || this.scored === enabled) return;
+    this.scored = enabled;
+    if (!enabled && this.mix) this.silenceTrack(this.mix, 'damascus', true);
+    else this.syncPlayback();
+  }
+
+  public playDamascusSound(key: 'cloth' | 'rustle' | 'clash' | 'swing1' | 'swing2' | 'hitHeavy1' | 'hitLight2' | 'hitMedium1', volume: number, rate: number): void {
+    if (this.mix) this.sample(this.mix, key, volume, rate);
   }
 
   public playOpeningSound(cue: OpeningSound, intensity: number): void {
@@ -392,6 +428,7 @@ export class GameAudio {
     if (!mix) return;
     const { context } = mix;
     if (context.state !== 'running') void context.resume().catch(() => undefined);
+    if (this.voiceOnly && !this.scored) return;
     this.startWind(mix);
     const channel = this.getMusicChannel(mix, this.track);
     this.clearStopTimer(channel);

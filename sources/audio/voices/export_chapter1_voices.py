@@ -1,4 +1,4 @@
-"""Normalize, trim silence, and export Scene 1.1 & 1.2 voice clips into public/audio/voices/."""
+"""Normalize, trim silence, and export Chapter 1 voice clips into public/audio/voices/."""
 
 from __future__ import annotations
 
@@ -25,6 +25,14 @@ BATTLE_EXPORTS = [
 ]
 
 EXPORTS = [
+    ("s10_00_merchant_plea.wav", "s10-plea.wav"),
+    ("s10_01c_merchant_purse.wav", "s10-purse.wav"),
+    ("s10_02_cassim_flame.wav", "s10-flame.wav"),
+    ("s10_03_mahdi_banished.wav", "s10-banished.wav"),
+    ("s10_03b_merchant_guards.wav", "s10-guards.wav"),
+    ("s10_04_cassim_knot.wav", "s10-knot.wav"),
+    ("s10_01a_cassim_step_back.wav", "s10-step-back.wav"),
+    ("s10_01b_cassim_price.wav", "s10-price.wav"),
     ("s11_01_mahdi_relief.wav", "s11-relief.wav"),
     ("s11_02_mahdi_banter.wav", "s11-banter.wav"),
     ("s11_03_cassim_principle.wav", "s11-principle.wav"),

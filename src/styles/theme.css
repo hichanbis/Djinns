@@ -602,6 +602,9 @@ body,
 .road-marker:has(p) { color: var(--parchment); background: #10182df5; padding: 1rem; border: 1px solid var(--gold); }
 .road-marker h2 { font: 1.3rem Georgia,serif; color: var(--gold-bright); }
 .road-marker p { margin: .75rem 0; font-size: .9rem; }
+/* Keep the sky and terrain covered until the road and both characters are ready. */
+.game-viewport[data-phase="intro"] .opening-loading { background: #07080e; }
+.game-viewport[data-phase="intro"][data-scene-status="ready"] .canvas-host,
 .game-viewport[data-beat="return"] .canvas-host { animation: road-fade .48s ease-out; }
 @keyframes road-fade { from { opacity: 0; } }
 @media (any-pointer: coarse), (max-width: 650px) {
@@ -610,6 +613,7 @@ body,
   .road-guide span, .road-menu kbd, .road-marker kbd { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .game-viewport[data-phase="intro"][data-scene-status="ready"] .canvas-host,
   .game-viewport[data-beat="return"] .canvas-host { animation: none; }
 }
 

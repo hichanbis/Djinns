@@ -13,6 +13,7 @@ interface GameHUDProps {
   onToggleSound: () => void;
   onReplay: () => void;
   onExitToTitle: () => void;
+  onSkip?: () => void;
 }
 
 export function GameHUD({
@@ -25,6 +26,7 @@ export function GameHUD({
   onToggleSound,
   onReplay,
   onExitToTitle,
+  onSkip,
 }: GameHUDProps) {
   const loadFailed = sceneStatus === 'error';
   const complete = sceneStatus === 'ready' && phase === 'complete';
@@ -73,6 +75,11 @@ export function GameHUD({
           Menu principal
         </button>
         {soundToggle}
+        {onSkip && (
+          <button type="button" className="btn-hud" aria-keyshortcuts="Escape" onClick={onSkip}>
+            Passer <kbd className="hud-key" aria-hidden="true">Échap</kbd>
+          </button>
+        )}
       </div>
 
       {sceneStatus === 'loading' && (

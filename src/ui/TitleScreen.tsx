@@ -3,9 +3,10 @@ import React from 'react';
 
 interface TitleScreenProps {
   onNewGame: (mode: StartMode) => void;
+  onPreview: () => void;
 }
 
-export const TitleScreen: React.FC<TitleScreenProps> = ({ onNewGame }) => {
+export const TitleScreen: React.FC<TitleScreenProps> = ({ onNewGame, onPreview }) => {
   const base = import.meta.env.BASE_URL;
   return (
     <div className="title-screen" style={{ backgroundImage: `url(${base}ui/title-bg.jpg)` }}>
@@ -17,7 +18,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onNewGame }) => {
         />
 
         <nav className="title-actions" aria-label="Menu principal">
-          <button type="button" className="title-btn title-btn-primary" onClick={() => onNewGame('story')} autoFocus>
+          <button type="button" className="title-btn title-btn-primary" onClick={onPreview} autoFocus>
             <span className="title-cursor" aria-hidden="true" />
             <span>Nouvelle partie</span>
           </button>
@@ -30,6 +31,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onNewGame }) => {
           <button type="button" className="title-btn" onClick={() => onNewGame('battle')}>
             <span className="title-cursor" aria-hidden="true" />
             <span>Combat — Focus Time Battle</span>
+          </button>
+          <button type="button" className="title-btn" onClick={onPreview}>
+            <span className="title-cursor" aria-hidden="true" />
+            <span>Scène 1.0 — Le fiasco de Damas</span>
           </button>
           <button type="button" className="title-btn" onClick={() => onNewGame('cinematics')}>
             <span className="title-cursor" aria-hidden="true" />
