@@ -14,9 +14,9 @@ const faces: Partial<Record<Panel, Cel>> = {
     mouth: 'M127 274 Q186 232 245 253 L285 294 Q269 367 198 365 Q133 358 127 302 Z',
   },
   '05': {
-    tile: 1, x: 240, y: 110, size: 320, blinks: [0.87, 2.82],
-    eyes: 'M91 166 L158 144 L172 202 L110 216 Z M205 148 L252 138 L262 193 L226 204 Z',
-    mouth: 'M118 306 L174 259 L232 256 L268 285 Q291 367 224 380 L153 386 L111 349 Z',
+    tile: 1, x: 1190, y: 100, size: 400, blinks: [0.87, 2.82],
+    eyes: 'M126 117 L168 110 L177 135 L158 174 L126 170 Z M194 131 Q215 100 262 122 L268 165 L214 181 Z',
+    mouth: 'M126 232 Q155 179 231 226 L240 271 L226 307 L224 285 L215 311 L203 293 L197 317 L188 295 L172 324 L166 299 L147 316 L151 292 L134 309 L135 276 Z',
   },
   '10': {
     tile: 2, x: 640, y: 180, size: 400, blinks: [1.68, 3.28],
@@ -35,9 +35,9 @@ const faces: Partial<Record<Panel, Cel>> = {
   },
 };
 const catcher: Cel = {
-  tile: 5, x: 1210, y: 105, size: 330, blinks: [2.26],
-  eyes: 'M101 142 L164 131 L154 178 L113 192 Z',
-  mouth: 'M78 262 L109 248 L167 274 L152 318 L87 313 Z',
+  tile: 5, x: 120, y: 80, size: 400, blinks: [2.26],
+  eyes: 'M228 144 L264 129 L302 145 L290 186 L251 183 Z',
+  mouth: 'M146 265 L221 236 L318 234 L318 326 L234 350 L160 313 Z',
 };
 
 export function acting(atlas: HTMLImageElement, mahdi: HTMLImageElement) {
@@ -74,15 +74,23 @@ export function acting(atlas: HTMLImageElement, mahdi: HTMLImageElement) {
     if (id === '05') paint(ctx, catcher, time, !still, false);
     if (id !== '09') return;
     const phase = cue ? (time - cue.at) / cue.length : 0;
-    ctx.save();
-    const mask = new Path2D(open ? '' : 'M687 296 L733 291 L774 290 L766 320 L744 340 L700 331 Z');
-    if (phase > 0.71 && (still || Math.abs(phase - 0.91) > 0.008)) {
-      mask.ellipse(693, 253, 29, 28, -0.3, 0, Math.PI * 2);
-      mask.moveTo(800, 231);
-      mask.ellipse(773, 237, 25, 27, -0.3, 0, Math.PI * 2);
+    // The original drawing supplies the toothy smile. The two cels supply
+    // the open vowel and the uneasy pause, with the gaze timed separately.
+    function overlay(mask: Path2D, column: number) {
+      ctx.save();
+      ctx.clip(mask);
+      ctx.drawImage(mahdi, column * 240, 0, 240, 220, 520, 155, 120, 110);
+      ctx.restore();
     }
-    ctx.clip(mask);
-    ctx.drawImage(mahdi, 640, 180);
-    ctx.restore();
+    if (!teeth) {
+      overlay(new Path2D('M551 234 Q579 230 613 231 L609 246 L596 264 L565 264 Z'), open ? 0 : 1);
+    }
+    if (phase > 0.71 && (still || Math.abs(phase - 0.91) > 0.008)) {
+      const eyes = new Path2D();
+      eyes.ellipse(553, 199, 20, 20, -0.3, 0, Math.PI * 2);
+      eyes.moveTo(631, 187);
+      eyes.ellipse(613, 187, 17, 17, -0.3, 0, Math.PI * 2);
+      overlay(eyes, 1);
+    }
   };
 }

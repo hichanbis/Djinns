@@ -94,7 +94,7 @@ Le [fonctionnement de la timeline](#221-timeline-et-état--focus-) définit le d
 | **Yassine** *(innée)* | **Mauvais augure** | Vent | Nerf | 1 · 6 AP | Réduit Défense et Esquive d’1 ennemi (3 tours). |
 | ↳ *Niveau* | **Cadran céleste** | Vent | Buff | 2 · 12 AP | Augmente l’Agilité de toute l’équipe (3 tours). |
 | ↳ *Niveau* | **Alignement astral** | Vent | Buff | 3 · 20 AP | Augmente Force et Intelligence de toute l’équipe (3 tours). |
-| **Badr** *(innée)* | **Main leste** | Physique | Damage | 1 · 5 AP | Dégâts physiques faibles sur 1 ennemi + chance de voler un objet. |
+| **Badr** *(innée)* | **Main leste** | Physique | Damage | 1 · 5 AP | Dégâts physiques faibles sur 1 ennemi \+ chance de voler un objet. |
 | ↳ *Niveau* | **Frappe des failles** | Physique | Damage | 2 · 12 AP | Dégâts physiques modérés sur 1 ennemi (taux critique élevé). |
 | ↳ *Niveau* | **Assaut du pisteur** | Physique | Damage | 3 · 20 AP | Dégâts physiques lourds sur 1 ennemi ; ignore la Garde. |
 | **Karim** *(innée)* | **Rempart de la Shurta** | Physique | Buff | 1 · 6 AP | Attire les attaques mono-cibles (**Provocation**) et réduit les dégâts subis (2 tours). |
@@ -110,7 +110,7 @@ Le [fonctionnement de la timeline](#221-timeline-et-état--focus-) définit le d
 | **Afrit** *(Majeur)* | **Colonne de braises** | Feu | Damage | 2 · 12 AP | Dégâts de Feu modérés sur tous les ennemis. |
 | ↳ *100 %* | **Souffle ardent** | Feu | Nerf | 3 · 20 AP | Applique **Brûlure** et réduit la Défense de tous les ennemis (3 tours). |
 | **Karb** *(Légendaire)* | **Embrasement** | Feu | Buff | 2 · 12 AP | Augmente Force et Intelligence de toute l’équipe (3 tours). |
-| ↳ *100 %* | **Fournaise de Karb** | Feu | Damage / Nerf | 3 · 20 AP | Dégâts de Feu lourds sur tous les ennemis + applique **Brûlure**. |
+| ↳ *100 %* | **Fournaise de Karb** | Feu | Damage / Nerf | 3 · 20 AP | Dégâts de Feu lourds sur tous les ennemis \+ applique **Brûlure**. |
 | **Marid** *(Mineur)* | **Source vive** | Eau | Heal | 1 · 5 AP | Restaure des HP faibles à 1 allié *(hors combat)*. |
 | ↳ *100 %* | **Éclat d’eau** | Eau | Damage | 2 · 12 AP | Dégâts d’Eau modérés sur 1 ennemi. |
 | **Mared** *(Majeur)* | **Vague purifiante** | Eau | Damage | 2 · 12 AP | Dégâts d’Eau modérés sur tous les ennemis. |
@@ -128,7 +128,7 @@ Le [fonctionnement de la timeline](#221-timeline-et-état--focus-) définit le d
 | **Nassar** *(Majeur)* | **Faille tellurique** | Terre | Damage / Nerf | 2 · 12 AP | Dégâts de Terre modérés sur tous les ennemis ; réduit leur Défense (2 tours). |
 | ↳ *100 %* | **Bastion tellurique** | Terre | Buff | 3 · 20 AP | Augmente la Défense et réduit les dégâts subis par toute l’équipe (3 tours). |
 | **Zahar** *(Légendaire)* | **Égide de pierre** | Terre | Buff | 2 · 12 AP | Immunise toute l’équipe à la **Rupture** (2 tours). |
-| ↳ *100 %* | **Séisme du sanctuaire** | Terre | Damage | 3 · 20 AP | Dégâts de Terre lourds sur tous les ennemis + double impact **Rupture**. |
+| ↳ *100 %* | **Séisme du sanctuaire** | Terre | Damage | 3 · 20 AP | Dégâts de Terre lourds sur tous les ennemis \+ double impact **Rupture**. |
 
 &nbsp;
 
@@ -136,7 +136,51 @@ Les règles communes de délai, de Focus et de dépense des AP figurent dans [Ti
 
 #### 2.1.3 Types d’objets
 
-Cette rubrique accueille les catégories d’objets et leurs effets. Les conditions d’obtention, de stockage et d’utilisation figurent dans [Inventaire](#27-inventaire).
+**Principes communs**
+
+- **Rôle tactique :** En combat, la commande **Objet** s’exécute avec un **délai de `0`** (immédiat, sans état *Focus* ni coût d’AP ; cf. [Commandes de combat et délais](#211-commandes-de-combat-et-délais)). Les objets ne bénéficient ni de **Bravoure**, ni de l’opportunité **Critical**.  
+- **Nomenclature unifiée :** Chaque famille utilise un **nom unique** décliné par palier (`faible / modéré / lourd`) ou par effet afin de garder une lecture rapide en combat et dans les menus.  
+- **Puissance des fioles élémentaires :** Les objets offensifs élémentaires infligent des **dégâts très faibles** (strictement inférieurs au palier *faible* des aptitudes de rang 1). Ils suivent le [cycle de faiblesses](#214-éléments-et-faiblesses) et réduisent le compteur de [Rupture](#222-rupture), offrant un levier tactique immédiat sans remplacer les aptitudes des Djinns.  
+- **Hors combat :** Les objets portant la mention *(hors combat)* sont utilisables depuis le menu *Items* ([Menus de gestion](#412-menus-de-gestion)). Les conditions d’obtention, de stockage et de plafonds figurent dans [Inventaire](#27-inventaire).
+
+**Consommables de soin et de récupération**
+
+| Famille | Objet | Usage | Pile max | Effet |
+| :---- | :---- | :---- | ----: | :---- |
+| **Remède** *(HP)* | **Remède faible** | Combat *(hors combat)* | 10 | Restaure des HP faibles à 1 allié (`30 HP` de référence au départ). |
+| ↳ | **Remède modéré** | Combat *(hors combat)* | 10 | Restaure des HP modérés à 1 allié. |
+| ↳ | **Remède lourd** | Combat *(hors combat)* | 5 | Restaure des HP lourds à 1 allié. |
+| ↳ | **Remède de groupe** | Combat *(hors combat)* | 5 | Restaure des HP modérés à toute l’équipe. |
+| **Infusion** *(AP)* | **Infusion faible** | Combat *(hors combat)* | 5 | Restaure des AP faibles à 1 allié. |
+| ↳ | **Infusion modérée** | Combat *(hors combat)* | 5 | Restaure des AP modérés à 1 allié. |
+| ↳ | **Infusion lourde** | Combat *(hors combat)* | 5 | Restaure des AP lourds à 1 allié. |
+| **Sels d’éveil** *(K.O.)* | **Sels d’éveil faibles** | Combat *(hors combat)* | 5 | Ranime 1 allié K.O. avec `30 %` de ses HP max. |
+| ↳ | **Sels d’éveil lourds** | Combat *(hors combat)* | 5 | Ranime 1 allié K.O. avec `100 %` de ses HP max. |
+| **Cataplasme** *(Statuts)* | **Cataplasme anti-poison** | Combat *(hors combat)* | 10 | Dissipe **Poison** sur 1 allié. |
+| ↳ | **Cataplasme anti-brûlure** | Combat *(hors combat)* | 10 | Dissipe **Brûlure** sur 1 allié. |
+| ↳ | **Cataplasme purifiant** | Combat *(hors combat)* | 5 | Dissipe toutes les altérations d’état sur 1 allié. |
+
+**Consommables de combat (offensifs, buffs, debuffs et utilitaires)**
+
+| Famille | Objet | Catégorie | Pile max | Effet |
+| :---- | :---- | :---- | ----: | :---- |
+| **Fiole** *(Élément)* | **Fiole de Feu** | Damage (Feu) | 10 | Dégâts de Feu **très faibles** sur 1 ennemi ; entame la **Rupture** si faiblesse. |
+| ↳ | **Fiole d’Eau** | Damage (Eau) | 10 | Dégâts d’Eau **très faibles** sur 1 ennemi ; entame la **Rupture** si faiblesse. |
+| ↳ | **Fiole de Vent** | Damage (Vent) | 10 | Dégâts de Vent **très faibles** sur 1 ennemi ; entame la **Rupture** si faiblesse. |
+| ↳ | **Fiole de Terre** | Damage (Terre) | 10 | Dégâts de Terre **très faibles** sur 1 ennemi ; entame la **Rupture** si faiblesse. |
+| **Talisman** *(Buff)* | **Talisman de Force** | Buff | 10 | Augmente la Force d’1 allié (3 tours). |
+| ↳ | **Talisman d’Intelligence** | Buff | 10 | Augmente l’Intelligence d’1 allié (3 tours). |
+| ↳ | **Talisman de Défense** | Buff | 10 | Augmente la Défense d’1 allié (3 tours). |
+| ↳ | **Talisman d’Agilité** | Buff | 10 | Augmente l’Agilité d’1 allié (3 tours). |
+| **Maléfice** *(Debuff)* | **Maléfice de faiblesse** | Nerf | 10 | Réduit la Force d’1 ennemi (2 tours). |
+| ↳ | **Maléfice d’oubli** | Nerf | 10 | Réduit l’Intelligence d’1 ennemi (2 tours). |
+| ↳ | **Maléfice de faille** | Nerf | 10 | Réduit la Défense d’1 ennemi (2 tours). |
+| ↳ | **Maléfice d’entrave** | Nerf | 10 | Réduit l’Agilité d’1 ennemi (2 tours). |
+| **Utilitaire** | **Fumigène** | Utilitaire | 10 | Permet de fuir un combat ordinaire (sans effet contre les boss). |
+
+**Objets clés**
+
+Les **objets clés** regroupent les reliques et objets narratifs liés à la progression des chapitres et des donjons (ex. *Vieux calame d’Hichem*, *Feuilles de sauge amère*, *Clés des cachots*, *Registres des archives*, *Bague d’Elia*). Ils ne sont pas utilisables depuis la commande **Objet** en combat et ne peuvent être ni vendus ni jetés.
 
 #### 2.1.4 Éléments et faiblesses
 
@@ -279,13 +323,21 @@ Cette rubrique accueille les règles de composition de l’équipe, de présence
 | Personnage | Arme & style initial | Passif / Particularité de combat |
 | :---- | :---- | :---- |
 | **Cassim** (18 ans) | Vieux calame d'Hichem (dégâts physiques) \+ cimeterre | Maîtrise le véritable rituel de bannissement dès le Chapitre 3\. Possède une aptitude physique dès le départ. Attaque du calame (`+10 %` de dégâts par rapport à une attaque normale). |
-| **Mahdi** (14 ans) | Épée (cimeterre) | **`+20 %` d'efficacité** sur les **objets**. |
+| **Mahdi** (14 ans) | Épée (cimeterre) | Dispose dès le départ de l’aptitude innée **Objet amplifié** (`+20 %` d’efficacité sur un objet, cf. [Aptitudes](#212-types-et-liste-des-aptitudes)). |
 | **Lina** | Dague \+ herbes / maraboutisme sobre | Possède des **aptitudes magiques de soin dès le départ**. |
 | **Heider** *(temporaire Ch. 3\)* | Cimeterre \+ calame ancien | 3e personnage jouable temporaire durant la remontée des catacombes et le boss de Bala. |
 
 ### 2.7 Inventaire
 
-Cette rubrique accueille les règles d’obtention, de stockage et d’utilisation des objets, en exploration et en combat. Le délai de la commande **Objet** figure dans [Commandes de combat et délais](#211-commandes-de-combat-et-délais).
+- **Inventaire partagé :** L’inventaire est commun à toute l’équipe et consultable depuis le menu **Items** ([Menus de gestion](#412-menus-de-gestion)), regroupé par catégories (*Soins*, *Combat*, *Objets clés*).  
+- **Piles limitées :** Sur le modèle de *Shin Megami Tensei V*, chaque consommable possède un plafond de stockage strict (`10` pour les objets courants, `5` pour les objets puissants ou rares ; cf. [Types d’objets](#213-types-dobjets)). Ce plafond évite l’abus des actions à délai `0` et valorise l’exploration, le vol et le bannissement. L’achat en boutique est bloqué lorsqu’une pile est pleine ; un objet trouvé au-delà du plafond ne s’ajoute pas à la pile.  
+- **Obtention :** L’économie d’objets reste volontairement simple (pas d’artisanat à ce stade). Les consommables s’obtiennent par :  
+  - **Échoppes et souks** (Bala, Bassora, Qadira) contre des pièces d’or.  
+  - **Exploration** : coffres et découvertes sur le terrain.  
+  - **Combat** : butin de fin de combat, vol (**Main leste** de Badr et case d’opportunité **Steal**) et **bannissement d’un Djinn déjà banni** ([Effets du bannissement](#233-effets-du-bannissement)).  
+- **Utilisation en combat :** La commande **Objet** se déclenche avec un [délai de `0`](#211-commandes-de-combat-et-délais), sans coût d’AP et sans état *Focus*. Elle n’est affectée ni par **Bravoure**, ni par l’opportunité **Critical**. L’objet est retiré de l’inventaire à son déclenchement.  
+- **Amplification (Mahdi) :** Le bonus de `+20 %` passe uniquement par l’aptitude innée **Objet amplifié** (`Rang 1 · 5 AP`, délai `+2`). Il s’applique aux valeurs numériques (soins HP/AP et dégâts des fioles), pas aux effets binaires (dissipation d’altération, Divination, fuite ou durée des buffs/debuffs).  
+- **Utilisation hors combat :** Seuls les objets portant la mention *(hors combat)* sont utilisables depuis le menu **Items**, sans délai ni dépense d’AP.
 
 ---
 

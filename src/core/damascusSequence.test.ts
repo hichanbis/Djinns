@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { damascusLines } from './damascus';
 import { advanceClock, panels, sampleSequence, sequence } from './damascusSequence';
 
-it('plays all fourteen storyboard panels and all eight lines exactly once', () => {
+it('plays all fifteen storyboard panels and all eight lines exactly once', () => {
   const scene = sequence();
   expect(scene.shots.map(s => s.id)).toEqual(panels);
   expect(scene.shots.flatMap(s => s.cues.map(c => c.line))).toEqual(Object.keys(damascusLines('fr')));
@@ -17,6 +17,16 @@ it('plays all fourteen storyboard panels and all eight lines exactly once', () =
   expect(sampleSequence(scene, scene.crash - 0.01)).toMatchObject({ score: true, shot: { id: '07b' } });
   expect(sampleSequence(scene, scene.crash)).toMatchObject({ score: false, shot: { id: '08' } });
   expect(sampleSequence(scene, scene.duration)).toBeNull();
+});
+
+it('dissolves from the moon to the sunrise before fading to Bala', () => {
+  const scene = sequence({ guards: 4.655375 });
+  const dawn = scene.shots[scene.shots.length - 1];
+  expect(dawn).toMatchObject({ id: '13', cues: [] });
+  expect(dawn.dissolve).toBeGreaterThan(0);
+  expect(sampleSequence(scene, dawn.at - 0.01)).toMatchObject({ shot: { id: '12b' }, opacity: 1 });
+  expect(sampleSequence(scene, dawn.at + dawn.dissolve)).toMatchObject({ shot: dawn, opacity: 1, score: false });
+  expect(sampleSequence(scene, scene.duration - 0.1)?.opacity).toBeLessThan(0.1);
 });
 
 it('advances to the next voice without dropping the two silent action sequences', () => {

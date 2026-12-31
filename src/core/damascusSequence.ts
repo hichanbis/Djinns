@@ -1,8 +1,9 @@
 import { damascusShot, shotTiming, type damascusLines } from './damascus';
 
 export type LineId = keyof ReturnType<typeof damascusLines>;
-export const panels = ['01', '02', '03', '04', '05', '06', '07a', '07b', '08', '09', '10', '11', '12a', '12b'] as const;
+export const panels = ['01', '02', '03', '04', '05', '06', '07a', '07b', '08', '09', '10', '11', '12a', '12b', '13'] as const;
 export type Panel = typeof panels[number];
+export const hoofInterval = 0.24;
 export const panelFile = (id: Panel) => id === '04' ? damascusShot.image : 'panel-' + id + '.jpg';
 
 export interface Shot {
@@ -40,10 +41,11 @@ export function sequence(dub: Partial<Record<LineId, number | undefined>> = {}) 
   const crash = duration;
   add('08', 2.12);
   speak('09', 'banished', 9.555, 0.8, 0.72, 0.45);
-  speak('10', 'guards', 4.421, 0.16, 0.32);
+  speak('10', 'guards', 4.655, 0.16, 0.32);
   speak('11', 'knot', 4.011, 0.34, 0.28);
   add('12a', 3.08, 0.46);
-  add('12b', 5.2, 0.94);
+  add('12b', 5.28, 0.94);
+  add('13', 4.8, 1.12);
   return { shots, duration, closeup, crash };
 }
 

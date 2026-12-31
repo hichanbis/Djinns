@@ -1,6 +1,7 @@
 import { damascusShot } from '../core/damascus';
 import { panelFile, panels, type Frame, type Panel, type Sequence } from '../core/damascusSequence';
 import type { MouthPose } from '../core/voice';
+import { animateEscape, backdrops } from './DamascusEscape';
 import { acting } from './DamascusActing';
 import { createPanelRenderer } from './DamascusPanel';
 
@@ -12,27 +13,41 @@ function ease(x: number) {
 
 // Coordinates for lighting/camera are on a 1600 × 900 stage. The book can be
 // re-exported at a higher resolution without moving the lights.
-function camera(frame: Frame, still: boolean) {
+export function camera(frame: Pick<Frame, 'shot' | 'time'>, still: boolean) {
   const { shot: { id, length }, time: t } = frame;
   const p = ease(t / length);
   let zoom = 1, x = 800, y = 450, dx = 0, dy = 0;
   if (!still) switch (id) {
     case '01': zoom = 1 + 0.13 * p; x = 1010; y = 570; break;
-    case '02': zoom = 1.24 - 0.22 * p; x = 66; y = 250; break;
+    case '02': zoom = 1.09 - 0.07 * p; x = 66; y = 165; break;
     case '03': zoom = 1.1 + 0.48 * p; x = 1100; y = 570; break;
-    case '05': zoom = 2.08 - 1.05 * ease((t - 0.47) / 0.74); x = 42; y = 153; break;
+    case '05': zoom = 2 - 0.98 * ease((t - 0.47) / 0.74); x = 1580; y = 84; break;
     case '06': zoom = 1.24 - 0.23 * ease(t / 1.12); x = 1100; y = 125; break;
-    case '07a': zoom = 1.04 + 0.32 * p; x = 690; y = 84; break;
-    case '07b': zoom = 1.33 - 0.26 * p; x = 855; y = 300; break;
+    // Keep both the pulley and the foot of the screen in shot. Match the lens
+    // and pivot across the break so the masonry does not jump on impact.
+    case '07a':
+    case '07b':
+      zoom = 1.02 + 0.045 * (id === '07a' ? p : 1 - p);
+      x = 815;
+      y = 210;
+      break;
     case '08': zoom = 1.16 - 0.12 * ease(t / 0.65); x = 440; y = 680; break;
-    case '09': zoom = 1.02 + 0.38 * p + 0.19 * ease((t / length - 0.64) / 0.2); x = 700; y = 198; break;
-    case '10': zoom = 1.02 + 0.1 * ease(t / 0.24) + 0.08 * ease((t / length - 0.38) * 13)
-      + 0.17 * ease((t / length - 0.69) * 10); y = 300; break;
+    case '09': zoom = 1.02 + 0.38 * p + 0.19 * ease((t / length - 0.64) / 0.2); x = 700; y = 125; break;
+    case '10': {
+      // Hold the framing through the breath. Push in on “Gardes !”.
+      const cue = frame.shot.cues[0];
+      const phase = (t - cue.at) / cue.length;
+      zoom = 1.02 + 0.1 * ease(t / 0.24) + 0.08 * ease((phase - 0.44) / 0.08)
+        + 0.17 * ease((phase - 0.81) / 0.065);
+      y = 300;
+      break;
+    }
     case '11': zoom = 1.19 + 0.09 * p - 0.2 * ease((t / length - 0.77) * 6); x = 770; y = 245; break;
-    case '12a': zoom = 1.04 + 0.1 * p; x = 270; dy = 3 * Math.sin(t * 19); break;
+    case '12a': zoom = 1.04 + 0.1 * p; x = 270; dy = 2 * Math.sin(t * 15); break;
     case '12b':
       dy = -1301 + 828 * ease(t / 2.47) + 473 * ease((t - 3.06) / 2.14);
       break;
+    case '13': zoom = 1 + 0.075 * (1 - p); y = 670; break;
   }
   if (still && id === '12b') dy = -604;
   if (!still && (id === '07b' || id === '08' || id === '11')) {
@@ -45,7 +60,7 @@ function camera(frame: Frame, still: boolean) {
 
 export async function loadIllustrations() {
   const { blink, smile, speaking } = damascusShot.faces;
-  const names = [...panels.map(panelFile), blink, smile, speaking, 'acting.jpg', 'mahdi.png'];
+  const names = [...panels.map(panelFile), ...Object.values(backdrops), blink, smile, speaking, 'acting.jpg', 'mahdi.png'];
   const images = await Promise.all(names.map(async name => {
     const img = new Image();
     img.src = import.meta.env.BASE_URL + damascusShot.directory + name;
@@ -62,6 +77,7 @@ export function createScene(canvas: HTMLCanvasElement, images: Record<string, HT
   const closeup = createPanelRenderer(canvas, images[damascusShot.image], {
     blink: images[faces.blink], smile: images[faces.smile], speaking: images[faces.speaking],
   }, scene.closeup);
+  const escape = animateEscape(ctx, images);
   const animate = acting(images['acting.jpg'], images['mahdi.png']);
   const outgoing = document.createElement('canvas');
   let last: Panel | undefined;
@@ -91,19 +107,31 @@ export function createScene(canvas: HTMLCanvasElement, images: Record<string, HT
     ctx.scale(width / 1600, height / 900);
     ctx.translate(dx, dy);
     ctx.scale(zoom, zoom);
-    ctx.save();
-    const scale = Math.max(1600 / art.naturalWidth, 900 / art.naturalHeight);
-    ctx.translate((1600 - art.naturalWidth * scale) / 2, 0);
-    ctx.scale(scale, scale);
-    ctx.drawImage(art, 0, 0);
-    animate(ctx, frame, pose, still);
-    ctx.restore();
+    if (still || !escape(frame, art)) {
+      ctx.save();
+      const scale = Math.max(1600 / art.naturalWidth, 900 / art.naturalHeight);
+      ctx.translate((1600 - art.naturalWidth * scale) / 2, 0);
+      ctx.scale(scale, scale);
+      ctx.drawImage(art, 0, 0);
+      animate(ctx, frame, pose, still);
+      ctx.restore();
+    }
     effects(ctx, id, still ? 0 : time, still);
     ctx.restore();
     if (time < dissolve) {
-      ctx.globalAlpha = 1 - ease(time / dissolve);
-      ctx.drawImage(outgoing, 0, 0, width, height);
-      ctx.globalAlpha = 1;
+      const progress = time / dissolve;
+      ctx.save();
+      if (id === '13') {
+        // Dip through the night sky so the two views of the riders never overlap.
+        if (progress < 0.5) ctx.drawImage(outgoing, 0, 0, width, height);
+        ctx.fillStyle = '#061635';
+        ctx.globalAlpha = ease(1 - Math.abs(2 * progress - 1));
+        ctx.fillRect(0, 0, width, height);
+      } else {
+        ctx.globalAlpha = 1 - ease(progress);
+        ctx.drawImage(outgoing, 0, 0, width, height);
+      }
+      ctx.restore();
     }
   };
 }
@@ -195,8 +223,9 @@ function effects(ctx: CanvasRenderingContext2D, id: Panel, t: number, still: boo
       break;
     case '05':
       glow(95, 137, 215, flicker * 0.6);
-      glow(953, 526, 190, 0.45 * Math.exp(-3 * Math.abs(t - 1.31)));
-      glint(924, 475, 1.08);
+      glow(941, 597, 96, flicker * 0.38);
+      glow(590, 526, 190, 0.45 * Math.exp(-3 * Math.abs(t - 1.31)));
+      glint(563, 475, 1.08);
       break;
     case '06':
       glint(1436, 53, 1.17);
@@ -208,19 +237,19 @@ function effects(ctx: CanvasRenderingContext2D, id: Panel, t: number, still: boo
       // Small moving cores follow the painted flame, without moving the puppet's outline.
       for (let i = 0; i < 13; i++) {
         const p = (t * 1.57 + i * 0.381966) % 1;
-        const x = 617 + 41 * p + (i % 2 ? 1 : -1) * (96 * Math.sin(Math.PI * p) + 12 * Math.sin(22 * p + t));
-        glow(x, 497 - p * 393, 35 + p * 22, Math.sin(p * Math.PI) * 0.77, '#ffc324');
+        const x = 731 + 36 * p + (i % 2 ? 1 : -1) * (96 * Math.sin(Math.PI * p) + 12 * Math.sin(22 * p + t));
+        glow(x, 504 - p * 414, 35 + p * 22, Math.sin(p * Math.PI) * 0.77, '#ffc324');
       }
-      glow(619, 493, 224, flicker * 0.77);
-      glow(655, 245, 314, flicker * 0.34);
-      glow(538, 644, 72, flicker * 0.84, '#89d8ff');
-      glow(707, 644, 72, flicker * 0.84, '#89d8ff');
-      embers(632, 500, 198, 538, 0.76);
-      if (!still) glow(675, 189, 60, ease((t - 1.73) / 0.4));
+      glow(731, 503, 224, flicker * 0.77);
+      glow(764, 254, 314, flicker * 0.34);
+      glow(651, 644, 72, flicker * 0.84, '#89d8ff');
+      glow(823, 650, 72, flicker * 0.84, '#89d8ff');
+      embers(731, 505, 198, 538, 0.76);
+      if (!still) glow(768, 192, 60, ease((t - 1.73) / 0.4));
       break;
     case '07b':
-      burst(592, 540);
-      embers(762, 516, 211, 450, 0.78);
+      burst(738, 556);
+      embers(773, 547, 170, 408, 0.78);
       break;
     case '08':
       burst(1120, 722);
@@ -235,7 +264,7 @@ function effects(ctx: CanvasRenderingContext2D, id: Panel, t: number, still: boo
             Math.sin(Math.PI * p) * 0.15, '#cfcbcc');
         }
       }
-      glint(655, 224, 2.64);
+      glint(651, 224, 2.64);
       glow(200, 562, 155, flicker * 0.28);
       break;
     case '10':
@@ -249,15 +278,15 @@ function effects(ctx: CanvasRenderingContext2D, id: Panel, t: number, still: boo
       glint(156, 330, 2.68);
       break;
     case '12a':
-      for (const [x, y] of [[379, 157], [988, 363], [1292, 319], [1408, 384]]) {
-        glow(x, y, 155, flicker * 0.58);
-      }
-      embers(1007, 389, 64, 158, 0.64);
+      embers(981, 370, 45, 122, 0.64);
       haze(884, 0.17);
       break;
     case '12b':
       glow(1266, 319, 360, 0.24, '#c6eaff');
       haze(1920, 0.27);
+      break;
+    case '13':
+      glow(790, 442, 280, 0.18, '#ffdc86');
       break;
   }
 }

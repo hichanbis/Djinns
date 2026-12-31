@@ -110,10 +110,10 @@ LINES = [
         "scene": "1.0",
         "beat": "guards",
         "speaker": "Marchand",
-        "direction": "Fou de rage, appelle ses gardes",
-        "style": "hors de lui après avoir été dupé. Il explose de colère en trois cris distincts et crescendo, puis hurle le dernier mot pour appeler ses gardes.",
+        "direction": "Fou de rage, hurle « GARDES ! » à pleins poumons",
+        "style": "fou de rage et hors de lui après avoir été dupé. Il explose de colère crescendo : furieux sur 'Des charlatans !' et 'Des voleurs !', puis il hurle 'GARDES !' à pleins poumons avec rage en articulant nettement tout le mot jusqu'au 'd' final, sans couper la fin.",
         "text": "Des charlatans ! Des voleurs ! Gardes !",
-        "tts_text": "Des charlatans ! Des voleurs ! Gardes !",
+        "tts_text": "Des charlatans ! Des voleurs ! <breath> GARDES ! <long pause>",
     },
     {
         "id": "s10_04_cassim_knot",

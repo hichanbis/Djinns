@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { damascusLines } from '../core/damascus';
-import { advanceClock, sampleSequence, sequence, type Frame, type LineId } from '../core/damascusSequence';
+import { advanceClock, hoofInterval, sampleSequence, sequence, type Frame, type LineId } from '../core/damascusSequence';
 import { createScene, loadIllustrations } from '../engine/DamascusScene';
 import type { GameAudio } from '../platform/audio';
 import { GameHUD } from './GameHUD';
@@ -47,8 +47,10 @@ function playFoley(audio: GameAudio, { shot, time }: Frame, from: number) {
       if (Math.floor(time / 0.19) !== Math.floor(from / 0.19)) audio.playFootstep(1);
       break;
     case '12b':
-      if (Math.floor(time / 0.24) !== Math.floor(from / 0.24)) {
-        audio.playOpeningSound('hoof', 1.32 * Math.min(1, shot.length - time));
+    case '13':
+      if (Math.floor(time / hoofInterval) !== Math.floor(from / hoofInterval)) {
+        const distance = shot.id === '13' ? (1 - time / shot.length) ** 2 : 1;
+        audio.playOpeningSound('hoof', 1.32 * distance);
       }
       break;
   }
