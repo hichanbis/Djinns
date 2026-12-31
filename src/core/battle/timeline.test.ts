@@ -63,6 +63,7 @@ describe('Focus Time Battle timeline', () => {
     expect(computeCommandDelay('attack', true)).toBe(0);
     expect(computeCommandDelay('item', false)).toBe(0);
     expect(computeCommandDelay('divination', false)).toBe(0);
+    expect(computeCommandDelay('banish', false)).toBe(0);
     expect(computeCommandDelay('magic_1', false)).toBe(2);
     expect(computeCommandDelay('magic_2', false)).toBe(3);
     expect(computeCommandDelay('magic_3', false)).toBe(4);

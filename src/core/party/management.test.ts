@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { choices, createManagement, equip, parseManagement, tabs, visibleTabIndices } from './management';
+import {
+  choices, createManagement, equip, getSpiritAptitudes, parseManagement, tabs, visibleTabIndices,
+} from './management';
 
 describe('chapter 3 preview', () => {
   it('keeps new game links locked and exposes only prologue menus', () => {
@@ -41,6 +43,13 @@ describe('chapter 3 preview', () => {
     }
     state.party[0][1] = 'marid';
     expect(parseManagement(JSON.stringify(state))).toBeUndefined();
+  });
+
+  it('exposes the second Djinn aptitude only when mastery reaches 100%', () => {
+    expect(getSpiritAptitudes('silat').map((a) => a.name)).toEqual(['Souffle du désert']);
+    expect(getSpiritAptitudes('marid').map((a) => a.name)).toEqual(['Source vive', 'Éclat d’eau']);
+    expect(getSpiritAptitudes('ifrit').map((a) => a.name)).toEqual(['Braise', 'Ardeur d’Ifrit']);
+    expect(getSpiritAptitudes('nasnas').map((a) => a.name)).toEqual(['Onde de choc', 'Rempart d’argile']);
   });
 });
 

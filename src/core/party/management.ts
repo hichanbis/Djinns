@@ -1,5 +1,6 @@
 import { validCheckpoint } from '../exploration/road';
 import type { MovementVector } from '../exploration/locomotion';
+import { DJINN_APTITUDES, getUnlockedDjinnAptitudes, type AptitudeDefinition } from './catalog';
 
 export const tabs = ['Objets', 'Aptitudes', 'Lien d’âme', 'Djinns', 'Charger/Sauvegarder', 'Paramètres'] as const;
 export const prologueTabIndices = [0, 1, 4, 5] as const;
@@ -7,18 +8,23 @@ export function visibleTabIndices(preview: boolean): readonly number[] {
   return preview ? [0, 1, 2, 3, 4, 5] : prologueTabIndices;
 }
 export const heroes = ['Cassim', 'Mahdi'] as const;
+export const heroIds = ['cassim', 'mahdi'] as const;
 export const slots = ['Djinn lié', 'Passif lié', 'Passif maîtrisé 1', 'Passif maîtrisé 2'] as const;
 
 // Example inventory for the chapter 3 preview only. Never applied to the ambush.
 export const spirits = [
   { id: 'silat', name: 'Sila’t', element: 'Vent', rank: 'Majeur', mastery: 78, cost: 15,
-    skill: 'Souffle du désert', bonus: 'ATQ +12, INT +8', passive: 'Esprit léger', effect: 'Esquive +5 %, vitesse accrue' },
+    skill: DJINN_APTITUDES.silat[0].name, masterySkill: DJINN_APTITUDES.silat[1].name,
+    bonus: 'ATQ +12, INT +8', passive: 'Esprit léger', effect: 'Esquive +5 %, vitesse accrue' },
   { id: 'marid', name: 'Marid', element: 'Eau', rank: 'Mineur', mastery: 100, cost: 10,
-    skill: 'Source vive', bonus: 'INT +6', passive: 'Immunité au poison', effect: 'Protège contre le poison' },
+    skill: DJINN_APTITUDES.marid[0].name, masterySkill: DJINN_APTITUDES.marid[1].name,
+    bonus: 'INT +6', passive: 'Immunité au poison', effect: 'Protège contre le poison' },
   { id: 'ifrit', name: 'Ifrit', element: 'Feu', rank: 'Mineur', mastery: 100, cost: 12,
-    skill: 'Braise', bonus: 'ATQ +8', passive: 'Ardeur', effect: 'Attaque +5 %' },
+    skill: DJINN_APTITUDES.ifrit[0].name, masterySkill: DJINN_APTITUDES.ifrit[1].name,
+    bonus: 'ATQ +8', passive: 'Ardeur', effect: 'Attaque +5 %' },
   { id: 'nasnas', name: 'Nasnas', element: 'Terre', rank: 'Mineur', mastery: 100, cost: 10,
-    skill: 'Onde de choc', bonus: 'VIT +5', passive: 'Peau de pierre', effect: 'Défense +5 %' },
+    skill: DJINN_APTITUDES.nasnas[0].name, masterySkill: DJINN_APTITUDES.nasnas[1].name,
+    bonus: 'VIT +5', passive: 'Peau de pierre', effect: 'Défense +5 %' },
 ] as const;
 export type SpiritId = typeof spirits[number]['id'];
 export type Hero = 0 | 1;
@@ -35,6 +41,12 @@ export function createManagement(preview: boolean): Management {
 
 export function getSpirit(id: SpiritId | null) {
   return spirits.find(spirit => spirit.id === id);
+}
+
+export function getSpiritAptitudes(id: SpiritId | null): readonly AptitudeDefinition[] {
+  const spirit = getSpirit(id);
+  if (!spirit) return [];
+  return getUnlockedDjinnAptitudes(spirit.id, spirit.mastery);
 }
 
 export function choices(state: Management, hero: Hero, slot: Slot) {

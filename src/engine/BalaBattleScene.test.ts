@@ -205,3 +205,59 @@ it.each([
   expect(onWeapon.mock.calls).toEqual([['swing', expectedWeight, actorId], ['hit', expectedWeight]]);
   scene.dispose();
 });
+
+it('plays the Item animation in place and triggers target recoil for Fiole de Feu', () => {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+  const onImpact = vi.fn();
+  const onComplete = vi.fn();
+  const onWeapon = vi.fn();
+  const scene = new BalaBattleScene(new PerspectiveCamera(), new Scene(),
+    (actor, x, z) => actor.root.position.set(x, 0, z), { onImpact, onComplete, onWeapon, onFootstep: vi.fn() });
+
+  const itemClip = new AnimationClip('Item', 0.69);
+  const hitClip = new AnimationClip('Hit', 0.38);
+  const cassim = fighter([itemClip]);
+  const mahdi = fighter([itemClip]);
+  const leader = fighter([hitClip]);
+  const guard = fighter([hitClip]);
+  scene.enter(cassim, mahdi, [leader, guard]);
+  const home = mahdi.root.position.clone();
+
+  scene.sync({
+    ...createAmbushBattle(),
+    phase: 'resolving',
+    activeId: null,
+    lastAction: {
+      sequence: 1,
+      actorId: 'mahdi',
+      commandId: 'ability',
+      abilityId: 'objet_amplifie',
+      itemId: 'fire_vial',
+      amplified: true,
+      element: 'fire',
+      targetId: 'al-ras-leader',
+      kind: 'damage',
+      amount: 24,
+      defeated: false,
+      blocked: false,
+    },
+  }, null);
+
+  clock.mockReturnValue(200);
+  scene.update(1 / 60, 720);
+  expect(mahdi.root.position).toEqual(home);
+  expect(onImpact).not.toHaveBeenCalled();
+
+  clock.mockReturnValue(340);
+  scene.update(1 / 60, 720);
+  expect(mahdi.root.position).toEqual(home);
+  expect(onImpact).toHaveBeenCalledExactlyOnceWith(1);
+  expect(onWeapon).toHaveBeenCalledWith('hit', 'light');
+  expect(leader.animator.action?.getClip().name).toBe('Hit');
+
+  clock.mockReturnValue(700);
+  scene.update(1 / 60, 720);
+  expect(onComplete).toHaveBeenCalledExactlyOnceWith(1);
+  scene.dispose();
+});

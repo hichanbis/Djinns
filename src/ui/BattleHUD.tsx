@@ -2,14 +2,19 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   CASSIM_ABILITY_LABEL,
   forecastBattleTimeline,
+  getBattleAbilities,
   getBattleCommands,
+  getBattleItems,
   getBattleTargets,
   previewBattleCommand,
   type AmbushBattleState,
   type AmbushCombatant,
-  type BattleCommand,
+  type BattleAbilityOption,
   type BattleCommandId,
+  type BattleCommandSelection,
+  type BattleItemOption,
 } from '../core/battle/ambush';
+import { BATTLE_ITEMS, getAptitudeById, type BattleItemId } from '../core/party/catalog';
 import { battleCommandBindings, useBattleControls } from '../platform/battleControls';
 import { useInputMode } from '../platform/inputMode';
 import type { BattleUiSound } from '../platform/audio';
@@ -19,7 +24,7 @@ import './battleHUD.css';
 
 interface BattleHUDProps {
   battle: AmbushBattleState;
-  onChooseCommand: (commandId: BattleCommandId, targetId?: string) => void;
+  onChooseCommand: (commandId: BattleCommandId, targetId?: string, selection?: BattleCommandSelection) => void;
   onRetry: () => void;
   onContinue: () => void;
   onExitToTitle: () => void;
@@ -33,7 +38,9 @@ interface BattleHUDProps {
 interface BattleMenu {
   actorId: string;
   commandId: 'ability' | 'item';
-  stage: 'details' | 'targets';
+  stage: 'details' | 'items' | 'targets';
+  abilityId?: string;
+  itemId?: BattleItemId;
 }
 
 const commandLabels: Record<BattleCommandId, string> = {
@@ -79,8 +86,8 @@ function TargetPanel({ member, resolving, children }: {
   );
 }
 
-// The calame strike is the physical ability available in the Bala ambush.
-function ActionSeal({ id }: { id: BattleCommandId }) {
+function ActionSeal({ id, item }: { id: BattleCommandId; item?: boolean }) {
+  if (item || id === 'item') return <BattleSeal id="item" />;
   return <BattleSeal id={id === 'ability' ? 'attack' : id} />;
 }
 
@@ -98,23 +105,40 @@ function actionSummary(battle: AmbushBattleState, preparing: AmbushBattleState['
 
   const actor = battle.combatants.find(({ id }) => id === action.actorId)?.name;
   const target = battle.combatants.find(({ id }) => id === action.targetId)?.name;
-  const command = action.commandId === 'ability' ? CASSIM_ABILITY_LABEL
-    : action.commandId === 'item' ? 'Remède' : commandLabels[action.commandId];
+  const ability = action.abilityId ? getAptitudeById(action.abilityId) : undefined;
+  const item = action.itemId ? BATTLE_ITEMS[action.itemId] : undefined;
+  const command = action.commandId === 'ability'
+    ? (ability?.name ?? CASSIM_ABILITY_LABEL)
+    : action.commandId === 'item'
+      ? (item?.name ?? 'Remède faible')
+      : commandLabels[action.commandId];
 
   const title = { sequence: action.sequence, command };
   if (preparing) return { ...title, detail: actor };
   if (action.kind === 'guard') return { ...title, detail: `${actor} se met en garde.` };
   if (action.kind === 'miss') return { ...title, detail: `${target} esquive l’attaque de ${actor}.` };
-  if (action.kind === 'heal') return { ...title, detail: `${target} récupère ${action.amount} PV.` };
-  const detail = `${target}${action.blocked ? ' bloque le coup et perd' : ' perd'} ${action.amount} PV.${action.defeated ? ' K.O.' : ''}`;
+  const amplifiedPrefix = action.amplified && item ? `${item.name} (+20 %) : ` : '';
+  if (action.kind === 'heal') {
+    return { ...title, detail: `${amplifiedPrefix}${target} récupère ${action.amount} PV.` };
+  }
+  if (action.kind === 'delay') {
+    return {
+      ...title,
+      detail: action.delayedFocus
+        ? `Le Focus de ${target} est repoussé d’un tour.`
+        : `${target} est retardé d’un tour sur la timeline.`,
+    };
+  }
+  const weaknessSuffix = action.broken ? ' Rupture !' : action.weakness ? ' Faiblesse !' : '';
+  const detail = `${amplifiedPrefix}${target}${action.blocked ? ' bloque le coup et perd' : ' perd'} ${action.amount} PV.${weaknessSuffix}${action.defeated ? ' K.O.' : ''}`;
   return { ...title, detail };
 }
 
-function Cost({ command }: { command: BattleCommand }) {
+function Cost({ delay, apCost }: { delay: number; apCost: number }) {
   return (
     <span className="battle-cost">
-      <span aria-label={`Délai de ${command.delay} tours`}><i aria-hidden="true" /> +{command.delay}</span>
-      {command.apCost > 0 && <b>{command.apCost} AP</b>}
+      <span aria-label={`Délai de ${delay} tours`}><i aria-hidden="true" /> +{delay}</span>
+      {apCost > 0 && <b>{apCost} AP</b>}
     </span>
   );
 }
@@ -124,11 +148,26 @@ function InputHint({ pad, touch, back = false }: { pad: boolean; touch: boolean;
   return <kbd className={pad ? 'battle-pad' : undefined}>{pad ? (back ? '○' : '✕') : (back ? 'Échap' : 'E')}</kbd>;
 }
 
+interface SubmenuChoice {
+  id: string;
+  label: string;
+  displayLabel: string;
+  description: string;
+  disabledNote?: string;
+  delay: number;
+  apCost: number;
+  enabled: boolean;
+  sealCommand: BattleCommandId;
+  sealItem?: boolean;
+  onSelect: () => void;
+}
+
 export function BattleHUD({
   battle, onChooseCommand, onRetry, onContinue, onExitToTitle, muted, onToggleSound, onUiSound, onHighlightTarget, preparing = null,
 }: BattleHUDProps) {
   const [menu, setMenu] = useState<BattleMenu | null>(null);
   const [focusedCommand, setFocusedCommand] = useState<{ actorId: string; commandId: BattleCommandId } | null>(null);
+  const [focusedSubOption, setFocusedSubOption] = useState<string | null>(null);
   const [attackTargetId, setAttackTargetId] = useState<string | null>(null);
   const [menuTargetId, setMenuTargetId] = useState<string | null>(null);
   const controlsRef = useRef<HTMLElement | null>(null);
@@ -138,26 +177,57 @@ export function BattleHUD({
   const activeMenu = menu?.actorId === actor?.id ? menu : null;
   const activeFocus = focusedCommand?.actorId === actor?.id ? focusedCommand : null;
   const commands = getBattleCommands(battle);
-  const selectedCommand = commands.find(({ id }) => id === activeMenu?.commandId);
+  const abilities = getBattleAbilities(battle);
+  const selectedAbility = activeMenu?.abilityId
+    ? abilities.find(({ id }) => id === activeMenu.abilityId)
+    : abilities[0];
+  const isAmplifiedFlow = activeMenu?.commandId === 'ability' && Boolean(selectedAbility?.requiresItem);
+  const items = getBattleItems(
+    battle,
+    isAmplifiedFlow && selectedAbility
+      ? { amplified: true, delay: selectedAbility.delay, apCost: selectedAbility.apCost }
+      : {},
+  );
+  const selectedItem = activeMenu?.itemId
+    ? items.find(({ id }) => id === activeMenu.itemId)
+    : undefined;
   const targeting = activeMenu?.stage === 'targets';
-  // Only preview delayed turn order after the player selects an aptitude/command and enters target selection.
-  const previewCommand = targeting ? selectedCommand : undefined;
-  const isPreviewing = Boolean(previewCommand?.enabled && previewCommand.delay > 0);
-  const timeline = actor && previewCommand && isPreviewing
-    ? [actor, ...previewBattleCommand(battle, previewCommand.id)]
-    : forecastBattleTimeline(battle);
-  const plannedIndex = isPreviewing
-    ? timeline.findIndex((member) => member.id === actor?.id && member.pendingAction?.commandId === previewCommand?.id)
-    : -1;
-  const activeIndex = timeline.findIndex(({ id }) => id === actor?.id);
-  const turnOccurrences = new Map<string, number>();
-  const party = battle.combatants.filter(({ team }) => team === 'player');
-  const targets = targeting && selectedCommand
-    ? getBattleTargets(battle, selectedCommand.id) : [];
+  const selection: BattleCommandSelection | undefined = activeMenu
+    ? { abilityId: activeMenu.abilityId, itemId: activeMenu.itemId }
+    : undefined;
+
+  const chosenDelay = activeMenu?.commandId === 'ability' ? (selectedAbility?.delay ?? 0) : 0;
+  const chosenApCost = activeMenu?.commandId === 'ability' ? (selectedAbility?.apCost ?? 0) : 0;
+  const chosenLabel = activeMenu?.commandId === 'ability'
+    ? (selectedAbility?.requiresItem && selectedItem
+      ? `${selectedAbility.label} · ${selectedItem.label}`
+      : (selectedAbility?.label ?? ''))
+    : (selectedItem?.label ?? '');
+
+  const targets = targeting && activeMenu
+    ? getBattleTargets(battle, activeMenu.commandId, selection) : [];
   const attackTargets = getBattleTargets(battle, 'attack');
   const attackTarget = attackTargets.find(({ id }) => id === attackTargetId) ?? attackTargets[0];
   const highlightedTarget = targets.find(({ id }) => id === menuTargetId) ?? targets[0] ?? attackTarget;
   const highlightedTargetId = highlightedTarget?.id ?? null;
+
+  // Preview delayed turn order for aptitudes (+N) and timeline-delay items (Sablier de stase +1).
+  const isDelayItemPreview = Boolean(
+    targeting && activeMenu?.commandId === 'item' && selectedItem?.category === 'delay' && highlightedTarget,
+  );
+  const isPreviewing = Boolean((targeting && activeMenu && chosenDelay > 0) || isDelayItemPreview);
+  const timeline = actor && activeMenu && isPreviewing
+    ? [actor, ...previewBattleCommand(battle, activeMenu.commandId, selection, highlightedTarget?.id)]
+    : forecastBattleTimeline(battle);
+  const plannedIndex = isDelayItemPreview
+    ? timeline.findIndex((member) => member.id === highlightedTarget?.id)
+    : isPreviewing
+      ? timeline.findIndex((member) => member.id === actor?.id && member.pendingAction?.commandId === activeMenu?.commandId)
+      : -1;
+  const plannedNote = isDelayItemPreview ? `+${selectedItem?.power ?? 1}` : `+${chosenDelay}`;
+  const activeIndex = timeline.findIndex(({ id }) => id === actor?.id);
+  const turnOccurrences = new Map<string, number>();
+  const party = battle.combatants.filter(({ team }) => team === 'player');
   const choices = targeting ? targets : attackTargets;
   const summary = !actor ? actionSummary(battle, preparing) : null;
   const action = preparing ?? battle.lastAction;
@@ -166,7 +236,7 @@ export function BattleHUD({
     unit.team === 'enemy' && (unit.id === action.targetId || unit.id === action.actorId));
   const preferred = activeFocus?.commandId ?? 'attack';
   const finished = battle.phase === 'victory' || battle.phase === 'defeat';
-  const menuKey = `${battle.phase}:${actor?.id ?? ''}:${activeMenu?.commandId ?? ''}:${activeMenu?.stage ?? ''}`;
+  const menuKey = `${battle.phase}:${actor?.id ?? ''}:${activeMenu?.commandId ?? ''}:${activeMenu?.stage ?? ''}:${activeMenu?.abilityId ?? ''}`;
 
   useEffect(() => {
     onHighlightTarget?.(highlightedTargetId);
@@ -196,35 +266,102 @@ export function BattleHUD({
       return;
     }
     setMenuTargetId(null);
+    setFocusedSubOption(null);
     onUiSound?.('confirm');
     setMenu({ actorId: actor.id, commandId, stage: 'details' });
   }
 
-  function commit(commandId: BattleCommandId, target?: string) {
+  function commit(commandId: BattleCommandId, target?: string, chosen?: BattleCommandSelection) {
     onUiSound?.('confirm');
     setMenu(null);
     setFocusedCommand(null);
+    setFocusedSubOption(null);
     setMenuTargetId(null);
-    onChooseCommand(commandId, target);
+    onChooseCommand(commandId, target, chosen);
   }
 
   function goBack() {
     onUiSound?.('cancel');
+    setMenuTargetId(null);
+    setFocusedSubOption(null);
     if (activeMenu?.stage === 'targets') {
-      setMenu({ ...activeMenu, stage: 'details' });
+      if (isAmplifiedFlow) {
+        setMenu({ ...activeMenu, stage: 'items', itemId: undefined });
+      } else {
+        setMenu({ ...activeMenu, stage: 'details', itemId: undefined, abilityId: undefined });
+      }
+    } else if (activeMenu?.stage === 'items') {
+      setMenu({ ...activeMenu, stage: 'details', abilityId: undefined, itemId: undefined });
     } else {
       setMenu(null);
       setFocusedCommand(activeMenu ? { actorId: activeMenu.actorId, commandId: activeMenu.commandId } : null);
     }
-    setMenuTargetId(null);
   }
 
-  function openTargets() {
-    if (!activeMenu || !selectedCommand?.enabled) return;
+  function selectAbility(ability: BattleAbilityOption) {
+    if (!activeMenu || !ability.enabled) return;
     onUiSound?.('confirm');
-    setMenuTargetId(selectedCommand.id === 'ability' ? attackTarget?.id ?? null : null);
-    setMenu({ ...activeMenu, stage: 'targets' });
+    setFocusedSubOption(null);
+    if (ability.requiresItem) {
+      setMenu({ ...activeMenu, stage: 'items', abilityId: ability.id, itemId: undefined });
+      return;
+    }
+    setMenuTargetId(attackTarget?.id ?? null);
+    setMenu({ ...activeMenu, stage: 'targets', abilityId: ability.id });
   }
+
+  function selectItem(item: BattleItemOption) {
+    if (!activeMenu || !item.enabled) return;
+    onUiSound?.('confirm');
+    setMenuTargetId(item.category === 'heal' ? null : attackTarget?.id ?? null);
+    setMenu({ ...activeMenu, stage: 'targets', itemId: item.id });
+  }
+
+  const submenuChoices: SubmenuChoice[] = !activeMenu || targeting ? [] : (
+    activeMenu.commandId === 'ability' && activeMenu.stage === 'details'
+      ? abilities.map((ability) => ({
+        id: ability.id,
+        label: ability.label,
+        displayLabel: ability.label,
+        description: ability.description,
+        disabledNote: ability.enabled
+          ? undefined
+          : (actor && actor.mp < ability.apCost ? ' AP insuffisants.' : ' Aucun objet utilisable.'),
+        delay: ability.delay,
+        apCost: ability.apCost,
+        enabled: ability.enabled,
+        sealCommand: 'ability',
+        sealItem: ability.requiresItem,
+        onSelect: () => selectAbility(ability),
+      }))
+      : items.map((item) => ({
+        id: item.id,
+        label: item.label,
+        displayLabel: `${item.label} ×${item.availableQuantity}`,
+        description: item.description,
+        disabledNote: item.enabled
+          ? undefined
+          : isAmplifiedFlow && !item.amplifiable
+            ? ' Non amplifiable (effet discret de timeline).'
+            : item.availableQuantity <= 0
+              ? ' Stock épuisé.'
+              : item.category === 'heal'
+                ? ' L’équipe a tous ses PV.'
+                : item.category === 'delay'
+                  ? ' Ennemi(s) déjà retardé(s).'
+                  : ' Aucune cible valide.',
+        delay: item.delay,
+        apCost: item.apCost,
+        enabled: item.enabled,
+        sealCommand: activeMenu.commandId,
+        sealItem: true,
+        onSelect: () => selectItem(item),
+      }))
+  );
+
+  const activeSubOption = submenuChoices.find((option) => option.id === focusedSubOption)
+    ?? submenuChoices.find((option) => option.enabled)
+    ?? submenuChoices[0];
 
   const steps = choices.length > 1 && ([-1, 1] as const).map(direction => (
     <button key={direction} type="button" className="battle-target-step"
@@ -238,6 +375,15 @@ export function BattleHUD({
     </button>
   );
   const validate = <><InputHint pad={useGamepadLegend} touch={isTouch} /> Valider</>;
+
+  const submenuTitle = activeMenu?.stage === 'items' && selectedAbility
+    ? selectedAbility.label
+    : activeMenu ? commandLabels[activeMenu.commandId] : '';
+  const submenuSubtitle = actor
+    ? activeMenu?.stage === 'items'
+      ? `${actor.name} — AP ${actor.mp}/${actor.maxMp} · Efficacité +20 %`
+      : `${actor.name} — AP ${actor.mp}/${actor.maxMp}`
+    : '';
 
   return (
     <div className="battle-hud">
@@ -259,7 +405,7 @@ export function BattleHUD({
                   >
                     <span className="battle-turn-frame"><Portrait member={member} /></span>
                     <span className="battle-sr-only">{member.name}</span>
-                    {planned && <span className="battle-turn-note">+{previewCommand?.delay}</span>}
+                    {planned && <span className="battle-turn-note">{plannedNote}</span>}
                     {focused && <span className="battle-turn-note">Focus</span>}
                   </li>
                 );
@@ -281,7 +427,7 @@ export function BattleHUD({
         {summary && action && !finished && (
           <div className="battle-action" key={summary.sequence}
             data-element={action.kind === 'damage' || action.kind === 'miss' ? action.element : undefined}>
-            <strong><ActionSeal id={action.commandId} />{summary.command}</strong>
+            <strong><ActionSeal id={action.commandId} item={Boolean(action.itemId)} />{summary.command}</strong>
             {!preparing && <span>{summary.detail}</span>}
           </div>
         )}
@@ -321,46 +467,69 @@ export function BattleHUD({
             )}
 
             {actor && activeMenu && !targeting && (
-              <div className="battle-submenu" key={activeMenu.commandId}>
+              <div className="battle-submenu" key={`${activeMenu.commandId}:${activeMenu.stage}`}>
                 <Crest />
-                <h2>{commandLabels[activeMenu.commandId]}</h2>
-                <div className="battle-subtitle">{actor.name} — AP {actor.mp}/{actor.maxMp}</div>
-                {selectedCommand ? (
+                <h2>{submenuTitle}</h2>
+                <div className="battle-subtitle">{submenuSubtitle}</div>
+                {submenuChoices.length > 0 ? (
                   <>
                     <div className="battle-options">
-                      <button type="button" className="battle-option" data-battle-option aria-keyshortcuts="E"
-                        disabled={!selectedCommand.enabled} aria-describedby="battle-description"
-                        onClick={openTargets}>
-                        <ActionSeal id={selectedCommand.id} />
-                        <strong>{selectedCommand.label}{selectedCommand.id === 'item' && ` ×${battle.items}`}</strong>
-                        <Cost command={selectedCommand} />
-                      </button>
+                      {submenuChoices.map((option) => {
+                        const selected = activeSubOption?.id === option.id;
+                        return (
+                          <button key={option.id} type="button" className="battle-option" data-battle-option
+                            data-selected={selected || undefined}
+                            data-targeted={selected && option.enabled ? true : undefined}
+                            aria-keyshortcuts={selected && option.enabled ? 'E' : undefined}
+                            disabled={!option.enabled} aria-describedby="battle-description"
+                            onPointerMove={(event) => {
+                              if (event.pointerType === 'mouse') {
+                                setFocusedSubOption(option.id);
+                                if (option.enabled && document.activeElement !== event.currentTarget) {
+                                  event.currentTarget.focus();
+                                }
+                              }
+                            }}
+                            onFocus={() => setFocusedSubOption(option.id)}
+                            onClick={option.onSelect}>
+                            <ActionSeal id={option.sealCommand} item={option.sealItem} />
+                            <strong>{option.displayLabel}</strong>
+                            <Cost delay={option.delay} apCost={option.apCost} />
+                          </button>
+                        );
+                      })}
                     </div>
-                    <p id="battle-description">
-                      <b>{selectedCommand.label}</b> — {selectedCommand.description}
-                      {selectedCommand.id === 'item' && battle.items > 0 && !selectedCommand.enabled && ' L’équipe a tous ses PV.'}
-                      {selectedCommand.id === 'ability' && !selectedCommand.enabled && ' AP insuffisants.'}
-                    </p>
+                    {activeSubOption && (
+                      <p id="battle-description">
+                        <b>{activeSubOption.label}</b> — {activeSubOption.description}
+                        {activeSubOption.disabledNote}
+                      </p>
+                    )}
                   </>
                 ) : <p>{actor.name} ne dispose d’aucune aptitude dans ce combat.</p>}
-                <footer>{selectedCommand?.enabled && <button type="button" onClick={openTargets}>{validate}</button>}{back}</footer>
+                <footer>
+                  {activeSubOption?.enabled && (
+                    <button type="button" onClick={activeSubOption.onSelect}>{validate}</button>
+                  )}
+                  {back}
+                </footer>
               </div>
             )}
             {actor && (!activeMenu || targeting) && highlightedTarget && (
               <>
                 <Sight />
-                {targeting && selectedCommand && (
+                {targeting && activeMenu && (
                   <div className="battle-chosen">
-                    <ActionSeal id={selectedCommand.id} />
-                    <strong>{selectedCommand.label}</strong><Cost command={selectedCommand} />
+                    <ActionSeal id={activeMenu.commandId} item={Boolean(activeMenu.itemId)} />
+                    <strong>{chosenLabel}</strong><Cost delay={chosenDelay} apCost={chosenApCost} />
                   </div>
                 )}
                 <TargetPanel member={highlightedTarget}>
                   {steps}
-                  {targeting && selectedCommand && (
+                  {targeting && activeMenu && (
                     <footer>
                       <button type="button" data-battle-option data-targeted aria-keyshortcuts="E"
-                        onClick={() => commit(selectedCommand.id, highlightedTarget.id)}>{validate}</button>
+                        onClick={() => commit(activeMenu.commandId, highlightedTarget.id, selection)}>{validate}</button>
                       {back}
                     </footer>
                   )}

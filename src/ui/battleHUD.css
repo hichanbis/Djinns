@@ -528,7 +528,7 @@
 /* Lapis and filigree */
 .battle-submenu {
   position: absolute;
-  top: 51%;
+  top: 46%;
   right: max(5vw, var(--hud-right));
   width: clamp(24em, 43vw, 36em);
   transform: translateY(-50%);
@@ -563,9 +563,10 @@
   transform: translate(-50%,-50%);
   padding: .16em 1.35em;
   min-width: 46%;
-  font: normal 1.7em/1.14 Georgia, serif;
+  font: normal clamp(1.25em, 2.3vw, 1.7em)/1.14 Georgia, serif;
   text-transform: uppercase;
   letter-spacing: .025em;
+  white-space: nowrap;
   color: #ffce75;
   clip-path: var(--ribbon);
   background: var(--metal);
@@ -575,7 +576,7 @@
   padding-bottom: .48em;
   background: var(--metal) center bottom / 95% 1px no-repeat;
 }
-.battle-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(14em,1fr)); gap: .68em; margin: 1.1em 0; }
+.battle-options { display: grid; grid-template-columns: 1fr; gap: .68em; margin: 1.1em 0; }
 .battle-option {
   position: relative;
   display: grid;
@@ -591,13 +592,14 @@
   color: #fff;
 }
 .battle-option strong { font-weight: 600; }
-.battle-option:not(:disabled) {
+.battle-option:not(:disabled)[data-selected],
+.battle-option:not(:disabled):focus-visible {
   background: linear-gradient(105deg, #98602e, #694220 60%, #452c1c);
   border-color: #ffdf74;
   box-shadow: inset 0 0 .7em #f4a630ac, 0 0 .62em #ffb82e8a;
 }
 .battle-hud .battle-option:focus-visible { outline: 1px solid #ffdc79; outline-offset: 1px; }
-.battle-option:not(:disabled)::before {
+.battle-option:not(:disabled)[data-selected]::before {
   content: '';
   position: absolute;
   left: -.85em;

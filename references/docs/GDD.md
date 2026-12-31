@@ -176,6 +176,7 @@ Les règles communes de délai, de Focus et de dépense des AP figurent dans [Ti
 | ↳ | **Maléfice d’oubli** | Nerf | 10 | Réduit l’Intelligence d’1 ennemi (2 tours). |
 | ↳ | **Maléfice de faille** | Nerf | 10 | Réduit la Défense d’1 ennemi (2 tours). |
 | ↳ | **Maléfice d’entrave** | Nerf | 10 | Réduit l’Agilité d’1 ennemi (2 tours). |
+| **Sablier** *(Timeline)* | **Sablier de stase** | Nerf | 5 | Retarde le prochain tour d’1 ennemi de `+1` (repousse aussi un *Focus* sans l’annuler ; non cumulable avant son prochain tour). |
 | **Utilitaire** | **Fumigène** | Utilitaire | 10 | Permet de fuir un combat ordinaire (sans effet contre les boss). |
 
 **Objets clés**
@@ -336,7 +337,7 @@ Cette rubrique accueille les règles de composition de l’équipe, de présence
   - **Exploration** : coffres et découvertes sur le terrain.  
   - **Combat** : butin de fin de combat, vol (**Main leste** de Badr et case d’opportunité **Steal**) et **bannissement d’un Djinn déjà banni** ([Effets du bannissement](#233-effets-du-bannissement)).  
 - **Utilisation en combat :** La commande **Objet** se déclenche avec un [délai de `0`](#211-commandes-de-combat-et-délais), sans coût d’AP et sans état *Focus*. Elle n’est affectée ni par **Bravoure**, ni par l’opportunité **Critical**. L’objet est retiré de l’inventaire à son déclenchement.  
-- **Amplification (Mahdi) :** Le bonus de `+20 %` passe uniquement par l’aptitude innée **Objet amplifié** (`Rang 1 · 5 AP`, délai `+2`). Il s’applique aux valeurs numériques (soins HP/AP et dégâts des fioles), pas aux effets binaires (dissipation d’altération, Divination, fuite ou durée des buffs/debuffs).  
+- **Amplification (Mahdi) :** Le bonus de `+20 %` passe uniquement par l’aptitude innée **Objet amplifié** (`Rang 1 · 5 AP`, délai `+2`). Il s’applique aux valeurs numériques (soins HP/AP et dégâts des fioles), pas aux effets binaires ni discrets (dissipation d’altération, Divination, fuite, délai de timeline ou durée des buffs/debuffs).  
 - **Utilisation hors combat :** Seuls les objets portant la mention *(hors combat)* sont utilisables depuis le menu **Items**, sans délai ni dépense d’AP.
 
 ---

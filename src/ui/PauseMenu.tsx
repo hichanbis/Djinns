@@ -1,8 +1,15 @@
 import type { DesertScene } from '../engine/DesertScene';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createAmbushBattle, CASSIM_ABILITY_LABEL } from '../core/battle/ambush';
+import { createAmbushBattle } from '../core/battle/ambush';
 import {
-  choices, createManagement, equip, getSpirit, heroes, parseManagement, slots, spirits, tabs, visibleTabIndices,
+  APTITUDE_TYPE_LABELS,
+  BATTLE_ITEM_ORDER,
+  BATTLE_ITEMS,
+  formatAptitudeDetail,
+  getInnateAptitudes,
+} from '../core/party/catalog';
+import {
+  choices, createManagement, equip, getSpirit, getSpiritAptitudes, heroIds, heroes, parseManagement, slots, spirits, tabs, visibleTabIndices,
   type Hero, type Management, type Slot,
 } from '../core/party/management';
 import { platformStorage } from '../platform/storage';
@@ -46,6 +53,7 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
   const previousButtons = useRef<number | undefined>(undefined);
   const loadout = state.party[hero];
   const linked = state.preview ? getSpirit(loadout[0]) : undefined;
+  const linkedAptitudes = linked ? getSpiritAptitudes(linked.id) : [];
   const slot = cursor as Slot;
   const candidates = drawer === null ? [] : choices(state, hero, slot);
 
@@ -108,11 +116,27 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
       title: 'Activer l’aperçu', detail: 'Débloqué au chapitre 3. Cet aperçu ne modifie pas le combat.', action: togglePreview,
     }];
     switch (currentTab) {
-      case 0: return [{ title: 'Remède × ' + initialBattle.items, detail: 'Rend ' + (hero ? 36 : 30) + ' HP en combat. Équipe en pleine santé.' }];
+      case 0: return BATTLE_ITEM_ORDER.map((itemId) => {
+        const item = BATTLE_ITEMS[itemId];
+        const qty = initialBattle.inventory[itemId] ?? 0;
+        const meta = item.outOfCombat
+          ? 'Combat / Hors combat'
+          : item.element ? APTITUDE_TYPE_LABELS[item.element] : item.category === 'delay' ? 'Nerf' : 'Utilitaire';
+        const suffix = item.category === 'heal' ? ' Équipe en pleine santé.' : '';
+        return {
+          title: `${item.name} × ${qty}`,
+          detail: `${item.menuCategory} · ${meta} · Pile max ${item.maxStack} · ${item.description}${suffix}`,
+        };
+      });
       case 1: return [
-        hero === 0 ? { title: CASSIM_ABILITY_LABEL, detail: 'En combat · 6 AP · Dégâts physiques augmentés de 10 %.' }
-          : { title: 'Objets renforcés', detail: 'Passif · Efficacité des objets augmentée de 20 %.' },
-        ...(linked ? [{ title: linked.skill, detail: linked.name + ' · ' + linked.element }] : []),
+        ...getInnateAptitudes(heroIds[hero]).map((aptitude) => ({
+          title: aptitude.name,
+          detail: formatAptitudeDetail(aptitude),
+        })),
+        ...linkedAptitudes.map((aptitude) => ({
+          title: aptitude.name,
+          detail: formatAptitudeDetail(aptitude, linked?.name),
+        })),
       ];
       case 2: return slots.map((title, index) => {
         const spirit = getSpirit(loadout[index]);
@@ -126,7 +150,8 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
       });
       case 3: return spirits.map(spirit => {
         const owner = state.party.findIndex(row => row[0] === spirit.id);
-        return { title: spirit.name + ' · ' + spirit.element, detail: spirit.rank + ' · ' + spirit.skill
+        const unlockedNames = getSpiritAptitudes(spirit.id).map((aptitude) => aptitude.name).join(' · ');
+        return { title: spirit.name + ' · ' + spirit.element, detail: spirit.rank + ' · ' + unlockedNames
           + (owner < 0 ? '' : ' · ' + heroes[owner]), action: () => { changeHero(owner < 0 ? hero : owner as Hero); select(visibleTabs.indexOf(2)); } };
       });
       case 4: return [
@@ -228,7 +253,7 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
                 <strong>{title}</strong><span>{detail}</span>
                 {currentTab === 2 && i === 0 && linked && drawer === null && <>
                   <span>Bravoure −{linked.cost} % HP max · {linked.bonus}</span>
-                  <span>Aptitude · {linked.skill}</span>
+                  <span>{linkedAptitudes.length > 1 ? 'Aptitudes' : 'Aptitude'} · {linkedAptitudes.map((aptitude) => aptitude.name).join(' · ')}</span>
                   <meter min={0} max={100} value={linked.mastery}/>
                 </>}
               </button>)}

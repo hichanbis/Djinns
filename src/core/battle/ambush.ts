@@ -1,10 +1,29 @@
-import { computeBaseInterval, computeCommandDelay, initializeTimeline, sortTimeline } from './timeline';
+import {
+  BATTLE_ITEM_ORDER,
+  BATTLE_ITEMS,
+  PROTAGONIST_APTITUDES,
+  RANK_COMMAND_KIND,
+  createInitialInventory,
+  getAmplifiedItemPower,
+  getInnateAptitudes,
+  type AptitudeRank,
+  type AptitudeType,
+  type BattleItemId,
+  type ProtagonistId,
+} from '../party/catalog';
+import { applyBreakHit, computeBaseInterval, computeCommandDelay, initializeTimeline, sortTimeline } from './timeline';
 import type { Combatant, CommandKind, ElementType } from './types';
 
 type BattlePhase = 'command' | 'resolving' | 'victory' | 'defeat';
 
 export type BattleCommandId = 'attack' | 'defend' | 'ability' | 'item';
-export const CASSIM_ABILITY_LABEL = 'Frappe du calame';
+export const CASSIM_ABILITY_LABEL = PROTAGONIST_APTITUDES.cassim[0].name;
+export const MAHDI_ABILITY_LABEL = PROTAGONIST_APTITUDES.mahdi[0].name;
+
+export interface BattleCommandSelection {
+  abilityId?: string;
+  itemId?: BattleItemId;
+}
 
 export interface BattleCommand {
   id: BattleCommandId;
@@ -15,11 +34,42 @@ export interface BattleCommand {
   enabled: boolean;
 }
 
+export interface BattleAbilityOption {
+  id: string;
+  label: string;
+  description: string;
+  delay: number;
+  apCost: number;
+  rank: AptitudeRank;
+  type: AptitudeType;
+  requiresItem: boolean;
+  enabled: boolean;
+}
+
+export interface BattleItemOption {
+  id: BattleItemId;
+  label: string;
+  description: string;
+  quantity: number;
+  availableQuantity: number;
+  power: number;
+  amplifiedPower: number;
+  amplifiable: boolean;
+  delay: number;
+  apCost: number;
+  category: 'heal' | 'damage' | 'delay';
+  element?: ElementType;
+  enabled: boolean;
+}
+
 interface PendingAction {
   commandId: BattleCommandId;
   targetId: string;
   remainingTurns: number;
   apCost: number;
+  abilityId?: string;
+  itemId?: BattleItemId;
+  amplified?: boolean;
 }
 
 export interface AmbushCombatant extends Combatant {
@@ -28,6 +78,7 @@ export interface AmbushCombatant extends Combatant {
   intelligence: number;
   willpower: number;
   isGuarding: boolean;
+  stasisDelayed: boolean;
   pendingAction: PendingAction | null;
 }
 
@@ -36,8 +87,14 @@ export interface BattleActionEvent {
   sequence: number;
   actorId: string;
   commandId: BattleCommandId;
+  abilityId?: string;
+  itemId?: BattleItemId;
+  amplified?: boolean;
+  weakness?: boolean;
+  broken?: boolean;
+  delayedFocus?: boolean;
   targetId: string;
-  kind: 'damage' | 'miss' | 'heal' | 'guard';
+  kind: 'damage' | 'miss' | 'heal' | 'guard' | 'delay';
   amount: number;
   defeated: boolean;
   blocked: boolean;
@@ -47,14 +104,12 @@ export interface AmbushBattleState {
   phase: BattlePhase;
   combatants: readonly AmbushCombatant[];
   activeId: string | null;
-  items: number;
+  inventory: Readonly<Record<BattleItemId, number>>;
   lastAction: BattleActionEvent | null;
   randomState: number;
 }
 
 const TUTORIAL_SEED = 132124;
-const REMEDY_HEALING = 30;
-const APTITUDE_AP_COST = 6;
 const FORECAST_TURN_COUNT = 6;
 
 const timelineCommand: Record<BattleCommandId, CommandKind> = {
@@ -87,6 +142,7 @@ function createCombatant(profile: CombatantProfile): AmbushCombatant {
     timelineTick: 0,
     isFocused: false,
     isGuarding: false,
+    stasisDelayed: false,
     pendingAction: null,
     breakGauge: 1,
     maxBreakGauge: 1,
@@ -103,7 +159,7 @@ export function createAmbushBattle(seed = TUTORIAL_SEED): AmbushBattleState {
     phase: 'resolving',
     combatants: initializeTimeline(profiles.map(createCombatant)),
     activeId: null,
-    items: 3,
+    inventory: createInitialInventory(),
     lastAction: null,
     randomState: seed >>> 0,
   });
@@ -138,80 +194,280 @@ function getActiveCombatant(state: AmbushBattleState): AmbushCombatant | undefin
   return state.combatants.find(({ id }) => id === state.activeId);
 }
 
-export function getBattleTargets(state: AmbushBattleState, commandId: BattleCommandId): AmbushCombatant[] {
+function isProtagonistId(id: string): id is ProtagonistId {
+  return id in PROTAGONIST_APTITUDES;
+}
+
+export function getAvailableItemCount(state: AmbushBattleState, itemId: BattleItemId): number {
+  const reserved = state.combatants.reduce((count, unit) => (
+    unit.hp > 0 && unit.pendingAction?.itemId === itemId ? count + 1 : count
+  ), 0);
+  return Math.max(0, (state.inventory[itemId] ?? 0) - reserved);
+}
+
+function getItemTargets(
+  state: AmbushBattleState,
+  itemId: BattleItemId,
+  options: { amplified?: boolean } = {},
+): AmbushCombatant[] {
+  const item = BATTLE_ITEMS[itemId];
+  if (options.amplified && !item.amplifiable) return [];
+  if (getAvailableItemCount(state, itemId) <= 0) return [];
+  if (item.category === 'heal') {
+    return state.combatants.filter((unit) => unit.team === 'player' && unit.hp > 0 && unit.hp < unit.maxHp);
+  }
+  if (item.category === 'delay') {
+    return state.combatants.filter((unit) => unit.team === 'enemy' && unit.hp > 0 && !unit.stasisDelayed);
+  }
+  return state.combatants.filter((unit) => unit.team === 'enemy' && unit.hp > 0);
+}
+
+export function getBattleItems(
+  state: AmbushBattleState,
+  options: { amplified?: boolean; delay?: number; apCost?: number } = {},
+): BattleItemOption[] {
+  const amplified = Boolean(options.amplified);
+  const delay = options.delay ?? 0;
+  const apCost = options.apCost ?? 0;
+  return BATTLE_ITEM_ORDER.map((id) => {
+    const item = BATTLE_ITEMS[id];
+    const quantity = state.inventory[id] ?? 0;
+    const availableQuantity = getAvailableItemCount(state, id);
+    const amplifiedPower = item.amplifiable ? getAmplifiedItemPower(item.power) : item.power;
+    const power = amplified ? amplifiedPower : item.power;
+    const description = item.category === 'heal'
+      ? `Restaure ${power} PV à 1 allié blessé${amplified ? ' (+20 %)' : ''}.`
+      : item.category === 'damage'
+        ? `Inflige ${power} dégâts de Feu très faibles sur 1 ennemi${amplified ? ' (+20 %)' : ''} ; entame la Rupture si faiblesse.`
+        : item.description;
+    return {
+      id,
+      label: item.name,
+      description,
+      quantity,
+      availableQuantity,
+      power: item.power,
+      amplifiedPower,
+      amplifiable: item.amplifiable,
+      delay,
+      apCost,
+      category: item.category,
+      element: item.element,
+      enabled: getItemTargets(state, id, { amplified }).length > 0,
+    };
+  });
+}
+
+export function getBattleAbilities(state: AmbushBattleState): BattleAbilityOption[] {
+  const actor = getActiveCombatant(state);
+  if (!actor || !isProtagonistId(actor.id)) return [];
+  const hasUsableItem = BATTLE_ITEM_ORDER.some((itemId) => getItemTargets(state, itemId, { amplified: true }).length > 0);
+  return getInnateAptitudes(actor.id).map((aptitude) => {
+    const delay = computeCommandDelay(RANK_COMMAND_KIND[aptitude.rank], actor.isEnhanced);
+    const requiresItem = aptitude.target === 'item';
+    return {
+      id: aptitude.id,
+      label: aptitude.name,
+      description: aptitude.description,
+      delay,
+      apCost: aptitude.apCost,
+      rank: aptitude.rank,
+      type: aptitude.type,
+      requiresItem,
+      enabled: actor.mp >= aptitude.apCost && (!requiresItem || hasUsableItem),
+    };
+  });
+}
+
+export function getBattleTargets(
+  state: AmbushBattleState,
+  commandId: BattleCommandId,
+  selection?: BattleCommandSelection,
+): AmbushCombatant[] {
   const actor = getActiveCombatant(state);
   if (!actor || commandId === 'defend') return [];
-  if (commandId === 'item' && state.items === 0) return [];
-  if (commandId === 'ability' && (actor.id !== 'cassim' || actor.mp < APTITUDE_AP_COST)) return [];
-  return state.combatants.filter((unit) =>
-    commandId === 'item'
-      ? unit.team === 'player' && unit.hp > 0 && unit.hp < unit.maxHp
-      : unit.team === 'enemy' && unit.hp > 0,
-  );
+
+  if (commandId === 'attack') {
+    return state.combatants.filter((unit) => unit.team === 'enemy' && unit.hp > 0);
+  }
+
+  if (commandId === 'item') {
+    if (selection?.itemId) return getItemTargets(state, selection.itemId);
+    const firstUsable = BATTLE_ITEM_ORDER.find((itemId) => getItemTargets(state, itemId).length > 0);
+    return firstUsable ? getItemTargets(state, firstUsable) : [];
+  }
+
+  const abilities = getBattleAbilities(state);
+  const ability = selection?.abilityId
+    ? abilities.find(({ id }) => id === selection.abilityId)
+    : abilities[0];
+  if (!ability || !ability.enabled) return [];
+
+  if (ability.requiresItem) {
+    if (selection?.itemId) return getItemTargets(state, selection.itemId, { amplified: true });
+    const firstUsable = BATTLE_ITEM_ORDER.find((itemId) => getItemTargets(state, itemId, { amplified: true }).length > 0);
+    return firstUsable ? getItemTargets(state, firstUsable, { amplified: true }) : [];
+  }
+
+  return state.combatants.filter((unit) => unit.team === 'enemy' && unit.hp > 0);
 }
 
 export function getBattleCommands(state: AmbushBattleState): BattleCommand[] {
   const actor = getActiveCombatant(state);
   if (!actor) return [];
 
-  const remedyPower = getRemedyPower(actor);
-  const commands: Omit<BattleCommand, 'delay'>[] = [
-    { id: 'attack', label: 'Attaque', description: 'Une attaque physique sans délai.', apCost: 0, enabled: true },
-    { id: 'defend', label: 'Garde', description: 'Réduit de moitié les dégâts reçus jusqu’au prochain tour.', apCost: 0, enabled: true },
+  const abilities = getBattleAbilities(state);
+  const items = getBattleItems(state);
+  const primaryAbility = abilities[0];
+  const primaryItem = items.find(({ enabled }) => enabled) ?? items[0];
+
+  const commands: BattleCommand[] = [
+    {
+      id: 'attack',
+      label: 'Attaque',
+      description: 'Une attaque physique sans délai.',
+      delay: computeCommandDelay(timelineCommand.attack, actor.isEnhanced),
+      apCost: 0,
+      enabled: true,
+    },
+    {
+      id: 'defend',
+      label: 'Garde',
+      description: 'Réduit de moitié les dégâts reçus jusqu’au prochain tour.',
+      delay: computeCommandDelay(timelineCommand.defend, actor.isEnhanced),
+      apCost: 0,
+      enabled: true,
+    },
     {
       id: 'item',
-      label: 'Remède',
-      description: state.items > 0
-        ? `Rend ${remedyPower} PV à un allié blessé.`
-        : 'Il ne reste aucun remède.',
+      label: primaryItem?.label ?? 'Objet',
+      description: items.some(({ availableQuantity }) => availableQuantity > 0)
+        ? (primaryItem?.description ?? 'Utilise un objet sans délai.')
+        : 'Aucun objet disponible.',
+      delay: computeCommandDelay(timelineCommand.item, actor.isEnhanced),
       apCost: 0,
-      enabled: getBattleTargets(state, 'item').length > 0,
+      enabled: items.some(({ enabled }) => enabled),
     },
   ];
-  if (actor.id === 'cassim') {
+
+  if (primaryAbility) {
     commands.splice(1, 0, {
       id: 'ability',
-      label: CASSIM_ABILITY_LABEL,
-      description: 'Un coup physique puissant qui retarde l’action de Cassim.',
-      apCost: APTITUDE_AP_COST,
-      enabled: actor.mp >= APTITUDE_AP_COST,
+      label: primaryAbility.label,
+      description: primaryAbility.description,
+      delay: primaryAbility.delay,
+      apCost: primaryAbility.apCost,
+      enabled: abilities.some(({ enabled }) => enabled),
     });
   }
-  return commands.map((command) => ({
-    ...command,
-    delay: computeCommandDelay(timelineCommand[command.id], actor.isEnhanced),
-  }));
+
+  return commands;
 }
 
-export function previewBattleCommand(state: AmbushBattleState, commandId: BattleCommandId): AmbushCombatant[] {
-  const targetId = getBattleTargets(state, commandId)[0]?.id;
-  return forecastBattleTimeline(chooseBattleCommand(state, commandId, targetId));
+export function previewBattleCommand(
+  state: AmbushBattleState,
+  commandId: BattleCommandId,
+  selection?: BattleCommandSelection,
+  explicitTargetId?: string,
+): AmbushCombatant[] {
+  const targets = getBattleTargets(state, commandId, selection);
+  const targetId = explicitTargetId && targets.some(({ id }) => id === explicitTargetId)
+    ? explicitTargetId
+    : targets[0]?.id;
+  const chosen = chooseBattleCommand(state, commandId, targetId, selection);
+  if (commandId === 'item' && selection?.itemId && BATTLE_ITEMS[selection.itemId].category === 'delay') {
+    return forecastBattleTimeline(advanceBattle(chosen));
+  }
+  return forecastBattleTimeline(chosen);
+}
+
+function resolveItemSelection(
+  state: AmbushBattleState,
+  targetId: string | undefined,
+  requestedItemId: BattleItemId | undefined,
+  options: { amplified?: boolean } = {},
+): { itemId: BattleItemId; target: AmbushCombatant } | null {
+  if (requestedItemId) {
+    const target = getItemTargets(state, requestedItemId, options).find(({ id }) => id === targetId);
+    return target ? { itemId: requestedItemId, target } : null;
+  }
+  for (const itemId of BATTLE_ITEM_ORDER) {
+    const target = getItemTargets(state, itemId, options).find(({ id }) => id === targetId);
+    if (target) return { itemId, target };
+  }
+  return null;
 }
 
 export function chooseBattleCommand(
   state: AmbushBattleState,
   commandId: BattleCommandId,
   targetId?: string,
+  selection?: BattleCommandSelection,
 ): AmbushBattleState {
   const actor = getActiveCombatant(state);
   const command = getBattleCommands(state).find(({ id, enabled }) => id === commandId && enabled);
   if (!actor || !command) return state;
 
-  const target = command.id === 'defend'
-    ? actor
-    : getBattleTargets(state, commandId).find(({ id }) => id === targetId);
-  if (!target) return state;
+  let pendingAction: PendingAction;
+
+  if (commandId === 'defend') {
+    pendingAction = { commandId: 'defend', targetId: actor.id, remainingTurns: command.delay, apCost: 0 };
+  } else if (commandId === 'attack') {
+    const target = getBattleTargets(state, 'attack').find(({ id }) => id === targetId);
+    if (!target) return state;
+    pendingAction = { commandId: 'attack', targetId: target.id, remainingTurns: command.delay, apCost: 0 };
+  } else if (commandId === 'item') {
+    const resolved = resolveItemSelection(state, targetId, selection?.itemId);
+    if (!resolved) return state;
+    pendingAction = {
+      commandId: 'item',
+      targetId: resolved.target.id,
+      remainingTurns: command.delay,
+      apCost: 0,
+      itemId: resolved.itemId,
+      amplified: false,
+    };
+  } else {
+    const abilities = getBattleAbilities(state);
+    const ability = selection?.abilityId
+      ? abilities.find(({ id, enabled }) => id === selection.abilityId && enabled)
+      : abilities.find(({ enabled }) => enabled);
+    if (!ability) return state;
+
+    if (ability.requiresItem) {
+      const resolved = resolveItemSelection(state, targetId, selection?.itemId, { amplified: true });
+      if (!resolved) return state;
+      pendingAction = {
+        commandId: 'ability',
+        targetId: resolved.target.id,
+        remainingTurns: ability.delay,
+        apCost: ability.apCost,
+        abilityId: ability.id,
+        itemId: resolved.itemId,
+        amplified: true,
+      };
+    } else {
+      const target = getBattleTargets(state, 'ability', { abilityId: ability.id }).find(({ id }) => id === targetId);
+      if (!target) return state;
+      pendingAction = {
+        commandId: 'ability',
+        targetId: target.id,
+        remainingTurns: ability.delay,
+        apCost: ability.apCost,
+        abilityId: ability.id,
+      };
+    }
+  }
 
   return {
     ...state,
     phase: 'resolving',
     activeId: null,
-    items: state.items - (command.id === 'item' ? 1 : 0),
     combatants: state.combatants.map((unit) => unit.id === actor.id ? {
       ...unit,
-      isGuarding: command.id === 'defend',
-      isFocused: command.id !== 'defend',
-      pendingAction: { commandId, targetId: target.id, remainingTurns: command.delay, apCost: command.apCost },
+      isGuarding: commandId === 'defend',
+      isFocused: commandId !== 'defend',
+      pendingAction,
     } : unit),
   };
 }
@@ -231,7 +487,9 @@ function enterNextPhase(state: AmbushBattleState): AmbushBattleState {
       ...state,
       phase: 'command',
       activeId: next.id,
-      combatants: state.combatants.map((unit) => unit.id === next.id ? { ...unit, isGuarding: false } : unit),
+      combatants: state.combatants.map((unit) => unit.id === next.id
+        ? { ...unit, isGuarding: false, brokenTurns: Math.max(0, unit.brokenTurns - 1) }
+        : unit),
     };
   }
   return { ...state, phase: 'resolving', activeId: null };
@@ -257,20 +515,22 @@ export function advanceBattle(state: AmbushBattleState): AmbushBattleState {
       randomState = nextRandom(randomState);
       target = allies[Math.floor((randomState / 2 ** 32) * allies.length)];
     }
-    return resolveAction({ ...state, randomState }, actor, target, 'attack');
+    return resolveAction({ ...state, randomState }, actor, target, {
+      commandId: 'attack',
+      targetId: target.id,
+      remainingTurns: 0,
+      apCost: 0,
+    });
   }
 
   const action = actor.pendingAction;
   if (!action) return enterNextPhase(state);
-  const fallbackTeam = action.commandId === 'item' ? 'player' : 'enemy';
+  const itemDef = action.itemId ? BATTLE_ITEMS[action.itemId] : undefined;
+  const fallbackTeam = itemDef?.category === 'heal' ? 'player' : 'enemy';
   const target = timeline.find(({ id }) => id === action.targetId)
     ?? timeline.find(({ team }) => team === fallbackTeam);
   if (!target) return enterNextPhase(state);
-  return resolveAction(state, actor, target, action.commandId);
-}
-
-function getRemedyPower(actor: AmbushCombatant): number {
-  return actor.id === 'mahdi' ? REMEDY_HEALING * 1.2 : REMEDY_HEALING;
+  return resolveAction(state, actor, target, action);
 }
 
 function completeTurn(combatants: readonly AmbushCombatant[], actor: AmbushCombatant): AmbushCombatant[] {
@@ -280,7 +540,9 @@ function completeTurn(combatants: readonly AmbushCombatant[], actor: AmbushComba
         ...unit,
         timelineTick: actor.timelineTick + computeBaseInterval(actor.agility),
         isFocused: false,
+        stasisDelayed: false,
         pendingAction: null,
+        brokenTurns: actor.team === 'enemy' ? Math.max(0, unit.brokenTurns - 1) : unit.brokenTurns,
       };
     }
 
@@ -295,67 +557,162 @@ function completeTurn(combatants: readonly AmbushCombatant[], actor: AmbushComba
   });
 }
 
+function applyStasisAfterTurn(
+  combatants: readonly AmbushCombatant[],
+  targetId: string,
+): { combatants: AmbushCombatant[]; delayedFocus: boolean } {
+  const target = combatants.find(({ id, hp }) => id === targetId && hp > 0);
+  if (!target) return { combatants: [...combatants], delayedFocus: false };
+
+  if (target.pendingAction) {
+    return {
+      delayedFocus: true,
+      combatants: combatants.map((unit) => unit.id === targetId && unit.pendingAction
+        ? {
+          ...unit,
+          stasisDelayed: true,
+          pendingAction: { ...unit.pendingAction, remainingTurns: unit.pendingAction.remainingTurns + 1 },
+        }
+        : unit),
+    };
+  }
+
+  // Simulate forward from the post-turn timeline to find the turn immediately following target's next turn.
+  let timeline = sortTimeline(combatants.filter(({ hp }) => hp > 0));
+  let sawTarget = false;
+  let follower: AmbushCombatant | undefined;
+  for (let step = 0; step < combatants.length + 2; step++) {
+    const next = getNextTurn(timeline);
+    if (!next) break;
+    if (sawTarget) {
+      follower = next;
+      break;
+    }
+    if (next.id === targetId) sawTarget = true;
+    timeline = sortTimeline(completeTurn(timeline, next));
+  }
+
+  const delayedTick = follower
+    ? (follower.id === targetId
+      ? target.timelineTick + computeBaseInterval(target.agility)
+      : target.agility < follower.agility
+        ? Math.max(target.timelineTick, follower.timelineTick)
+        : Math.max(target.timelineTick, follower.timelineTick) + 1)
+    : target.timelineTick + computeBaseInterval(target.agility);
+
+  return {
+    delayedFocus: false,
+    combatants: combatants.map((unit) => unit.id === targetId
+      ? { ...unit, timelineTick: delayedTick, stasisDelayed: true }
+      : unit),
+  };
+}
+
 function resolveAction(
   state: AmbushBattleState,
   actor: AmbushCombatant,
   target: AmbushCombatant,
-  commandId: BattleCommandId,
+  action: PendingAction,
 ): AmbushBattleState {
   let randomState = state.randomState;
   let amount = 0;
   let targetHp = target.hp;
   let kind: BattleActionEvent['kind'];
+  let element: ElementType | undefined;
+  let weakness = false;
+  let broken = false;
+  let delayedFocus = false;
+  let inventory = state.inventory;
 
-  switch (commandId) {
-    case 'defend':
-      kind = 'guard';
-      break;
-    case 'item':
+  if (action.itemId) {
+    const item = BATTLE_ITEMS[action.itemId];
+    const power = action.amplified && item.amplifiable ? getAmplifiedItemPower(item.power) : item.power;
+    inventory = {
+      ...state.inventory,
+      [action.itemId]: Math.max(0, (state.inventory[action.itemId] ?? 0) - 1),
+    };
+    if (item.category === 'heal') {
       kind = 'heal';
-      amount = Math.min(getRemedyPower(actor), target.maxHp - target.hp);
+      amount = Math.min(power, target.maxHp - target.hp);
       targetHp += amount;
-      break;
-    case 'attack':
-    case 'ability': {
-      randomState = nextRandom(randomState);
-      const evasionPct = Math.max(0, Math.min(25, 5 + (target.agility - actor.agility) * 2));
-      if (randomState / 2 ** 32 < evasionPct / 100) {
-        kind = 'miss';
-        break;
-      }
-
+    } else if (item.category === 'delay') {
+      kind = 'delay';
+      amount = item.power;
+    } else {
       kind = 'damage';
-      const abilityMultiplier = commandId === 'ability' ? 1.55 : 1;
-      const weaponMultiplier = actor.id === 'cassim' && commandId === 'attack' ? 1.1 : 1;
+      element = item.element;
+      weakness = Boolean(element && target.weaknesses.includes(element));
       const guardMultiplier = target.isGuarding ? 0.5 : 1;
-      const damage = Math.max(1, Math.round(actor.strength * 2 * abilityMultiplier * weaponMultiplier * guardMultiplier));
+      const brokenMultiplier = target.brokenTurns > 0 ? 1.25 : 1;
+      const weaknessMultiplier = weakness ? 1.25 : 1;
+      const damage = Math.max(1, Math.round(power * weaknessMultiplier * brokenMultiplier * guardMultiplier));
       amount = Math.min(target.hp, damage);
       targetHp -= amount;
-      break;
+    }
+  } else if (action.commandId === 'defend') {
+    kind = 'guard';
+  } else {
+    randomState = nextRandom(randomState);
+    const evasionPct = Math.max(0, Math.min(25, 5 + (target.agility - actor.agility) * 2));
+    if (randomState / 2 ** 32 < evasionPct / 100) {
+      kind = 'miss';
+    } else {
+      kind = 'damage';
+      const abilityMultiplier = action.commandId === 'ability' ? 1.55 : 1;
+      const weaponMultiplier = actor.id === 'cassim' && action.commandId === 'attack' ? 1.1 : 1;
+      const guardMultiplier = target.isGuarding ? 0.5 : 1;
+      const brokenMultiplier = target.brokenTurns > 0 ? 1.25 : 1;
+      const damage = Math.max(1, Math.round(
+        actor.strength * 2 * abilityMultiplier * weaponMultiplier * brokenMultiplier * guardMultiplier,
+      ));
+      amount = Math.min(target.hp, damage);
+      targetHp -= amount;
     }
   }
 
   const combatants = state.combatants.map((unit) => {
     let updated = unit;
     if (unit.id === target.id) {
-      updated = targetHp > 0
-        ? { ...unit, hp: targetHp }
-        : { ...unit, hp: 0, isGuarding: false, isFocused: false, pendingAction: null };
+      if (targetHp > 0) {
+        updated = { ...unit, hp: targetHp };
+        if (weakness) {
+          const afterBreak = applyBreakHit(updated);
+          broken = afterBreak.brokenTurns > updated.brokenTurns;
+          updated = afterBreak;
+        }
+      } else {
+        updated = { ...unit, hp: 0, isGuarding: false, isFocused: false, stasisDelayed: false, pendingAction: null };
+      }
     }
-    if (unit.id === actor.id && actor.pendingAction?.apCost) {
-      updated = { ...updated, mp: unit.mp - actor.pendingAction.apCost };
+    if (unit.id === actor.id && action.apCost) {
+      updated = { ...updated, mp: unit.mp - action.apCost };
     }
     return updated;
   });
 
+  let nextCombatants = completeTurn(combatants, actor);
+  if (kind === 'delay') {
+    const stasis = applyStasisAfterTurn(nextCombatants, target.id);
+    nextCombatants = stasis.combatants;
+    delayedFocus = stasis.delayedFocus;
+  }
+
   return enterNextPhase({
     ...state,
-    combatants: completeTurn(combatants, actor),
+    inventory,
+    combatants: nextCombatants,
     randomState,
     lastAction: {
       sequence: (state.lastAction?.sequence ?? 0) + 1,
       actorId: actor.id,
-      commandId,
+      commandId: action.commandId,
+      abilityId: action.abilityId,
+      itemId: action.itemId,
+      amplified: action.amplified,
+      element,
+      weakness: weakness || undefined,
+      broken: broken || undefined,
+      delayedFocus: delayedFocus || undefined,
       targetId: target.id,
       kind,
       amount,

@@ -4,7 +4,10 @@ import {
   chooseBattleCommand,
   createAmbushBattle,
   forecastBattleTimeline,
+  getAvailableItemCount,
+  getBattleAbilities,
   getBattleCommands,
+  getBattleItems,
   getBattleTargets,
   getBattleTimeline,
   previewBattleCommand,
@@ -12,15 +15,20 @@ import {
 } from './ambush';
 
 describe('L’embuscade sur la route de Bala', () => {
-  it('starts with the two brothers, the leader and his henchman in agility order', () => {
+  it('starts with the two brothers, the leader and his henchman in agility order and 3 remedies + 2 fire vials + 5 stasis hourglasses', () => {
     const battle = createAmbushBattle();
 
     expect(battle.phase).toBe('command');
     expect(battle.activeId).toBe('cassim');
+    expect(battle.inventory).toEqual({ remedy_weak: 3, fire_vial: 2, stasis_hourglass: 5 });
     expect(getBattleTimeline(battle).map(({ id }) => id)).toEqual([
       'cassim', 'mahdi', 'al-ras-leader', 'al-ras-left',
     ]);
-    expect(getBattleCommands(battle).find(({ id }) => id === 'item')?.enabled).toBe(false);
+    // Remède faible is disabled at full HP, while Fiole de Feu and Sablier de stase are usable immediately.
+    expect(getBattleItems(battle).find(({ id }) => id === 'remedy_weak')?.enabled).toBe(false);
+    expect(getBattleItems(battle).find(({ id }) => id === 'fire_vial')?.enabled).toBe(true);
+    expect(getBattleItems(battle).find(({ id }) => id === 'stasis_hourglass')?.enabled).toBe(true);
+    expect(getBattleCommands(battle).find(({ id }) => id === 'item')?.enabled).toBe(true);
   });
 
   it('keeps Cassim in Focus while Mahdi and the leader take the two turns before his +2 aptitude', () => {
@@ -44,7 +52,9 @@ describe('L’embuscade sur la route de Bala', () => {
 
     const mahdiTurn = advanceBattle(confirmed);
     expect(mahdiTurn.activeId).toBe('mahdi');
-    expect(getBattleCommands(mahdiTurn).some(({ id }) => id === 'ability')).toBe(false);
+    expect(getBattleAbilities(mahdiTurn)).toMatchObject([
+      { id: 'objet_amplifie', label: 'Objet amplifié', delay: 2, apCost: 5, requiresItem: true, enabled: true },
+    ]);
 
     const afterMahdi = advanceBattle(chooseBattleCommand(mahdiTurn, 'attack', 'al-ras-leader'));
     const afterLeader = advanceBattle(afterMahdi);
@@ -52,7 +62,7 @@ describe('L’embuscade sur la route de Bala', () => {
     expect(afterLeader.combatants.find(({ id }) => id === 'cassim')).toMatchObject({ isFocused: true, mp: 24 });
     const afterCassim = advanceBattle(afterLeader);
     expect(afterCassim.lastAction).toMatchObject({
-      actorId: 'cassim', commandId: 'ability', targetId: 'al-ras-leader', kind: 'damage', defeated: true,
+      actorId: 'cassim', commandId: 'ability', abilityId: 'frappe_du_calame', targetId: 'al-ras-leader', kind: 'damage', defeated: true,
     });
     expect(getBattleTimeline(afterCassim).some(({ id }) => id === 'al-ras-leader')).toBe(false);
     expect(afterCassim.combatants.find(({ id }) => id === 'cassim')).toMatchObject({ isFocused: false, mp: 18 });
@@ -150,7 +160,8 @@ describe('L’embuscade sur la route de Bala', () => {
   it('rejects invalid targets and preserves Cassim’s calame damage bonus', () => {
     const battle = createAmbushBattle();
     expect(chooseBattleCommand(battle, 'attack', 'mahdi')).toBe(battle);
-    expect(chooseBattleCommand(battle, 'item', 'mahdi')).toBe(battle);
+    expect(chooseBattleCommand(battle, 'item', 'mahdi', { itemId: 'remedy_weak' })).toBe(battle);
+    expect(chooseBattleCommand(battle, 'item', 'mahdi', { itemId: 'fire_vial' })).toBe(battle);
 
     const confirmed = chooseBattleCommand(battle, 'attack', 'al-ras-leader');
     expect(confirmed.combatants.find(({ id }) => id === 'cassim')?.isFocused).toBe(true);
@@ -177,7 +188,7 @@ describe('L’embuscade sur la route de Bala', () => {
     expect(battle.combatants.find(({ id }) => id === 'cassim')?.isGuarding).toBe(false);
   });
 
-  it('consumes one remedy and applies Mahdi’s 20% item bonus', () => {
+  it('uses Remède faible at base 30 HP on normal Objet for Mahdi, and +20% (36 HP) only via Objet amplifié (+2, 5 AP)', () => {
     let battle = createAmbushBattle();
     battle = advanceBattle(chooseBattleCommand(battle, 'attack', 'al-ras-leader'));
     battle = {
@@ -187,11 +198,191 @@ describe('L’embuscade sur la route de Bala', () => {
         : unit),
     };
 
-    expect(getBattleTargets(battle, 'item').map(({ id }) => id)).toEqual(['cassim']);
-    battle = advanceBattle(chooseBattleCommand(battle, 'item', 'cassim'));
-    expect(battle.items).toBe(2);
-    expect(battle.lastAction).toMatchObject({
-      actorId: 'mahdi', targetId: 'cassim', kind: 'heal', amount: 36,
+    expect(getBattleTargets(battle, 'item', { itemId: 'remedy_weak' }).map(({ id }) => id)).toEqual(['cassim']);
+
+    // Normal Objet on Mahdi: immediate, 0 AP, base 30 HP (no passive +20%)
+    const normalHeal = advanceBattle(chooseBattleCommand(battle, 'item', 'cassim', { itemId: 'remedy_weak' }));
+    expect(normalHeal.inventory.remedy_weak).toBe(2);
+    expect(normalHeal.combatants.find(({ id }) => id === 'mahdi')?.mp).toBe(21);
+    expect(normalHeal.lastAction).toMatchObject({
+      actorId: 'mahdi', commandId: 'item', itemId: 'remedy_weak', targetId: 'cassim', kind: 'heal', amount: 30,
+    });
+
+    // Objet amplifié on Mahdi: Focus +2, 5 AP spent on execution, 36 HP (+20%)
+    const preview = previewBattleCommand(battle, 'ability', { abilityId: 'objet_amplifie', itemId: 'remedy_weak' });
+    expect(preview.slice(0, 3).map(({ id }) => id)).toEqual(['al-ras-leader', 'al-ras-left', 'mahdi']);
+
+    let amplified = chooseBattleCommand(battle, 'ability', 'cassim', {
+      abilityId: 'objet_amplifie',
+      itemId: 'remedy_weak',
+    });
+    expect(amplified.inventory.remedy_weak).toBe(3);
+    expect(getAvailableItemCount(amplified, 'remedy_weak')).toBe(2);
+    expect(amplified.combatants.find(({ id }) => id === 'mahdi')).toMatchObject({ isFocused: true, mp: 21 });
+
+    // Two enemy turns resolve while Mahdi focuses
+    amplified = advanceBattle(amplified);
+    amplified = advanceBattle(amplified);
+    // Mahdi executes Objet amplifié
+    amplified = advanceBattle(amplified);
+    expect(amplified.inventory.remedy_weak).toBe(2);
+    expect(amplified.combatants.find(({ id }) => id === 'mahdi')).toMatchObject({ isFocused: false, mp: 16 });
+    expect(amplified.lastAction).toMatchObject({
+      actorId: 'mahdi',
+      commandId: 'ability',
+      abilityId: 'objet_amplifie',
+      itemId: 'remedy_weak',
+      amplified: true,
+      targetId: 'cassim',
+      kind: 'heal',
+      amount: 36,
+    });
+  });
+
+  it('throws Fiole de Feu with fire element, weakness Break, and +20% boost under Objet amplifié', () => {
+    const base = createAmbushBattle();
+    const withWeakness: AmbushBattleState = {
+      ...base,
+      combatants: base.combatants.map((unit) => unit.id === 'al-ras-leader'
+        ? { ...unit, weaknesses: ['fire'], breakGauge: 1, maxBreakGauge: 1 }
+        : unit),
+    };
+
+    const afterFire = advanceBattle(chooseBattleCommand(withWeakness, 'item', 'al-ras-leader', { itemId: 'fire_vial' }));
+    expect(afterFire.inventory.fire_vial).toBe(1);
+    expect(afterFire.lastAction).toMatchObject({
+      actorId: 'cassim',
+      commandId: 'item',
+      itemId: 'fire_vial',
+      element: 'fire',
+      kind: 'damage',
+      amount: 25,
+      weakness: true,
+      broken: true,
+    });
+    expect(afterFire.combatants.find(({ id }) => id === 'al-ras-leader')?.brokenTurns).toBe(1);
+
+    // Mahdi uses Objet amplifié with the last Fiole de Feu on non-weak enemy -> 24 fire damage
+    let mahdiAmp = chooseBattleCommand(afterFire, 'ability', 'al-ras-left', {
+      abilityId: 'objet_amplifie',
+      itemId: 'fire_vial',
+    });
+    expect(getAvailableItemCount(mahdiAmp, 'fire_vial')).toBe(0);
+    // Advance until Mahdi's amplified fire vial triggers
+    for (let step = 0; step < 6; step++) {
+      if (mahdiAmp.phase === 'command') {
+        expect(getBattleItems(mahdiAmp).find(({ id }) => id === 'fire_vial')?.enabled).toBe(false);
+        mahdiAmp = chooseBattleCommand(mahdiAmp, 'defend');
+      } else {
+        mahdiAmp = advanceBattle(mahdiAmp);
+        if (mahdiAmp.lastAction?.actorId === 'mahdi' && mahdiAmp.lastAction.itemId === 'fire_vial') break;
+      }
+    }
+    expect(mahdiAmp.inventory.fire_vial).toBe(0);
+    expect(mahdiAmp.lastAction).toMatchObject({
+      actorId: 'mahdi',
+      commandId: 'ability',
+      abilityId: 'objet_amplifie',
+      itemId: 'fire_vial',
+      amplified: true,
+      element: 'fire',
+      kind: 'damage',
+      amount: 24,
+    });
+  });
+
+  it('keeps both AP and item intact if Mahdi is K.O. while focusing Objet amplifié', () => {
+    const opening = createAmbushBattle();
+    const mahdiDuel: AmbushBattleState = {
+      ...opening,
+      activeId: 'mahdi',
+      combatants: opening.combatants.map((unit) => {
+        if (unit.id === 'mahdi') return { ...unit, hp: 1, timelineTick: 10 };
+        if (unit.id === 'al-ras-leader') return { ...unit, timelineTick: 12 };
+        return { ...unit, hp: 0 };
+      }),
+    };
+    const focusing = chooseBattleCommand(mahdiDuel, 'ability', 'al-ras-leader', {
+      abilityId: 'objet_amplifie',
+      itemId: 'fire_vial',
+    });
+    expect(focusing.inventory.fire_vial).toBe(2);
+    const defeated = advanceBattle(focusing);
+    expect(defeated.phase).toBe('defeat');
+    expect(defeated.inventory.fire_vial).toBe(2);
+    expect(defeated.combatants.find(({ id }) => id === 'mahdi')?.mp).toBe(21);
+  });
+
+  it('delays an enemy by +1 turn with Sablier de stase, prevents stacking until their next turn, and disallows Mahdi amplification', () => {
+    const battle = createAmbushBattle();
+
+    // Preview shows al-ras-leader pushed behind al-ras-left (+1 slot)
+    const preview = previewBattleCommand(battle, 'item', { itemId: 'stasis_hourglass' }, 'al-ras-leader');
+    expect(preview.slice(0, 4).map(({ id }) => id)).toEqual(['mahdi', 'al-ras-left', 'al-ras-leader', 'cassim']);
+
+    // Execute Sablier de stase on al-ras-leader
+    let next = advanceBattle(chooseBattleCommand(battle, 'item', 'al-ras-leader', { itemId: 'stasis_hourglass' }));
+    expect(next.inventory.stasis_hourglass).toBe(4);
+    expect(next.lastAction).toMatchObject({
+      actorId: 'cassim',
+      commandId: 'item',
+      itemId: 'stasis_hourglass',
+      targetId: 'al-ras-leader',
+      kind: 'delay',
+      amount: 1,
+    });
+    expect(getBattleTimeline(next).map(({ id }) => id)).toEqual(['mahdi', 'al-ras-left', 'al-ras-leader', 'cassim']);
+
+    // Non-stackable before al-ras-leader's next turn; only al-ras-left remains a valid stasis target
+    expect(next.activeId).toBe('mahdi');
+    expect(getBattleTargets(next, 'item', { itemId: 'stasis_hourglass' }).map(({ id }) => id)).toEqual(['al-ras-left']);
+    expect(chooseBattleCommand(next, 'item', 'al-ras-leader', { itemId: 'stasis_hourglass' })).toBe(next);
+
+    // Not amplifiable by Mahdi's Objet amplifié (GDD §2.7: discrete timeline delay)
+    expect(getBattleItems(next, { amplified: true }).find(({ id }) => id === 'stasis_hourglass')?.enabled).toBe(false);
+    expect(chooseBattleCommand(next, 'ability', 'al-ras-left', {
+      abilityId: 'objet_amplifie',
+      itemId: 'stasis_hourglass',
+    })).toBe(next);
+
+    // After Mahdi guards, al-ras-left acts BEFORE al-ras-leader, then al-ras-leader acts and clears stasisDelayed
+    next = advanceBattle(chooseBattleCommand(next, 'defend'));
+    expect(next.lastAction?.actorId).toBe('mahdi');
+    next = advanceBattle(next);
+    expect(next.lastAction?.actorId).toBe('al-ras-left');
+    next = advanceBattle(next);
+    expect(next.lastAction?.actorId).toBe('al-ras-leader');
+    expect(next.combatants.find(({ id }) => id === 'al-ras-leader')?.stasisDelayed).toBe(false);
+    expect(next.activeId).toBe('cassim');
+    expect(getBattleTargets(next, 'item', { itemId: 'stasis_hourglass' }).map(({ id }) => id))
+      .toEqual(['al-ras-leader', 'al-ras-left']);
+  });
+
+  it('pushes back an enemy Focus by +1 turn without cancelling it', () => {
+    const base = createAmbushBattle();
+    const withEnemyFocus: AmbushBattleState = {
+      ...base,
+      combatants: base.combatants.map((unit) => unit.id === 'al-ras-leader'
+        ? {
+          ...unit,
+          isFocused: true,
+          pendingAction: { commandId: 'ability', targetId: 'cassim', remainingTurns: 1, apCost: 0 },
+        }
+        : unit),
+    };
+
+    const afterStasis = advanceBattle(
+      chooseBattleCommand(withEnemyFocus, 'item', 'al-ras-leader', { itemId: 'stasis_hourglass' }),
+    );
+    expect(afterStasis.lastAction).toMatchObject({
+      itemId: 'stasis_hourglass',
+      kind: 'delay',
+      delayedFocus: true,
+    });
+    expect(afterStasis.combatants.find(({ id }) => id === 'al-ras-leader')).toMatchObject({
+      isFocused: true,
+      stasisDelayed: true,
+      pendingAction: { commandId: 'ability', targetId: 'cassim', remainingTurns: 1 },
     });
   });
 

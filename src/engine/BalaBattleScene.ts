@@ -178,17 +178,17 @@ export class BalaBattleScene {
     if (!attacker || !target) return;
 
     this.sequence = action.sequence;
-    const approach = action.kind === 'damage' || action.kind === 'miss'
+    const approach = !action.itemId && (action.kind === 'damage' || action.kind === 'miss')
       ? this.planApproach(attacker, target, action) : null;
     const timing = approach ? {
       impact: THREE.MathUtils.lerp(approach.arrivesAt, approach.returnsAt - approach.contactHold, approach.contactPhase),
       duration: approach.returnsAt + THREE.MathUtils.clamp(approach.pathLength * 0.16, 0.38, 0.68),
-    } : action.kind === 'heal' ? { impact: 0.33, duration: 0.69 } : { impact: 0.23, duration: 0.45 };
+    } : (action.kind === 'heal' || action.itemId) ? { impact: 0.33, duration: 0.69 } : { impact: 0.23, duration: 0.45 };
     this.beat = {
       action, attacker, target, startedAt: performance.now(), timing, approach,
       impacted: false, swung: false, braced: false, earlyReaction: false,
     };
-    if (!approach) this.play(attacker, action.kind === 'guard' ? 'Guard' : 'Item', 0.1, timing.duration, action.kind === 'heal');
+    if (!approach) this.play(attacker, action.kind === 'guard' ? 'Guard' : 'Item', 0.1, timing.duration, action.kind !== 'guard');
   }
 
   private planApproach(attacker: Fighter, target: Fighter, action: BattleAction): Approach {
@@ -416,10 +416,10 @@ export class BalaBattleScene {
 
     if (!beat.impacted && elapsed >= timing.impact) {
       beat.impacted = true;
-      if (approach && action.kind !== 'miss') {
+      if ((approach || action.itemId) && action.kind === 'damage') {
         this.events.onWeapon?.(action.blocked ? 'clash' : 'hit', weaponWeightFor(action.actorId));
       }
-      if (approach && !beat.earlyReaction) {
+      if ((approach || action.kind === 'damage') && !beat.earlyReaction) {
         const recoil = action.defeated ? 'Defeat' : action.kind === 'miss' ? 'Dodge' : 'Hit';
         this.play(target, target.actor.clips.has(recoil) ? recoil : 'Hit', 0.045, action.defeated ? 0.67 : 0.38, true);
       }
@@ -438,12 +438,16 @@ export class BalaBattleScene {
         this.sparkOrigin.copy(target.actor.root.position).lerp(attacker.actor.root.position, approach ? 0.29 : 0);
         this.sparkOrigin.y += action.kind === 'heal' ? 0.70 : 1.06;
       }
-      this.sparks.material.color.setHex(action.kind === 'heal' ? 0x9fe5ba : 0xffddb4);
+      this.sparks.material.color.setHex(
+        action.kind === 'heal' ? 0x9fe5ba : action.kind === 'delay' ? 0xf2d27a : action.element === 'fire' ? 0xff6e2b : 0xffddb4,
+      );
       this.events.onImpact(action.sequence);
     }
 
     const sparkAge = elapsed - timing.impact;
-    this.sparks.visible = !this.reduceMotion && (action.kind === 'damage' || action.kind === 'heal') && sparkAge >= 0 && sparkAge < sparkTime;
+    this.sparks.visible = !this.reduceMotion
+      && (action.kind === 'damage' || action.kind === 'heal' || action.kind === 'delay')
+      && sparkAge >= 0 && sparkAge < sparkTime;
     if (this.sparks.visible) this.updateSparks(sparkAge);
 
     if (elapsed === timing.duration) {
@@ -451,7 +455,9 @@ export class BalaBattleScene {
       this.beat = null;
       this.events.onComplete(action.sequence);
     }
-    const kind = approach ? (action.commandId === 'ability' ? 'ability' : 'attack') : action.kind === 'heal' ? 'heal' : 'guard';
+    const kind = approach
+      ? (action.commandId === 'ability' ? 'ability' : 'attack')
+      : action.kind === 'heal' ? 'heal' : action.itemId ? 'item' : 'guard';
     return {
       origin: attacker.home, actor: attacker.actor.root.position, target: target.actor.root.position,
       progress: elapsed / timing.duration, impact: timing.impact / timing.duration,

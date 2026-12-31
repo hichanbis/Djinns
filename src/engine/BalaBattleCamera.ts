@@ -6,7 +6,7 @@ export interface BattleCameraBeat {
   target: THREE.Vector3;
   progress: number;
   impact: number;
-  kind: 'attack' | 'ability' | 'guard' | 'heal';
+  kind: 'attack' | 'ability' | 'guard' | 'heal' | 'item';
   player: boolean;
   calame?: boolean;
 }
@@ -147,7 +147,7 @@ export class BalaBattleCamera {
         angle = lerp(angle, player ? (ability ? -0.48 : -0.38) : -0.29, weight * wide);
         height = lerp(height, lerp(1.40, 1.13, closing) + portrait * 1.05, weight);
       } else {
-        this.contact.copy(origin).lerp(target, kind === 'heal' ? 0.55 : 0);
+        this.contact.copy(origin).lerp(target, kind === 'heal' || kind === 'item' ? 0.55 : 0);
         this.contact.y += 0.94;
         distance = lerp(distance, 4.02 + portrait * 3.2, weight);
         height = lerp(height, 1.48 + portrait, weight);

@@ -1,7 +1,13 @@
 import { RoadHUD } from './ui/RoadHUD';
 import { PauseMenu, resetMenuSession } from './ui/PauseMenu';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { advanceBattle, chooseBattleCommand, createAmbushBattle, type BattleCommandId } from './core/battle/ambush';
+import {
+  advanceBattle,
+  chooseBattleCommand,
+  createAmbushBattle,
+  type BattleCommandId,
+  type BattleCommandSelection,
+} from './core/battle/ambush';
 import { advanceOpening, getOpeningLine, startOpening, type StartMode } from './core/exploration/opening';
 import { DesertScene, type SceneStatus } from './engine/DesertScene';
 import { GameAudio } from './platform/audio';
@@ -221,10 +227,10 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
 
   const finishTransition = useCallback(() => setTransition(null), []);
 
-  function chooseCommand(commandId: BattleCommandId, targetId?: string) {
+  function chooseCommand(commandId: BattleCommandId, targetId?: string, selection?: BattleCommandSelection) {
     if (!battleActive || transition || playingAction) return;
     setHighlightedTarget(null);
-    setBattle((state) => chooseBattleCommand(state, commandId, targetId));
+    setBattle((state) => chooseBattleCommand(state, commandId, targetId, selection));
   }
 
   return (

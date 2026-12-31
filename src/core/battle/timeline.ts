@@ -5,7 +5,7 @@ export const COMMAND_DELAY_COST: Record<CommandKind, number> = {
   attack: 0,
   item: 0,
   divination: 0,
-  banish: 1,
+  banish: 0,
   magic_1: 2,
   magic_2: 3,
   magic_3: 4,
@@ -71,7 +71,7 @@ export function applyEnhance(combatant: Combatant): Combatant | null {
  * Applies weakness hit / Break logic to a target.
  * When breakGauge reaches 0, delays the enemy on the timeline and sets brokenTurns = 1.
  */
-export function applyBreakHit(target: Combatant, amount = 1, delayTicks = 2): Combatant {
+export function applyBreakHit<T extends Combatant>(target: T, amount = 1, delayTicks = 2): T {
   const nextGauge = Math.max(0, target.breakGauge - amount);
   if (nextGauge === 0 || target.team === 'player') {
     return {
