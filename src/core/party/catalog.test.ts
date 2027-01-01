@@ -6,6 +6,7 @@ import {
   PROTAGONIST_APTITUDES,
   getAmplifiedItemPower,
   getInnateAptitudes,
+  getOutOfCombatBattleItems,
   getUnlockedDjinnAptitudes,
 } from './catalog';
 
@@ -63,5 +64,7 @@ describe('Catalogue GDD des aptitudes et objets', () => {
     });
     expect(getAmplifiedItemPower(BATTLE_ITEMS.remedy_weak.power)).toBe(36);
     expect(getAmplifiedItemPower(BATTLE_ITEMS.fire_vial.power)).toBe(24);
+    expect(getOutOfCombatBattleItems(INITIAL_INVENTORY).map(({ item, quantity }) => [item.id, quantity]))
+      .toEqual([['remedy_weak', 3]]);
   });
 });

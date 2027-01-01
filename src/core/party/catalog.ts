@@ -668,6 +668,14 @@ export function getInnateAptitudes(protagonistId: ProtagonistId): readonly Aptit
   return PROTAGONIST_APTITUDES[protagonistId].filter((aptitude) => aptitude.unlock === 'innate');
 }
 
+export function getOutOfCombatBattleItems(
+  inventory: Readonly<Record<BattleItemId, number>>,
+): readonly { item: BattleItemDefinition; quantity: number }[] {
+  return BATTLE_ITEM_ORDER
+    .map((id) => ({ item: BATTLE_ITEMS[id], quantity: inventory[id] ?? 0 }))
+    .filter(({ item, quantity }) => item.outOfCombat && quantity > 0);
+}
+
 export function getUnlockedDjinnAptitudes(djinnId: DjinnCatalogId, mastery: number): readonly AptitudeDefinition[] {
   const [base, mastered] = DJINN_APTITUDES[djinnId];
   return mastery >= 100 ? [base, mastered] : [base];

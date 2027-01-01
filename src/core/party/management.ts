@@ -1,6 +1,11 @@
 import { validCheckpoint } from '../exploration/road';
 import type { MovementVector } from '../exploration/locomotion';
-import { DJINN_APTITUDES, getUnlockedDjinnAptitudes, type AptitudeDefinition } from './catalog';
+import {
+  DJINN_APTITUDES,
+  getInnateAptitudes,
+  getUnlockedDjinnAptitudes,
+  type AptitudeDefinition,
+} from './catalog';
 
 export const tabs = ['Objets', 'Aptitudes', 'Lien d’âme', 'Djinns', 'Charger/Sauvegarder', 'Paramètres'] as const;
 export const prologueTabIndices = [0, 1, 4, 5] as const;
@@ -47,6 +52,22 @@ export function getSpiritAptitudes(id: SpiritId | null): readonly AptitudeDefini
   const spirit = getSpirit(id);
   if (!spirit) return [];
   return getUnlockedDjinnAptitudes(spirit.id, spirit.mastery);
+}
+
+export function getHeroOutOfCombatAptitudes(
+  state: Management,
+  hero: Hero,
+): readonly { aptitude: AptitudeDefinition; source?: string }[] {
+  const innate = getInnateAptitudes(heroIds[hero])
+    .filter((aptitude) => Boolean(aptitude.outOfCombat))
+    .map((aptitude) => ({ aptitude }));
+  const linked = state.preview ? getSpirit(state.party[hero][0]) : undefined;
+  const fromSpirit = linked
+    ? getSpiritAptitudes(linked.id)
+      .filter((aptitude) => Boolean(aptitude.outOfCombat))
+      .map((aptitude) => ({ aptitude, source: linked.name }))
+    : [];
+  return [...innate, ...fromSpirit];
 }
 
 export function choices(state: Management, hero: Hero, slot: Slot) {

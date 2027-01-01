@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  choices, createManagement, equip, getSpiritAptitudes, parseManagement, tabs, visibleTabIndices,
+  choices, createManagement, equip, getHeroOutOfCombatAptitudes, getSpiritAptitudes, parseManagement, tabs, visibleTabIndices,
 } from './management';
 
 describe('chapter 3 preview', () => {
@@ -50,6 +50,21 @@ describe('chapter 3 preview', () => {
     expect(getSpiritAptitudes('marid').map((a) => a.name)).toEqual(['Source vive', 'Éclat d’eau']);
     expect(getSpiritAptitudes('ifrit').map((a) => a.name)).toEqual(['Braise', 'Ardeur d’Ifrit']);
     expect(getSpiritAptitudes('nasnas').map((a) => a.name)).toEqual(['Onde de choc', 'Rempart d’argile']);
+  });
+
+  it('exposes only out-of-combat aptitudes in exploration management menus', () => {
+    const preview = createManagement(true);
+    // Neither Cassim+Sila’t nor Mahdi+Ifrit have an out-of-combat aptitude.
+    expect(getHeroOutOfCombatAptitudes(preview, 0)).toEqual([]);
+    expect(getHeroOutOfCombatAptitudes(preview, 1)).toEqual([]);
+
+    // Linking Marid unlocks Source vive (hors combat) while hiding Éclat d’eau (combat only).
+    const withMarid = equip(preview, 0, 0, 'marid');
+    expect(getHeroOutOfCombatAptitudes(withMarid, 0).map(({ aptitude, source }) => [aptitude.name, source]))
+      .toEqual([['Source vive', 'Marid']]);
+
+    // Outside chapter 3 preview, linked spirits do not grant exploration aptitudes.
+    expect(getHeroOutOfCombatAptitudes({ ...withMarid, preview: false }, 0)).toEqual([]);
   });
 });
 

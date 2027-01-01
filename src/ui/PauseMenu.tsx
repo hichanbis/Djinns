@@ -2,14 +2,11 @@ import type { DesertScene } from '../engine/DesertScene';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createAmbushBattle } from '../core/battle/ambush';
 import {
-  APTITUDE_TYPE_LABELS,
-  BATTLE_ITEM_ORDER,
-  BATTLE_ITEMS,
   formatAptitudeDetail,
-  getInnateAptitudes,
+  getOutOfCombatBattleItems,
 } from '../core/party/catalog';
 import {
-  choices, createManagement, equip, getSpirit, getSpiritAptitudes, heroIds, heroes, parseManagement, slots, spirits, tabs, visibleTabIndices,
+  choices, createManagement, equip, getHeroOutOfCombatAptitudes, getSpirit, getSpiritAptitudes, heroes, parseManagement, slots, spirits, tabs, visibleTabIndices,
   type Hero, type Management, type Slot,
 } from '../core/party/management';
 import { platformStorage } from '../platform/storage';
@@ -116,28 +113,35 @@ export function PauseMenu({ scene, preview, onClose, muted, onToggleSound }: Pau
       title: 'Activer l’aperçu', detail: 'Débloqué au chapitre 3. Cet aperçu ne modifie pas le combat.', action: togglePreview,
     }];
     switch (currentTab) {
-      case 0: return BATTLE_ITEM_ORDER.map((itemId) => {
-        const item = BATTLE_ITEMS[itemId];
-        const qty = initialBattle.inventory[itemId] ?? 0;
-        const meta = item.outOfCombat
-          ? 'Combat / Hors combat'
-          : item.element ? APTITUDE_TYPE_LABELS[item.element] : item.category === 'delay' ? 'Nerf' : 'Utilitaire';
-        const suffix = item.category === 'heal' ? ' Équipe en pleine santé.' : '';
-        return {
-          title: `${item.name} × ${qty}`,
-          detail: `${item.menuCategory} · ${meta} · Pile max ${item.maxStack} · ${item.description}${suffix}`,
-        };
-      });
-      case 1: return [
-        ...getInnateAptitudes(heroIds[hero]).map((aptitude) => ({
+      case 0: {
+        const outOfCombatItems = getOutOfCombatBattleItems(initialBattle.inventory);
+        if (!outOfCombatItems.length) {
+          return [{
+            title: 'Aucun objet utilisable hors combat',
+            detail: 'Les objets exclusifs au combat sont accessibles durant les affrontements.',
+          }];
+        }
+        return outOfCombatItems.map(({ item, quantity }) => {
+          const suffix = item.category === 'heal' ? ' Équipe en pleine santé.' : '';
+          return {
+            title: `${item.name} × ${quantity}`,
+            detail: `${item.menuCategory} · Hors combat · Pile max ${item.maxStack} · ${item.description}${suffix}`,
+          };
+        });
+      }
+      case 1: {
+        const outOfCombatAptitudes = getHeroOutOfCombatAptitudes(state, hero);
+        if (!outOfCombatAptitudes.length) {
+          return [{
+            title: 'Aucune aptitude utilisable hors combat',
+            detail: 'Seules les aptitudes utilisables hors combat apparaissent ici.',
+          }];
+        }
+        return outOfCombatAptitudes.map(({ aptitude, source }) => ({
           title: aptitude.name,
-          detail: formatAptitudeDetail(aptitude),
-        })),
-        ...linkedAptitudes.map((aptitude) => ({
-          title: aptitude.name,
-          detail: formatAptitudeDetail(aptitude, linked?.name),
-        })),
-      ];
+          detail: formatAptitudeDetail(aptitude, source),
+        }));
+      }
       case 2: return slots.map((title, index) => {
         const spirit = getSpirit(loadout[index]);
         return {
