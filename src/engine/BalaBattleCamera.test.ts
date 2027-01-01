@@ -98,6 +98,39 @@ it.each([16 / 9, 390 / 844])('shows the left hand from the side for both calame 
   }
 });
 
+it.each([16 / 9, 390 / 844])('shows the left-handed wind-up and the full throw at aspect %s', aspect => {
+  for (const actor of [cassim, mahdi]) {
+    for (const target of [captain, henchman]) {
+      const camera = new PerspectiveCamera(50, aspect);
+      const shot = new BalaBattleCamera(camera, false);
+      shot.reset(center, [cassim, mahdi, captain, henchman]);
+      const beat: BattleCameraBeat = {
+        actor, origin: actor, target, progress: .25, impact: 39 / 55, kind: 'throw', player: true,
+      };
+      shot.update(1 / 30, beat);
+      const right = target.clone().sub(actor).normalize().cross(camera.up);
+      expect(camera.position.clone().sub(actor).dot(right)).toBeLessThan(-1);
+      shot.update(1 / 30, { ...beat, progress: 32 / 55 });
+      camera.updateMatrixWorld();
+      for (const point of [actor, target]) {
+        const chest = point.clone().setY(1.2).project(camera);
+        expect(Math.abs(chest.x)).toBeLessThan(.9);
+        expect(Math.abs(chest.y)).toBeLessThan(.6);
+      }
+      const start = camera.position.distanceTo(target);
+      for (let frame = 33; frame <= 54; frame++) {
+        shot.update(1 / 30, { ...beat, progress: frame / 55 });
+        camera.updateMatrixWorld();
+        const hit = target.clone().setY(1.1).project(camera);
+        expect(Math.abs(hit.x)).toBeLessThan(.9);
+        expect(Math.abs(hit.y)).toBeLessThan(.6);
+        if (frame === 43) expect(camera.position.distanceTo(target)).toBeLessThan(start);
+      }
+      expect(Math.abs(actor.clone().setY(1.2).project(camera).x)).toBeLessThan(.9);
+    }
+  }
+});
+
 it('returns from a strike to the same view of the two rows', () => {
   const camera = new PerspectiveCamera(50, 16 / 9);
   const shot = new BalaBattleCamera(camera, false);

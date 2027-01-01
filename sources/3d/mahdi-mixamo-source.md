@@ -4,6 +4,7 @@ Le [bake Blender](../../scripts/blender/retarget_mahdi_mixamo.py) prend les 65 o
 
 | Actions | Prise donneuse | Adaptation |
 | --- | --- | --- |
+| `FastThrow` | [Lancer Rokoko](fast-throw.md) | Fiole de Feu en main gauche, avec aura pour Objet amplifié. |
 | `BattleIdle` | `sword and shield idle.fbx` | Mouvement du buste et de la garde intégré à la posture de Mahdi. |
 | `Guard`, `Brace` | `sword and shield block idle.fbx` | Amplitude adaptée à la dague et à la main libre. |
 | `Block` | `sword and shield block.fbx` | Mouvement du buste et de la main armée, avec retour en garde. |

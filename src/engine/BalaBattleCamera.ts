@@ -6,7 +6,7 @@ export interface BattleCameraBeat {
   target: THREE.Vector3;
   progress: number;
   impact: number;
-  kind: 'attack' | 'ability' | 'guard' | 'heal' | 'item';
+  kind: 'attack' | 'ability' | 'guard' | 'heal' | 'item' | 'throw';
   player: boolean;
   calame?: boolean;
 }
@@ -25,6 +25,7 @@ export class BalaBattleCamera {
   private readonly obstruction = new THREE.Vector3();
   private aspect = 0;
   private insert = false;
+  private windup = false;
   private participants: readonly THREE.Vector3[] = [];
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly reducedMotion: boolean) {}
@@ -32,6 +33,7 @@ export class BalaBattleCamera {
   public reset(center: THREE.Vector3, participants: readonly THREE.Vector3[] = []): void {
     this.participants = participants;
     this.insert = false;
+    this.windup = false;
     this.center.copy(center);
     this.aspect = 0;
     this.update(0, null);
@@ -62,9 +64,36 @@ export class BalaBattleCamera {
 
     // Cassim strikes with the far hand. Cut to the other side for the
     // thrust, staying inside the opposite row rather than flying through it.
-    const insert = !!beat?.calame && !this.reducedMotion && beat.progress >= beat.impact - 0.19
+    const pitch = beat?.kind === 'throw' && !this.reducedMotion;
+    const insert = pitch || !!beat?.calame && !this.reducedMotion && beat.progress >= beat.impact - 0.19
       && beat.progress < beat.impact + 0.15;
-    if (insert) {
+    const windup = pitch && beat.progress < .42;
+    if (windup) {
+      // See the left palm and the raised knee from the target's side.
+      this.axis.subVectors(beat.target, beat.actor).setY(0).normalize();
+      this.right.crossVectors(this.axis, THREE.Object3D.DEFAULT_UP);
+      this.aimGoal.copy(beat.actor);
+      this.aimGoal.y += .94;
+      const back = 1.78 + portrait * .72 - .16 * smoothstep(beat.progress, 0, .42);
+      const orbit = smoothstep(beat.progress, 0, .42);
+      this.positionGoal.copy(this.aimGoal).addScaledVector(this.axis, back * (1 - .38 * orbit))
+        .addScaledVector(this.right, -back * (1 + .21 * orbit));
+      this.positionGoal.x = Math.max(this.positionGoal.x, beat.actor.x + 1.15);
+      this.positionGoal.y += .2;
+    } else if (pitch) {
+      // Cut on the stride. Let the projectile cross the full width of the shot.
+      const follow = smoothstep(beat.progress, beat.impact - .135, beat.impact + .015)
+        * (1 - smoothstep(beat.progress, beat.impact + .025, .94));
+      this.aimGoal.copy(beat.actor).lerp(beat.target, .5 + .064 * follow);
+      this.aimGoal.y += .92 + .08 * follow;
+      const span = beat.actor.distanceTo(beat.target);
+      const distance = Math.max(3.35, (span / 2 + .76) / horizontalFrustum);
+      this.positionGoal.copy(this.aimGoal);
+      this.positionGoal.x += .12;
+      this.positionGoal.z += (distance + Math.abs(beat.target.z - beat.actor.z) * .44) * (1 - .095 * follow);
+      this.positionGoal.y += .24 + portrait * .85;
+      this.clearForeground(beat.actor, beat.target);
+    } else if (insert) {
       this.axis.subVectors(beat.target, beat.actor).setY(0).normalize();
       this.right.crossVectors(this.axis, THREE.Object3D.DEFAULT_UP);
       this.aimGoal.copy(beat.actor).lerp(beat.target, 0.53);
@@ -76,7 +105,8 @@ export class BalaBattleCamera {
       const focus = beat?.target ?? commandTarget;
       if (subject && focus) this.clearForeground(subject, focus);
     }
-    const resized = aspect !== this.aspect || this.insert !== insert;
+    const resized = aspect !== this.aspect || this.insert !== insert || this.windup !== windup;
+    this.windup = windup;
     this.insert = insert;
     const response = beat ? 13 : 10;
     const blend = resized || this.reducedMotion ? 1 : 1 - Math.exp(-response * Math.min(dt, 0.1));
@@ -84,7 +114,7 @@ export class BalaBattleCamera {
     this.camera.position.lerp(this.positionGoal, blend);
     this.aim.lerp(this.aimGoal, blend);
     this.camera.lookAt(this.aim);
-    if (beat && !this.reducedMotion && (beat.kind === 'attack' || beat.kind === 'ability')) {
+    if (beat && !this.reducedMotion && (beat.kind === 'attack' || beat.kind === 'ability' || pitch)) {
       const age = beat.progress - beat.impact;
       if (age >= 0 && age < 0.083) {
         const envelope = (1 - age / 0.083) ** 2;

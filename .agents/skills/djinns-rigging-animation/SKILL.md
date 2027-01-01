@@ -23,6 +23,7 @@ Suivre [AGENTS.md](../../../AGENTS.md), le [GDD](../../../references/docs/GDD.md
 - Utiliser une **calibration 3-axes complète** entre donneur et cible (Swing + Twist/Roll + inclinaison des clavicules) afin d’absorber proprement les écarts entre T-pose et A-poses sans épaules rentrées ni poignets tordus.
 - Pour la stabilité au sol au bake, appliquer un **lissage temporel du bassin + Foot-Lock IK** (ne jamais décaler brutalement `Hips.location.z` image par image selon `min(vertex.z)` brut, ce qui provoque des micro-saccades verticales).
 - Retirer la trajectoire horizontale du donneur sur les boucles de locomotion pilotées par Three.js tout en conservant le rebond naturel et le déhanché.
+- Lorsqu’aucune prise mocap ou animation existante ne peut être réutilisée et que le clip doit être animé directement dans Blender, suivre les [règles de création sans mocap](../djinns-animation-retargeting/SKILL.md#création-de-clips-sans-mocap-réutilisable).
 
 ## Contrôler les appuis, déformations et armes
 

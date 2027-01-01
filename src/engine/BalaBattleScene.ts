@@ -4,6 +4,7 @@ import { BalaBattleCamera, type BattleCameraBeat } from './BalaBattleCamera';
 import type { Actor } from './DesertScene';
 import { SlashTrail } from './SlashTrail';
 import { SandDust } from './SandDust';
+import { fastThrow, FireVial } from './FireVial';
 
 export const cassimAttackContactPhase = 11 / 29;
 
@@ -114,6 +115,11 @@ export class BalaBattleScene {
   private readonly shot: BalaBattleCamera;
   private readonly dust: SandDust;
   private readonly trail: SlashTrail;
+  private readonly vial: FireVial;
+
+  get localHeat() {
+    return this.vial.heat;
+  }
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
@@ -124,6 +130,7 @@ export class BalaBattleScene {
     this.shot = new BalaBattleCamera(camera, this.reduceMotion);
     this.dust = new SandDust(scene);
     this.trail = new SlashTrail(scene);
+    this.vial = new FireVial(scene);
     this.sparks.frustumCulled = false;
     this.sparks.visible = false;
     scene.add(this.sparks, this.activeRing, this.targetRing);
@@ -160,7 +167,8 @@ export class BalaBattleScene {
     this.shot.reset(this.center, Array.from(this.fighters.values(), ({ actor }) => actor.root.position));
   }
 
-  public sync(battle: AmbushBattleState, highlightedTarget: string | null): void {
+  public sync(battle: AmbushBattleState, highlightedTarget: string | null): 'cut' | void {
+    const enteringCommand = this.battle?.phase === 'resolving' && battle.phase === 'command';
     this.battle = battle;
     const defaultTarget = getBattleTargets(battle, 'attack')[0]?.id ?? null;
     const selectedTarget = battle.combatants.find(({ id, hp }) => id === highlightedTarget && hp > 0);
@@ -172,7 +180,10 @@ export class BalaBattleScene {
       this.sequence = 0;
       return;
     }
-    if (action.sequence === this.sequence) return;
+    if (action.sequence === this.sequence) {
+      if (enteringCommand && !this.beat && action.itemId === 'fire_vial') return 'cut';
+      return;
+    }
     const attacker = this.fighters.get(action.actorId);
     const target = this.fighters.get(action.targetId);
     if (!attacker || !target) return;
@@ -183,12 +194,20 @@ export class BalaBattleScene {
     const timing = approach ? {
       impact: THREE.MathUtils.lerp(approach.arrivesAt, approach.returnsAt - approach.contactHold, approach.contactPhase),
       duration: approach.returnsAt + THREE.MathUtils.clamp(approach.pathLength * 0.16, 0.38, 0.68),
-    } : (action.kind === 'heal' || action.itemId) ? { impact: 0.33, duration: 0.69 } : { impact: 0.23, duration: 0.45 };
+    } : action.itemId === 'fire_vial' ? fastThrow
+      : (action.kind === 'heal' || action.itemId) ? { impact: 0.33, duration: 0.69 } : { impact: 0.23, duration: 0.45 };
     this.beat = {
       action, attacker, target, startedAt: performance.now(), timing, approach,
       impacted: false, swung: false, braced: false, earlyReaction: false,
     };
-    if (!approach) this.play(attacker, action.kind === 'guard' ? 'Guard' : 'Item', 0.1, timing.duration, action.kind !== 'guard');
+    if (action.itemId === 'fire_vial') {
+      const calame = attacker.actor.root.getObjectByName('BattleCalame');
+      if (calame) calame.visible = false;
+      this.vial.prepare(attacker.actor.root, target.home, target.actor.root.getObjectByName('mixamorigSpine2'));
+      this.play(attacker, 'FastThrow', .16, timing.duration, true);
+    } else if (!approach) {
+      this.play(attacker, action.kind === 'guard' ? 'Guard' : 'Item', 0.1, timing.duration, action.kind !== 'guard');
+    }
   }
 
   private planApproach(attacker: Fighter, target: Fighter, action: BattleAction): Approach {
@@ -292,6 +311,7 @@ export class BalaBattleScene {
 
   private resetFighters(): void {
     this.beat = null;
+    this.vial.clear();
     this.sparks.visible = false;
     this.dust.clear();
     this.trail.clear();
@@ -299,6 +319,7 @@ export class BalaBattleScene {
       const fighter = this.fighters.get(id);
       if (!fighter) continue;
       fighter.actor.root.visible = true;
+      this.setGear(fighter.actor, true);
       fighter.motion = undefined;
       fighter.heading = formation[index][2];
       this.position(fighter, fighter.home.x, fighter.home.z, fighter.heading);
@@ -393,9 +414,18 @@ export class BalaBattleScene {
     }
   }
 
-  private updateBeat(beat: AnimationBeat, now: number): BattleCameraBeat {
+  private updateBeat(beat: AnimationBeat, now: number, dt: number): BattleCameraBeat {
     const elapsed = Math.min(beat.timing.duration, (now - beat.startedAt) / 1000);
     const { attacker, target, action, timing, approach } = beat;
+    if (action.itemId === 'fire_vial') {
+      // Amplified items may resolve against a different enemy after Focus.
+      this.faceTarget(attacker, target, dt);
+      if (!beat.braced && elapsed >= fastThrow.plant) {
+        beat.braced = true;
+        this.events.onFootstep(.74);
+        this.play(target, 'Brace', .16);
+      }
+    }
     if (approach) {
       this.updateTraversal(beat, approach, elapsed);
       if (!beat.swung && elapsed >= timing.impact - 0.15) {
@@ -445,19 +475,23 @@ export class BalaBattleScene {
     }
 
     const sparkAge = elapsed - timing.impact;
-    this.sparks.visible = !this.reduceMotion
+    this.sparks.visible = !this.reduceMotion && action.itemId !== 'fire_vial'
       && (action.kind === 'damage' || action.kind === 'heal' || action.kind === 'delay')
       && sparkAge >= 0 && sparkAge < sparkTime;
     if (this.sparks.visible) this.updateSparks(sparkAge);
 
     if (elapsed === timing.duration) {
+      if (action.itemId === 'fire_vial') {
+        this.vial.clear();
+        this.setGear(attacker.actor, true);
+      }
       this.position(attacker, attacker.home.x, attacker.home.z, attacker.heading);
       this.beat = null;
       this.events.onComplete(action.sequence);
     }
     const kind = approach
       ? (action.commandId === 'ability' ? 'ability' : 'attack')
-      : action.kind === 'heal' ? 'heal' : action.itemId ? 'item' : 'guard';
+      : action.itemId === 'fire_vial' ? 'throw' : action.kind === 'heal' ? 'heal' : action.itemId ? 'item' : 'guard';
     return {
       origin: attacker.home, actor: attacker.actor.root.position, target: target.actor.root.position,
       progress: elapsed / timing.duration, impact: timing.impact / timing.duration,
@@ -486,7 +520,7 @@ export class BalaBattleScene {
   public update(dt: number, viewportHeight = window.innerHeight * Math.min(window.devicePixelRatio, 2)): void {
     if (this.fighters.size === 0) return;
     const impactPending = this.beat && !this.beat.impacted;
-    const beat = this.beat ? this.updateBeat(this.beat, performance.now()) : null;
+    const beat = this.beat ? this.updateBeat(this.beat, performance.now(), dt) : null;
     const active = this.battle?.activeId ? this.fighters.get(this.battle.activeId) : undefined;
     const cameraTarget = this.cameraTarget ? this.fighters.get(this.cameraTarget) : undefined;
     const target = this.highlightedTarget ? this.fighters.get(this.highlightedTarget) : undefined;
@@ -510,9 +544,27 @@ export class BalaBattleScene {
       const gaze = command && fighter === active && cameraTarget.head
         ? cameraTarget.head.getWorldPosition(this.gazePoint) : undefined;
       fighter.actor.animator.lookAt(gaze);
-      fighter.actor.animator.update(dt);
+      if (beat?.kind === 'throw' && this.beat?.attacker === fighter) {
+        // Split a slow frame at release so the projectile always starts at
+        // the baked palm position, even if a tick spans the entire flight.
+        const elapsed = beat.progress * fastThrow.duration;
+        const current = fighter.motion?.time ?? 0;
+        const { animator } = fighter.actor;
+        const held = Math.max(0, Math.min(elapsed, fastThrow.release) - current);
+        if (held > 0) {
+          animator.update(held);
+          this.vial.hold(Math.min(elapsed, fastThrow.release));
+        }
+        if (elapsed > fastThrow.release) animator.update(Math.max(0, elapsed - current - held));
+      } else {
+        fighter.actor.animator.update(dt);
+      }
     }
 
+    // Sample the struck chest only after its recoil has also advanced.
+    if (beat?.kind === 'throw' && this.beat) {
+      this.vial.update(beat.progress * fastThrow.duration, this.camera, !!this.beat.action.amplified, this.reduceMotion);
+    }
     const attack = this.beat;
     let blade: THREE.Object3D | undefined;
     if (!this.reduceMotion && attack?.approach?.phase === 'strike' && beat) {
@@ -543,6 +595,7 @@ export class BalaBattleScene {
   }
 
   public leave(): void {
+    this.vial.clear();
     for (const { actor } of this.fighters.values()) {
       this.setGear(actor, false);
       actor.animator.reset();
@@ -565,6 +618,7 @@ export class BalaBattleScene {
     this.sparkGeometry.dispose();
     this.sparks.material.dispose();
     this.trail.dispose();
+    this.vial.dispose();
     this.dust.dispose();
     for (const ring of [this.activeRing, this.targetRing]) {
       ring.removeFromParent();

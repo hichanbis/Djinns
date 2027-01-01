@@ -6,7 +6,15 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
+export interface LocalHeat {
+  head: THREE.Vector3;
+  tail: THREE.Vector3;
+  radius: number;
+  strength: number;
+}
+
 export interface DjinnsPostPipelineOptions {
+  localHeat?: LocalHeat;
   compactRendering?: boolean;
   reducedMotion?: boolean;
   bloomThreshold?: number;
@@ -40,6 +48,8 @@ uniform float uCreaseOpacity;
 uniform float uAoStrength;
 uniform float uTime;
 uniform float uMirageStrength;
+uniform vec4 uHeat;
+uniform vec2 uHeatTail;
 uniform vec3 uCreaseInkColor;
 uniform vec3 uAoTintColor;
 uniform vec3 uMirageHazeColor;
@@ -95,6 +105,22 @@ void main() {
 
 	float zc = rawDepth >= 0.9999 ? -uCameraFar : perspectiveDepthToViewZ( rawDepth, uCameraNear, uCameraFar );
 	float dist = -zc;
+
+	// A narrow wake in flight, then a rising plume. Displace only the
+	// colour lookup. Depth, silhouettes and HUD anchors stay untouched.
+	if ( uHeat.w > 0. ) {
+		vec2 aspect = vec2(uAspect,1.);
+		vec2 p = (vUv-uHeat.xy)*aspect;
+		vec2 axis = (uHeatTail-uHeat.xy)*aspect;
+		float along = clamp(dot(p,axis)/max(dot(axis,axis),.000001),0.,1.);
+		float r = length(p-axis*along)/uHeat.z;
+		if ( r < 1. ) {
+			float wave = sin(p.y*254.-uTime*25.+sin(p.x*95.+uTime*12.)*2.);
+			vec2 ripple = vec2(wave,cos(p.x*209.-uTime*16.+wave)*.46);
+			float strength = uHeat.w*(1.-smoothstep(.2,1.,r))*(1.-along*.86);
+			base = textureLod(tDiffuse, vUv+ripple*strength*uTexelSize, 0.);
+		}
+	}
 
 	// Distant desert mirage heat-haze distortion & atmospheric softening (e.g. Bala skyline at ~2 km),
 	// including sky halo pixels directly bordering distant silhouettes so towers/domes shimmer into the sky.
@@ -238,15 +264,18 @@ void main() {
  * on the main linear HDR render target and its 32-bit Float DepthTexture (zero extra scene pass).
  */
 export class DjinnsCreaseAoPass extends Pass {
+  private readonly projected = new THREE.Vector3();
+  private readonly localHeat?: LocalHeat;
   public readonly material: THREE.ShaderMaterial;
   private readonly fsQuad: FullScreenQuad;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
-    options: { compactRendering: boolean; creaseOpacity: number; contactAoStrength: number; mirageStrength: number },
+    options: { compactRendering: boolean; creaseOpacity: number; contactAoStrength: number; mirageStrength: number; localHeat?: LocalHeat },
   ) {
     super();
     this.needsSwap = true;
+    this.localHeat = options.localHeat;
 
     const aoSamples = options.compactRendering ? 4 : 8;
     this.material = new THREE.ShaderMaterial({
@@ -262,6 +291,8 @@ export class DjinnsCreaseAoPass extends Pass {
         uAoStrength: { value: options.contactAoStrength },
         uTime: { value: 0 },
         uMirageStrength: { value: options.mirageStrength },
+        uHeat: { value: new THREE.Vector4(0, 0, 0, 0) },
+        uHeatTail: { value: new THREE.Vector2() },
         uCreaseInkColor: { value: new THREE.Color(0.11, 0.075, 0.058) },
         uAoTintColor: { value: new THREE.Color(0.46, 0.34, 0.28) },
         uMirageHazeColor: { value: new THREE.Color(0.95, 0.80, 0.62) },
@@ -293,6 +324,19 @@ export class DjinnsCreaseAoPass extends Pass {
     this.material.uniforms.uCameraFar.value = this.camera.far;
     this.material.uniforms.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
     this.material.uniforms.uAspect.value = this.camera.aspect;
+    const heat = this.localHeat;
+    const uniform = this.material.uniforms.uHeat.value;
+    uniform.w = 0;
+    if (heat && heat.strength > 0) {
+      const p = this.projected.copy(heat.head).applyMatrix4(this.camera.matrixWorldInverse);
+      if (-p.z > this.camera.near) {
+        const radius = heat.radius / (-2 * p.z * this.material.uniforms.uTanHalfFov.value);
+        p.applyMatrix4(this.camera.projectionMatrix);
+        uniform.set(.5 + p.x * .5, .5 + p.y * .5, radius, heat.strength);
+        p.copy(heat.tail).project(this.camera);
+        this.material.uniforms.uHeatTail.value.set(.5 + p.x * .5, .5 + p.y * .5);
+      }
+    }
 
     if (this.renderToScreen) {
       renderer.setRenderTarget(null);
@@ -410,6 +454,7 @@ export class DjinnsPostPipeline {
       creaseOpacity: options.creaseOpacity ?? 0.28,
       contactAoStrength: options.contactAoStrength ?? (this.compactRendering ? 0.52 : 0.68),
       mirageStrength: options.mirageStrength ?? 1.0,
+      localHeat: this.reducedMotion ? undefined : options.localHeat,
     });
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),

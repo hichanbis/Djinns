@@ -148,6 +148,7 @@ export class DesertScene {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.container.appendChild(this.renderer.domElement);
     this.postPipeline = new DjinnsPostPipeline(this.renderer, this.scene, this.camera, {
+      localHeat: this.battleScene.localHeat,
       compactRendering: this.compactRendering,
       reducedMotion: this.reduceMotion,
     });
@@ -266,8 +267,8 @@ export class DesertScene {
   private async loadAssets(): Promise<void> {
     const [environment, cassim, mahdi] = await Promise.allSettled([
       loadEnvironment('./models/bala-road.glb?v=3'),
-      loadCelModel('./models/cassim-mixamo.glb?v=8'),
-      loadCelModel('./models/mahdi-mixamo.glb?v=6'),
+      loadCelModel('./models/cassim-mixamo.glb?v=10'),
+      loadCelModel('./models/mahdi-mixamo.glb?v=8'),
     ]);
 
     if (this.disposed || environment.status === 'rejected' || cassim.status === 'rejected' || mahdi.status === 'rejected') {
@@ -569,7 +570,12 @@ export class DesertScene {
   }
 
   public updateBattle(battle: AmbushBattleState, highlightedTarget: string | null): void {
-    this.battleScene.sync(battle, highlightedTarget);
+    // On a hard cut, present the new camera and its HUD anchors in the
+    // same paint as React's command menu, without advancing simulation.
+    if (this.battleScene.sync(battle, highlightedTarget) === 'cut') {
+      this.battleScene.update(0);
+      this.postPipeline.render(0);
+    }
   }
 
   private animate = (): void => {

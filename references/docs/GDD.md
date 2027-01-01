@@ -143,41 +143,54 @@ Les règles communes de délai, de Focus et de dépense des AP figurent dans [Ti
 - **Puissance des fioles élémentaires :** Les objets offensifs élémentaires infligent des **dégâts très faibles** (strictement inférieurs au palier *faible* des aptitudes de rang 1). Ils suivent le [cycle de faiblesses](#214-éléments-et-faiblesses) et réduisent le compteur de [Rupture](#222-rupture), offrant un levier tactique immédiat sans remplacer les aptitudes des Djinns.  
 - **Hors combat :** Les objets portant la mention *(hors combat)* sont utilisables depuis le menu *Items* ([Menus de gestion](#412-menus-de-gestion)). Les conditions d’obtention, de stockage et de plafonds figurent dans [Inventaire](#27-inventaire).
 
+**Types d’animations en combat**
+
+Afin de distinguer immédiatement l’intention de l’action (offensive, soutien, fuite, bénédiction) tout en mutualisant les animations corporelles entre personnages, chaque consommable relève d’un type d’animation générique :
+
+| Type d’animation | Geste & trajectoire | Familles associées |
+| :---- | :---- | :---- |
+| **Lancer tendu** | Envoi agressif et tendu façon *baseball* en direction d’1 ennemi. | **Fiole**, **Maléfice**, **Sablier** |
+| **Envoi en cloche** *(ou **Envoi vertical**)* | Lancer doux en cloche vers 1 allié ; remplacé par un **Envoi vertical** doux vers le haut au-dessus du lanceur en cas d’auto-ciblage (ou d’effet de groupe). | **Remède**, **Infusion**, **Sels d’éveil** *(cloche uniquement)*, **Cataplasme** |
+| **Jet au sol** | Lancer vertical appuyé vers le sol devant le lanceur. | **Fumigène** |
+| **Élévation** | Objet brandi au ciel bras tendu (pose héroïque), identique en auto-ciblage ou sur un autre allié ; un effet lumineux matérialise l’application sur la cible. | **Talisman** |
+
+L’aptitude innée **Objet amplifié** de Mahdi réutilise le même type d’animation que l’objet sélectionné, enrichi d’un surcroît visuel (aura/éclat d’amplification).
+
 **Consommables de soin et de récupération**
 
-| Famille | Objet | Usage | Pile max | Effet |
-| :---- | :---- | :---- | ----: | :---- |
-| **Remède** *(HP)* | **Remède faible** | Combat *(hors combat)* | 10 | Restaure des HP faibles à 1 allié (`30 HP` de référence au départ). |
-| ↳ | **Remède modéré** | Combat *(hors combat)* | 10 | Restaure des HP modérés à 1 allié. |
-| ↳ | **Remède lourd** | Combat *(hors combat)* | 5 | Restaure des HP lourds à 1 allié. |
-| ↳ | **Remède de groupe** | Combat *(hors combat)* | 5 | Restaure des HP modérés à toute l’équipe. |
-| **Infusion** *(AP)* | **Infusion faible** | Combat *(hors combat)* | 5 | Restaure des AP faibles à 1 allié. |
-| ↳ | **Infusion modérée** | Combat *(hors combat)* | 5 | Restaure des AP modérés à 1 allié. |
-| ↳ | **Infusion lourde** | Combat *(hors combat)* | 5 | Restaure des AP lourds à 1 allié. |
-| **Sels d’éveil** *(K.O.)* | **Sels d’éveil faibles** | Combat *(hors combat)* | 5 | Ranime 1 allié K.O. avec `30 %` de ses HP max. |
-| ↳ | **Sels d’éveil lourds** | Combat *(hors combat)* | 5 | Ranime 1 allié K.O. avec `100 %` de ses HP max. |
-| **Cataplasme** *(Statuts)* | **Cataplasme anti-poison** | Combat *(hors combat)* | 10 | Dissipe **Poison** sur 1 allié. |
-| ↳ | **Cataplasme anti-brûlure** | Combat *(hors combat)* | 10 | Dissipe **Brûlure** sur 1 allié. |
-| ↳ | **Cataplasme purifiant** | Combat *(hors combat)* | 5 | Dissipe toutes les altérations d’état sur 1 allié. |
+| Famille | Objet | Usage | Animation | Pile max | Effet |
+| :---- | :---- | :---- | :---- | ----: | :---- |
+| **Remède** *(HP)* | **Remède faible** | Combat *(hors combat)* | Envoi en cloche / vertical | 10 | Restaure des HP faibles à 1 allié (`30 HP` de référence au départ). |
+| ↳ | **Remède modéré** | Combat *(hors combat)* | ↳ | 10 | Restaure des HP modérés à 1 allié. |
+| ↳ | **Remède lourd** | Combat *(hors combat)* | ↳ | 5 | Restaure des HP lourds à 1 allié. |
+| ↳ | **Remède de groupe** | Combat *(hors combat)* | Envoi vertical | 5 | Restaure des HP modérés à toute l’équipe. |
+| **Infusion** *(AP)* | **Infusion faible** | Combat *(hors combat)* | Envoi en cloche / vertical | 5 | Restaure des AP faibles à 1 allié. |
+| ↳ | **Infusion modérée** | Combat *(hors combat)* | ↳ | 5 | Restaure des AP modérés à 1 allié. |
+| ↳ | **Infusion lourde** | Combat *(hors combat)* | ↳ | 5 | Restaure des AP lourds à 1 allié. |
+| **Sels d’éveil** *(K.O.)* | **Sels d’éveil faibles** | Combat *(hors combat)* | Envoi en cloche | 5 | Ranime 1 allié K.O. avec `30 %` de ses HP max. |
+| ↳ | **Sels d’éveil lourds** | Combat *(hors combat)* | ↳ | 5 | Ranime 1 allié K.O. avec `100 %` de ses HP max. |
+| **Cataplasme** *(Statuts)* | **Cataplasme anti-poison** | Combat *(hors combat)* | Envoi en cloche / vertical | 10 | Dissipe **Poison** sur 1 allié. |
+| ↳ | **Cataplasme anti-brûlure** | Combat *(hors combat)* | ↳ | 10 | Dissipe **Brûlure** sur 1 allié. |
+| ↳ | **Cataplasme purifiant** | Combat *(hors combat)* | ↳ | 5 | Dissipe toutes les altérations d’état sur 1 allié. |
 
 **Consommables de combat (offensifs, buffs, debuffs et utilitaires)**
 
-| Famille | Objet | Catégorie | Pile max | Effet |
-| :---- | :---- | :---- | ----: | :---- |
-| **Fiole** *(Élément)* | **Fiole de Feu** | Damage (Feu) | 10 | Dégâts de Feu **très faibles** sur 1 ennemi ; entame la **Rupture** si faiblesse. |
-| ↳ | **Fiole d’Eau** | Damage (Eau) | 10 | Dégâts d’Eau **très faibles** sur 1 ennemi ; entame la **Rupture** si faiblesse. |
-| ↳ | **Fiole de Vent** | Damage (Vent) | 10 | Dégâts de Vent **très faibles** sur 1 ennemi ; entame la **Rupture** si faiblesse. |
-| ↳ | **Fiole de Terre** | Damage (Terre) | 10 | Dégâts de Terre **très faibles** sur 1 ennemi ; entame la **Rupture** si faiblesse. |
-| **Talisman** *(Buff)* | **Talisman de Force** | Buff | 10 | Augmente la Force d’1 allié (3 tours). |
-| ↳ | **Talisman d’Intelligence** | Buff | 10 | Augmente l’Intelligence d’1 allié (3 tours). |
-| ↳ | **Talisman de Défense** | Buff | 10 | Augmente la Défense d’1 allié (3 tours). |
-| ↳ | **Talisman d’Agilité** | Buff | 10 | Augmente l’Agilité d’1 allié (3 tours). |
-| **Maléfice** *(Debuff)* | **Maléfice de faiblesse** | Nerf | 10 | Réduit la Force d’1 ennemi (2 tours). |
-| ↳ | **Maléfice d’oubli** | Nerf | 10 | Réduit l’Intelligence d’1 ennemi (2 tours). |
-| ↳ | **Maléfice de faille** | Nerf | 10 | Réduit la Défense d’1 ennemi (2 tours). |
-| ↳ | **Maléfice d’entrave** | Nerf | 10 | Réduit l’Agilité d’1 ennemi (2 tours). |
-| **Sablier** *(Timeline)* | **Sablier de stase** | Nerf | 5 | Retarde le prochain tour d’1 ennemi de `+1` (repousse aussi un *Focus* sans l’annuler ; non cumulable avant son prochain tour). |
-| **Utilitaire** | **Fumigène** | Utilitaire | 10 | Permet de fuir un combat ordinaire (sans effet contre les boss). |
+| Famille | Objet | Catégorie | Animation | Pile max | Effet |
+| :---- | :---- | :---- | :---- | ----: | :---- |
+| **Fiole** *(Élément)* | **Fiole de Feu** | Damage (Feu) | Lancer tendu | 10 | Dégâts de Feu **très faibles** sur 1 ennemi ; entame la **Rupture** si faiblesse. |
+| ↳ | **Fiole d’Eau** | Damage (Eau) | ↳ | 10 | Dégâts d’Eau **très faibles** sur 1 ennemi ; entame la **Rupture** si faiblesse. |
+| ↳ | **Fiole de Vent** | Damage (Vent) | ↳ | 10 | Dégâts de Vent **très faibles** sur 1 ennemi ; entame la **Rupture** si faiblesse. |
+| ↳ | **Fiole de Terre** | Damage (Terre) | ↳ | 10 | Dégâts de Terre **très faibles** sur 1 ennemi ; entame la **Rupture** si faiblesse. |
+| **Talisman** *(Buff)* | **Talisman de Force** | Buff | Élévation | 10 | Augmente la Force d’1 allié (3 tours). |
+| ↳ | **Talisman d’Intelligence** | Buff | ↳ | 10 | Augmente l’Intelligence d’1 allié (3 tours). |
+| ↳ | **Talisman de Défense** | Buff | ↳ | 10 | Augmente la Défense d’1 allié (3 tours). |
+| ↳ | **Talisman d’Agilité** | Buff | ↳ | 10 | Augmente l’Agilité d’1 allié (3 tours). |
+| **Maléfice** *(Debuff)* | **Maléfice de faiblesse** | Nerf | Lancer tendu | 10 | Réduit la Force d’1 ennemi (2 tours). |
+| ↳ | **Maléfice d’oubli** | Nerf | ↳ | 10 | Réduit l’Intelligence d’1 ennemi (2 tours). |
+| ↳ | **Maléfice de faille** | Nerf | ↳ | 10 | Réduit la Défense d’1 ennemi (2 tours). |
+| ↳ | **Maléfice d’entrave** | Nerf | ↳ | 10 | Réduit l’Agilité d’1 ennemi (2 tours). |
+| **Sablier** *(Timeline)* | **Sablier de stase** | Nerf | Lancer tendu | 5 | Retarde le prochain tour d’1 ennemi de `+1` (repousse aussi un *Focus* sans l’annuler ; non cumulable avant son prochain tour). |
+| **Utilitaire** | **Fumigène** | Utilitaire | Jet au sol | 10 | Permet de fuir un combat ordinaire (sans effet contre les boss). |
 
 **Objets clés**
 

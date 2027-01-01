@@ -8,6 +8,7 @@ import { expect, it } from 'vitest';
 import { setCaptainSwordVisibility } from './DesertScene';
 import { BalaCinematicActing, retargetBalaMotion } from './BalaCinematicActing';
 import { SlashTrail } from './SlashTrail';
+import { fastThrow, FireVial } from './FireVial';
 import { BalaOpeningScene } from './BalaOpeningScene';
 import { BalaWoundActing } from './BalaWoundActing';
 import { BalaWoundCamera } from './BalaWoundCamera';
@@ -41,6 +42,53 @@ async function loadAnimatedRig(name) {
   glb.writeUInt32LE(json.length + padding.length, 12);
   return new GLTFLoader().parseAsync(new Uint8Array(glb).buffer, '');
 }
+
+it.each(['cassim', 'mahdi'])('%s drives FastThrow from the left foot and releases over the braced right leg', async id => {
+  const { scene, animations } = await loadAnimatedRig(id + '-mixamo');
+  const clip = animations.find(c => c.name === 'FastThrow');
+  expect(clip.duration).toBeCloseTo(fastThrow.duration);
+  const mixer = new AnimationMixer(scene);
+  const action = mixer.clipAction(clip).setLoop(LoopOnce, 1).play();
+  action.clampWhenFinished = true;
+  const joint = name => scene.getObjectByName('mixamorig' + name);
+  const position = name => joint(name).getWorldPosition(new Vector3());
+  const world = new Scene();
+  const camera = new PerspectiveCamera();
+  const prop = new FireVial(world);
+  prop.prepare(scene, new Vector3(0, 0, 4));
+  const bottle = world.getObjectByName('FireVial');
+  const poses = [];
+  const rotations = new Map();
+  for (let frame = 0; frame <= 55; frame++) {
+    mixer.setTime(frame / 30);
+    if (frame >= 10 && frame <= 26) {
+      prop.hold(frame / 30);
+      prop.update(frame / 30, camera, false, false);
+      // +Z is the throwing direction. Check the actual grip throughout
+      // the knee lift and stride, including the smallest rig.
+      expect(position('LeftArm').z - bottle.position.z).toBeGreaterThan(.2);
+      expect(position('Spine2').z - bottle.position.z).toBeGreaterThan(.35);
+    }
+    poses.push({ left: position('LeftFoot'), right: position('RightFoot'), hand: position('LeftHand') });
+    for (const name of ['LeftFoot', 'RightFoot', 'LeftLeg', 'RightLeg', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand']) {
+      const rotation = joint(name).quaternion;
+      if (frame) expect(rotation.angleTo(rotations.get(name)), name + ' at ' + frame).toBeLessThan(Math.PI / 3);
+      rotations.set(name, rotation.clone());
+    }
+  }
+  for (const [foot, start, end] of [['left', 9, 25], ['right', 26, 44]]) {
+    for (const pose of poses.slice(start, end + 1)) {
+      expect(pose[foot].distanceTo(poses[start][foot])).toBeLessThan(.005);
+    }
+    expect(poses.at(-1)[foot].distanceTo(poses[0][foot])).toBeLessThan(.005);
+  }
+  expect(poses[17].right.y).toBeGreaterThan(.7);
+  const release = Math.round(fastThrow.release * 30);
+  expect(poses[release].hand.y).toBeGreaterThan(1.35);
+  expect(poses[release].hand.z - poses[release - 2].hand.z).toBeGreaterThan(.4);
+  expect(poses[39].hand.y).toBeLessThan(.95);
+  prop.dispose();
+});
 
 it.each(['cassim', 'mahdi', 'al-ras-leader', 'al-ras-axe'])('transfers the baked quarter turns to %s without doubling yaw', async id => {
   const { scene, animations } = await loadAnimatedRig(id + '-mixamo');

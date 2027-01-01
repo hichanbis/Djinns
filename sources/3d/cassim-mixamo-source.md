@@ -4,6 +4,7 @@ Le [bake Blender](../../scripts/blender/retarget_cassim_mixamo.py) prend le Cass
 
 | Action en jeu | Clip GLB | Prise donneuse | Adaptation |
 |---|---|---|---|
+| Fiole de Feu | `FastThrow` | [Lancer Rokoko](fast-throw.md) | Lancer de la main gauche, calame masqué pendant le geste. |
 | Marche | `PilotWalk` | Action Adventure Pack, `Walking` | 31 intervalles à 30 i/s. Vitesse nominale de 1,518 m/s. Contacts à 0 et 15/31. Appui et dégagement de la semelle au retour du pied. |
 | Course | `PilotRun` | Action Adventure Pack, `Running` | 21 intervalles à 30 i/s. Vitesse nominale de 4,038 m/s. Contacts à 0 et 10/21. Trajectoires des genoux et des chevilles reprises sur le cycle complet. |
 | Cimeterre | `PilotSwordAttack` | Lite Sword and Shield Pack, `Sword And Shield Attack 4` | Coupe main droite avec retour en garde. Bras gauche adapté au calame. Impact à 11/29 sur le marqueur `PilotSwordAttackContact`. |

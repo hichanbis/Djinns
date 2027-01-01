@@ -1,6 +1,6 @@
 import { RoadHUD } from './ui/RoadHUD';
 import { PauseMenu, resetMenuSession } from './ui/PauseMenu';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   advanceBattle,
   chooseBattleCommand,
@@ -199,7 +199,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
     return () => audio.stopVoice();
   }, [audio, line?.voice, sceneStatus, transition]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!battleActive) return;
     sceneRef.current?.updateBattle(displayedBattle, highlightedTarget);
   }, [battleActive, displayedBattle, highlightedTarget]);

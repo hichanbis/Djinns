@@ -1,7 +1,8 @@
-import { AnimationClip, Group, MathUtils, Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { AnimationClip, Group, InstancedMesh, MathUtils, Matrix4, Mesh, Object3D, PerspectiveCamera, PointLight, Scene, Vector3 } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createAmbushBattle } from '../core/battle/ambush';
 import { BalaBattleScene } from './BalaBattleScene';
+import { fastThrow } from './FireVial';
 import { CharacterAnimator } from './animation/CharacterAnimator';
 import type { Actor } from './DesertScene';
 
@@ -206,35 +207,55 @@ it.each([
   scene.dispose();
 });
 
-it('plays the Item animation in place and triggers target recoil for Fiole de Feu', () => {
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+it.each([['cassim', false], ['mahdi', false], ['mahdi', true]] as const)(
+  'synchronizes %s’s left-handed vial across slow frames with reduced motion %s', (actorId, reduced) => {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: reduced }) });
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const onImpact = vi.fn();
   const onComplete = vi.fn();
   const onWeapon = vi.fn();
-  const scene = new BalaBattleScene(new PerspectiveCamera(), new Scene(),
+  const world = new Scene();
+  const scene = new BalaBattleScene(new PerspectiveCamera(), world,
     (actor, x, z) => actor.root.position.set(x, 0, z), { onImpact, onComplete, onWeapon, onFootstep: vi.fn() });
 
-  const itemClip = new AnimationClip('Item', 0.69);
+  const itemClip = new AnimationClip('FastThrow', fastThrow.duration);
   const hitClip = new AnimationClip('Hit', 0.38);
   const cassim = fighter([itemClip]);
   const mahdi = fighter([itemClip]);
   const leader = fighter([hitClip]);
   const guard = fighter([hitClip]);
+  const actor = actorId === 'mahdi' ? mahdi : cassim;
+  const chest = new Group();
+  chest.name = 'mixamorigSpine2';
+  chest.position.y = 1.15;
+  leader.root.add(chest);
+  const calame = new Group();
+  calame.name = 'BattleCalame';
+  cassim.root.add(calame);
+  for (const [part, x] of [['', 0], ['Index1', .04], ['Pinky1', -.04]] as const) {
+    const bone = new Group();
+    bone.name = 'mixamorigLeftHand' + part;
+    bone.position.set(x, 1.4, part ? .75 : .68);
+    actor.root.add(bone);
+  }
   scene.enter(cassim, mahdi, [leader, guard]);
-  const home = mahdi.root.position.clone();
+  const home = actor.root.position.clone();
+  const vial = world.getObjectByName('FireVial')!;
+  const wake = world.getObjectByName('VialWake') as Mesh;
+  const light = world.getObjectByName('VialLight') as PointLight;
+  const burst = world.getObjectByName('VialFlame')!;
+  const splash = world.getObjectByName('VialSplash') as InstancedMesh;
 
-  scene.sync({
+  const resolving = {
     ...createAmbushBattle(),
     phase: 'resolving',
     activeId: null,
     lastAction: {
       sequence: 1,
-      actorId: 'mahdi',
-      commandId: 'ability',
-      abilityId: 'objet_amplifie',
+      actorId,
+      commandId: actorId === 'mahdi' ? 'ability' : 'item',
       itemId: 'fire_vial',
-      amplified: true,
+      amplified: actorId === 'mahdi',
       element: 'fire',
       targetId: 'al-ras-leader',
       kind: 'damage',
@@ -242,22 +263,82 @@ it('plays the Item animation in place and triggers target recoil for Fiole de Fe
       defeated: false,
       blocked: false,
     },
-  }, null);
+  } as const;
+  scene.sync(resolving, null);
 
-  clock.mockReturnValue(200);
+  clock.mockReturnValue(1000);
   scene.update(1 / 60, 720);
-  expect(mahdi.root.position).toEqual(home);
+  expect(actor.animator.state.clip).toBe('FastThrow');
+  expect(actor.root.position).toEqual(home);
+  expect(calame.visible).toBe(actorId !== 'cassim');
+  expect(vial.parent?.visible).toBe(true);
+  const held = vial.position.clone();
+  expect(held.distanceTo(home)).toBeLessThan(1.7);
   expect(onImpact).not.toHaveBeenCalled();
 
-  clock.mockReturnValue(340);
+  clock.mockReturnValue(1200);
   scene.update(1 / 60, 720);
-  expect(mahdi.root.position).toEqual(home);
+  expect(vial.visible).toBe(true);
+  expect(vial.position.x).toBeGreaterThan(held.x + 1);
+  expect(vial.position.x).toBeLessThan(leader.root.position.x);
+  expect(wake.visible).toBe(!reduced);
+  expect(splash.visible).toBe(false);
+  expect(scene.localHeat.strength > 0).toBe(!reduced);
+  if (!reduced) expect(scene.localHeat.tail.x).toBeLessThan(scene.localHeat.head.x);
+  if (!reduced) {
+    const strip = wake.geometry.attributes.position;
+    const head = new Vector3().fromBufferAttribute(strip, 0)
+      .lerp(new Vector3().fromBufferAttribute(strip, strip.count / 2), .5);
+    expect(head.distanceTo(vial.position)).toBeLessThan(.001);
+    expect(strip.getX(strip.count - 1)).toBeLessThan(head.x - 1);
+  }
+  expect(burst.visible).toBe(false);
+  expect(light.position).toEqual(vial.position);
+  expect(onImpact).not.toHaveBeenCalled();
+
+  clock.mockReturnValue(1300);
+  scene.update(1 / 60, 720);
+  expect(actor.root.position).toEqual(home);
+  expect(vial.visible).toBe(false);
+  expect(burst.visible).toBe(true);
+  expect(splash.visible).toBe(true);
+  expect(splash.count).toBeGreaterThan(0);
+  expect(world.getObjectByName('VialFragments')?.visible).toBe(!reduced);
+  expect(light.intensity > 0).toBe(!reduced);
   expect(onImpact).toHaveBeenCalledExactlyOnceWith(1);
-  expect(onWeapon).toHaveBeenCalledWith('hit', 'light');
+  expect(onWeapon).toHaveBeenCalledWith('hit', actorId === 'mahdi' ? 'light' : 'medium');
   expect(leader.animator.action?.getClip().name).toBe('Hit');
 
-  clock.mockReturnValue(700);
+  clock.mockReturnValue(1410);
   scene.update(1 / 60, 720);
+  const fuel = splash.geometry.attributes.fuel;
+  const shapes = () => Array.from({ length: splash.count }, (_, i) => fuel.getZ(i));
+  expect(shapes().includes(1)).toBe(!reduced);
+  expect(wake.visible).toBe(false);
+  if (!reduced) expect(scene.localHeat.tail.y).toBeGreaterThan(scene.localHeat.head.y);
+
+  // During recovery, only the fire on the recoiling chest remains.
+  chest.position.x += .65;
+  clock.mockReturnValue(1730);
+  scene.update(1 / 60, 720);
+  expect([...new Set(shapes())]).toEqual([2]);
+  const pose = new Matrix4();
+  splash.getMatrixAt(0, pose);
+  expect(new Vector3().setFromMatrixPosition(pose).distanceTo(chest.getWorldPosition(new Vector3()))).toBeLessThan(.5);
+
+  clock.mockReturnValue(1900);
+  scene.update(1 / 60, 720);
+  expect(vial.parent?.visible).toBe(false);
+  expect(light.intensity).toBe(0);
+  expect(scene.localHeat.strength).toBe(0);
+  expect(calame.visible).toBe(true);
+  expect(onImpact).toHaveBeenCalledExactlyOnceWith(1);
   expect(onComplete).toHaveBeenCalledExactlyOnceWith(1);
+  const next = { ...resolving, phase: 'command', activeId: 'cassim' } as const;
+  expect(scene.sync(next, null)).toBe('cut');
+  expect(scene.sync(next, 'al-ras-left')).toBeUndefined();
   scene.dispose();
+  expect(world.getObjectByName('FireVial')).toBeUndefined();
+  expect(world.getObjectByName('VialLight')).toBeUndefined();
+  expect(world.getObjectByName('VialSplash')).toBeUndefined();
 });

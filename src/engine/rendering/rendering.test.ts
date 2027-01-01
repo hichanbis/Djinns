@@ -309,6 +309,33 @@ describe('SkinnedOutline', () => {
 });
 
 describe('DjinnsPostPipeline & modelLoader cel conversion', () => {
+  it.each([false, true])('projects local heat into the scene with reduced motion %s', reducedMotion => {
+    const camera = new THREE.PerspectiveCamera(60, 16 / 9, .1, 200);
+    const renderer = Object.assign(createMockRenderer(), { setRenderTarget() {}, render() {} });
+    const localHeat = {
+      head: new THREE.Vector3(0, 0, -4), tail: new THREE.Vector3(-1, 0, -4), radius: .15, strength: 2,
+    };
+    const pipeline = new DjinnsPostPipeline(renderer, new THREE.Scene(), camera, { reducedMotion, localHeat });
+    const pass = pipeline.creaseAoPass;
+    const render = () => pass.render(renderer, pipeline.composer.writeBuffer, pipeline.composer.readBuffer);
+    render();
+    const { uHeat, uHeatTail } = pass.material.uniforms;
+    expect(uHeat.value.w).toBe(reducedMotion ? 0 : 2);
+    if (!reducedMotion) {
+      expect(uHeat.value.x).toBeCloseTo(.5);
+      expect(uHeatTail.value.x).toBeLessThan(uHeat.value.x);
+      const radius = uHeat.value.z;
+      camera.position.z = 4;
+      camera.updateMatrixWorld();
+      render();
+      expect(uHeat.value.z).toBeCloseTo(radius / 2, 5);
+    }
+    localHeat.strength = 0;
+    render();
+    expect(uHeat.value.w).toBe(0);
+    pipeline.dispose();
+  });
+
   it('builds EffectComposer with Float DepthTexture, CreaseAoPass, UnrealBloomPass (threshold 0.92), ColorGrade and OutputPass', () => {
     // Arrange
     const scene = new THREE.Scene();
