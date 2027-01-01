@@ -157,6 +157,7 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
           if (!style || !anchors) return;
           style.setProperty('--battle-actor-x', `${anchors.actor.x.toFixed(2)}%`);
           style.setProperty('--battle-actor-y', `${anchors.actor.y.toFixed(2)}%`);
+          style.setProperty('--battle-actor-unit', `${anchors.actorScale.toFixed(2)}vh`);
           style.setProperty('--battle-chest-x', `${anchors.chest.x.toFixed(2)}%`);
           style.setProperty('--battle-chest-y', `${anchors.chest.y.toFixed(2)}%`);
           style.setProperty('--battle-target-x', `${anchors.target.x.toFixed(2)}%`);

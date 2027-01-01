@@ -61,7 +61,7 @@ it('places both teams in facing rows and restores that formation on retry', () =
   scene.dispose();
 });
 
-it.each([16 / 9, 390 / 844])('anchors the sight to the selected chest at aspect %s', aspect => {
+it.each([16 / 9, 1, 390 / 844])('anchors the sight to the selected chest and reports projected actor scale at aspect %s', aspect => {
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
   const camera = new PerspectiveCamera(50, aspect);
   const onHudAnchors = vi.fn();
@@ -74,11 +74,17 @@ it.each([16 / 9, 390 / 844])('anchors the sight to the selected chest at aspect 
   for (const [id, marked] of [['al-ras-leader', leader], ['al-ras-left', guard], ['cassim', cassim], ['mahdi', mahdi]] as const) {
     scene.sync(command, id);
     for (let frame = 0; frame < 24; frame++) scene.update(1 / 30, 720);
-    const { chest, target } = onHudAnchors.mock.lastCall![0];
+    const { chest, target, actorScale } = onHudAnchors.mock.lastCall![0];
     const expected = marked.root.position.clone().add(new Vector3(0, 1.11, 0)).project(camera);
+    const top = cassim.root.position.clone().add(new Vector3(0, 1.65, 0)).project(camera);
+    const base = cassim.root.position.clone().add(new Vector3(0, 0.65, 0)).project(camera);
+    const expectedScale = MathUtils.clamp(50 * (top.y - base.y), 12, 60);
     expect(chest.x).toBeCloseTo(50 + 50 * expected.x);
     expect(chest.y).toBeCloseTo(50 - 50 * expected.y);
     expect(chest.y).toBeGreaterThan(target.y);
+    expect(actorScale).toBeCloseTo(expectedScale);
+    expect(actorScale).toBeGreaterThan(15);
+    expect(actorScale).toBeLessThan(60);
     expect(Math.abs(expected.x)).toBeLessThan(1);
     expect(Math.abs(expected.y)).toBeLessThan(1);
   }

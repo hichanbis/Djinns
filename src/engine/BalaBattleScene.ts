@@ -83,6 +83,7 @@ export interface BattleHudAnchors {
   actor: HudPoint;
   target: HudPoint;
   chest: HudPoint;
+  actorScale: number;
 }
 
 const sparkCount = 10;
@@ -586,10 +587,13 @@ export class BalaBattleScene {
     const marked = command ? target : attack?.target;
     if (this.events.onHudAnchors && subject && marked) {
       this.camera.updateMatrixWorld();
+      const actorTop = this.projectHudPoint(subject, 0.12);
+      const actorBase = this.projectHudPoint(subject, -0.88);
       this.events.onHudAnchors({
         actor: this.projectHudPoint(subject, -0.39),
         target: this.projectHudPoint(marked, 0.3),
         chest: this.projectHudPoint(marked, -0.42),
+        actorScale: THREE.MathUtils.clamp(actorBase.y - actorTop.y, 12, 60),
       });
     }
   }
