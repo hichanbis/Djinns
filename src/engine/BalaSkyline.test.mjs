@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { Box3, Group, PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
+import { ROAD_STATIC_COLLIDERS } from '../core/exploration/desertColliders';
 import { BalaCinematicProps } from './BalaCinematicProps';
 import { BalaOpeningCamera } from './BalaOpeningCamera';
 import { balaGate, buildBalaSkyline } from './BalaSkyline';
@@ -24,6 +25,33 @@ async function loadRoadGeometry() {
   glb.writeUInt32LE(json.length + padding.length, 12);
   return new GLTFLoader().parseAsync(new Uint8Array(glb).buffer, '');
 }
+
+it('shows the outside of both arch piers from all sides and leaves the road open', async () => {
+  const { scene } = await loadRoadGeometry();
+  const rock = scene.getObjectByName('SandstoneOutcrops');
+  const piers = ROAD_STATIC_COLLIDERS.filter(c => c.kind === 'arch-pier');
+  expect(piers).toHaveLength(2);
+  scene.updateMatrixWorld(true);
+  const ray = new Raycaster();
+  for (const pier of piers) {
+    for (const height of [0.6, 1.6, 2.8]) {
+      const center = new Vector3(pier.x, height, pier.z);
+      for (let i = 0; i < 8; i++) {
+        const angle = i * Math.PI / 4;
+        const direction = new Vector3(Math.cos(angle), 0, Math.sin(angle));
+        // Front faces must be visible before the ray reaches the pier axis.
+        ray.set(center.clone().addScaledVector(direction, -3), direction);
+        ray.far = 3;
+        expect(ray.intersectObject(rock, false).length, `${pier.id} at ${height} m, angle ${angle}`).toBeGreaterThan(0);
+      }
+    }
+  }
+  ray.set(new Vector3(0, 0, piers[0].z), new Vector3(0, 1, 0));
+  ray.far = 12;
+  const [soffit] = ray.intersectObject(rock, false);
+  expect(soffit.distance).toBeGreaterThan(8);
+  expect(soffit.distance).toBeLessThan(9);
+});
 
 it('keeps Bala’s gate in view across both scenes on the exported road', async () => {
   const { scene: road } = await loadRoadGeometry();
@@ -66,6 +94,7 @@ it('keeps Bala’s gate in view across both scenes on the exported road', async 
     scene.updateMatrixWorld(true);
     const shot = framing.update('halt', 0.5, 0.33, 1 / 60, props.mounts, new Group());
     expect(shot).toBe('halte');
+    expect(camera.focus).toBe(0);
     isVisible(camera, wallTop, `halte at ${aspect}`, [road, camp, vista]);
     const west = new Vector3(townBounds.min.x, wallTop.y, balaGate.z).project(camera);
     const east = new Vector3(townBounds.max.x, wallTop.y, balaGate.z).project(camera);
@@ -73,15 +102,22 @@ it('keeps Bala’s gate in view across both scenes on the exported road', async 
     expect(frameWidth).toBeGreaterThan(0.075);
     expect(frameWidth, `halte at ${aspect}`).toBeLessThan(aspect > 1 ? 0.16 : 0.40);
 
+    framing.update('principle', 0, 0, 0, props.mounts, new Group());
+    expect(camera.focus).toBeCloseTo(camera.position.distanceTo(framing.aim));
+    expect(camera.focus).toBeGreaterThan(1);
     expect(framing.update('new-city', 0.9, 0.8, 1 / 60, props.mounts, new Group())).toBe('bala');
+    expect(camera.focus).toBe(0);
     isVisible(camera, wallTop, `Bala dialogue at ${aspect}`, [road, camp, vista]);
 
     const mount = new Group();
     mount.rotation.y = Math.PI;
-    const approach = new BalaWoundCamera(camera, {}, {}, {}, {}, { mount }, true);
+    const approach = new BalaWoundCamera(camera, {}, {}, {}, { purse: new Group(), purseHeading: 0 }, { mount }, true);
+    approach.update('purse', 0, 0, 0);
+    expect(camera.focus).toBeGreaterThan(1);
     for (const [x, z] of [[1.35, -7.55], [0.52, -9.72], [0.46, -14.6]]) {
       mount.position.set(x, groundY(x, z), z);
       expect(approach.update('departure', 1, 0.4, 1 / 60)).toBe('piste-de-bala');
+      expect(camera.focus).toBe(0);
       isVisible(camera, mount.position.clone().add(new Vector3(0, 1.7, 0)), `rider at ${x}, ${z}, ${aspect}`);
     }
 

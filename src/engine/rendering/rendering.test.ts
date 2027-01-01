@@ -94,7 +94,7 @@ describe('DjinnsCelMaterial', () => {
     expect(shader.uniforms.uGaze.value.toArray()).toEqual([0, 0, 0]);
   });
 
-  it('preserves PBR textures and compiles 3-band fwidth toon, chromatic shadow floor, face soften, rim and specular', () => {
+  it('preserves PBR maps, toon lighting, GGX and environment reflections', () => {
     // Arrange
     const albedo = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     const normalMap = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
@@ -135,6 +135,9 @@ describe('DjinnsCelMaterial', () => {
     expect(mockShader.fragmentShader).toContain('uRimIntensity');
     expect(mockShader.fragmentShader).toContain('uFocusRimBoost');
     expect(mockShader.fragmentShader).toContain('uCelRoughnessMap');
+    expect(mockShader.fragmentShader).toContain('F_Schlick');
+    expect(mockShader.fragmentShader).toContain('getIndirectLightRadiance');
+    expect(mockShader.fragmentShader).toContain('reflectedLight.indirectSpecular + focusRim');
     expect(mockShader.fragmentShader).not.toContain('#include <lights_toon_pars_fragment>');
     expect(mockShader.fragmentShader).not.toContain('#include <lights_toon_fragment>');
   });
@@ -336,7 +339,49 @@ describe('DjinnsPostPipeline & modelLoader cel conversion', () => {
     pipeline.dispose();
   });
 
-  it('builds EffectComposer with Float DepthTexture, CreaseAoPass, UnrealBloomPass (threshold 0.92), ColorGrade and OutputPass', () => {
+  it.each([false, true])('shares scene depth and PCF shadows across cuts with reduced motion %s', reducedMotion => {
+    const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 3500);
+    camera.position.set(1, 2, 4);
+    camera.updateMatrixWorld();
+    camera.focus = 1.65;
+    const sun = new THREE.DirectionalLight();
+    sun.position.set(0, 3, 4);
+    sun.shadow.map = new THREE.WebGLRenderTarget(16, 16, { depthTexture: new THREE.DepthTexture(16, 16) });
+    const renderer = Object.assign(createMockRenderer(), {
+      getRenderTarget: () => null, setRenderTarget() {}, render() {},
+    });
+    const pipeline = new DjinnsPostPipeline(renderer, new THREE.Scene(), camera, { sun, reducedMotion });
+    const { composer, colorGradePass, creaseAoPass } = pipeline;
+    const sceneTarget = composer.readBuffer;
+    pipeline.renderPass.render = () => {};
+    pipeline.bloomPass.render = () => {};
+    pipeline.render(1 / 30);
+    expect(composer.readBuffer === sceneTarget).toBe(true);
+    expect(colorGradePass.renderToScreen).toBe(true);
+    expect(colorGradePass.uniforms.tDepth.value === sceneTarget.depthTexture).toBe(true);
+    expect(colorGradePass.uniforms.uFocus.value).toBe(reducedMotion ? 0 : 1.65);
+    const uniforms = creaseAoPass.material.uniforms;
+    expect(uniforms.tSunDepth.value === sun.shadow.map.depthTexture).toBe(true);
+    expect(uniforms.uViewToShadow.value.equals(camera.matrixWorld)).toBe(true);
+    expect(uniforms.uSunView.value.y).toBeCloseTo(.6);
+    expect(uniforms.uMirageStrength.value).toBe(reducedMotion ? 0 : 1);
+    expect(uniforms.uTime.value).toBeCloseTo(reducedMotion ? 0 : 1 / 30);
+    expect(creaseAoPass.material.fragmentShader).toContain('base.rgb = distantSand(base.rgb, pc)');
+    expect(uniforms.uViewToWorld.value).toBe(camera.matrixWorld);
+    camera.focus = 0;
+    camera.position.set(2, 3, 1);
+    camera.updateMatrixWorld();
+    pipeline.setSize(800, 600, 1.5);
+    pipeline.render(0);
+    expect(colorGradePass.uniforms.uFocus.value).toBe(0);
+    expect(colorGradePass.uniforms.uTexelSize.value.x).toBeCloseTo(1 / 1200, 7);
+    expect(uniforms.uViewToShadow.value.equals(camera.matrixWorld)).toBe(true);
+    expect(composer.readBuffer === sceneTarget).toBe(true);
+    pipeline.dispose();
+    sun.dispose();
+  });
+
+  it('multisamples only desktop geometry and combines the lens, grade and output transform', () => {
     // Arrange
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(51, 16 / 9, 0.1, 3500);
@@ -351,15 +396,25 @@ describe('DjinnsPostPipeline & modelLoader cel conversion', () => {
     // Assert
     expect(desktop.samples).toBe(4);
     expect(mobile.samples).toBe(0);
-    expect(desktop.composer.renderTarget1.depthTexture).toBeInstanceOf(THREE.DepthTexture);
-    expect(desktop.composer.renderTarget1.depthTexture?.type).toBe(THREE.FloatType);
-    expect(desktop.composer.passes).toHaveLength(5);
+    expect(desktop.composer.readBuffer.depthTexture).toBeInstanceOf(THREE.DepthTexture);
+    expect(desktop.composer.readBuffer.depthTexture?.type).toBe(THREE.FloatType);
+    expect(desktop.composer.writeBuffer.depthTexture).toBeNull();
+    expect(desktop.composer.writeBuffer.depthBuffer).toBe(false);
+    expect(desktop.composer.writeBuffer.samples).toBe(0);
+    expect(desktop.composer.readBuffer.samples).toBe(4);
+    expect(mobile.composer.readBuffer.samples).toBe(0);
+    expect(desktop.composer.passes).toHaveLength(4);
+    expect(desktop.colorGradePass.material.fragmentShader).toContain('#include <tonemapping_fragment>');
+    expect(desktop.colorGradePass.material.defines.LENS_SAMPLES).toBeGreaterThan(Number(mobile.colorGradePass.material.defines.LENS_SAMPLES));
     expect(desktop.creaseAoPass).toBeInstanceOf(DjinnsCreaseAoPass);
     expect(desktop.bloomPass.threshold).toBeCloseTo(0.92, 5);
     expect(desktop.creaseAoPass.material.fragmentShader).toContain('SAMPLE_COUNT = 8');
     expect(mobile.creaseAoPass.material.fragmentShader).toContain('SAMPLE_COUNT = 4');
     expect(desktop.creaseAoPass.material.uniforms.uMirageStrength.value).toBeCloseTo(1.0, 5);
-    expect(desktop.creaseAoPass.material.fragmentShader).toContain('uMirageStrength');
+    expect(desktop.creaseAoPass.material.defines.HORIZON_SAMPLES).toBeGreaterThan(
+      Number(mobile.creaseAoPass.material.defines.HORIZON_SAMPLES),
+    );
+    expect(mobile.creaseAoPass.material.defines.HORIZON_SAMPLES).toBeGreaterThan(0);
     expect(desktop.creaseAoPass.material.fragmentShader).toContain('uMirageHazeColor');
 
     desktop.dispose();

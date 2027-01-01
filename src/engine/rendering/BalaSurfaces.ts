@@ -49,6 +49,14 @@ const cliff = /* glsl */ `
   vec3 iron = mix(vec3(1.15, 0.69, 0.55), vec3(1.42, 1.01, 0.80), bed);
   vec3 pigment = mix(rock.color * 1.42, stone.color * 0.73, 0.36 + dust * 0.37);
   diffuseColor.rgb *= pigment * iron;
+
+  // Occluded base and warm reflected sand light on the lower cliff faces.
+  vec2 groundUV = p.xz / vec2(32., 64.) + .5;
+  float atlas = 1. - smoothstep(.44, .5, max(abs(groundUV.x - .5), abs(groundUV.y - .5)));
+  float clearance = p.y - (texture2D(groundOcclusion, groundUV).g * 16. - 1.);
+  float foot = atlas * (1. - smoothstep(-.05, .52, clearance));
+  diffuseColor.rgb *= mix(vec3(1.), vec3(.51, .42, .39), foot);
+  float rebound = atlas * (1. - smoothstep(.25, 3.8, clearance)) * (1. - dust) * (1. - foot);
   vec3 relief = rock.slope * 0.57 + stone.slope * 0.36;
   float grain = mix(rock.roughness, stone.roughness, 0.36);
 `;
@@ -57,7 +65,7 @@ const sand = /* glsl */ `
   vec2 p = vBalaPosition.xz;
   vec2 uvAO = p / vec2(32.,64.) + 0.5;
   float contact = texture2D(groundOcclusion, uvAO).r;
-  contact = mix(contact, 1., smoothstep(0.46, 0.5, max(abs(uvAO.x - 0.5), abs(uvAO.y - 0.5))));
+  contact = mix(contact, 1., smoothstep(0.40, 0.45, max(abs(uvAO.x - 0.5), abs(uvAO.y - 0.5))));
   diffuseColor.rgb *= mix(vec3(0.26, 0.16, 0.13), vec3(1.), contact);
   vec2 patchUv = mat2(0.8, 0.6, -0.6, 0.8) * p * 0.43;
   vec3 pebbles = texture2D(baseColorScan, p * 0.22).rgb;
@@ -73,7 +81,7 @@ const sand = /* glsl */ `
   float grain = mix(fineN.b, coarseN.b, gravel);
 `;
 
-export function terrainMaterial(name: Terrain, original: THREE.MeshStandardMaterial, base: Layer, detail: Layer, groundOcclusion?: THREE.Texture) {
+export function terrainMaterial(name: Terrain, original: THREE.MeshStandardMaterial, base: Layer, detail: Layer, groundOcclusion: THREE.Texture) {
   const ground = name === 'BalaDesertGround';
   const mat = new THREE.MeshStandardMaterial({
     name, vertexColors: original.vertexColors, roughness: 1,
@@ -97,6 +105,8 @@ export function terrainMaterial(name: Terrain, original: THREE.MeshStandardMater
       vBalaNormal = transformDirectionByInverseViewMatrix(transformedNormal, viewMatrix);`);
     shader.fragmentShader = sampling + shader.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + (ground ? sand : cliff))
+      .replace('#include <lights_fragment_end>', ground ? '#include <lights_fragment_end>' : `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.14, .078, .036) * rebound;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(grain, 0.55, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -112,7 +122,7 @@ export async function applyBalaSurfaces(root: THREE.Group): Promise<void> {
   const ground = root.getObjectByName('WalkableGround');
   const rock = root.getObjectByName('SandstoneOutcrops');
   if (!(ground instanceof THREE.Mesh && rock instanceof THREE.Mesh)) return;
-  const talus = bakeTalus(ground.geometry);
+  const talus = bakeTalus(ground.geometry, rock.geometry);
   root.traverse(mesh => {
     if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshStandardMaterial)) return;
     const original = mesh.material;

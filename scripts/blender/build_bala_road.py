@@ -1,4 +1,4 @@
-"""Export the v3 Road to Bala canyon environment (120 m, 3 zones, packed 1024px textures).
+"""Export the v4 Road to Bala canyon environment (120 m, 3 zones, packed 1024px textures).
 
 Coordinate convention:
   - Blender +Y runs toward Bala and exports as Three.js -Z.
@@ -499,8 +499,10 @@ def append_canyon_arch(vertices: list, faces: list, colors: list, y_center: floa
         arch_thick = 1.65 - 0.58 * math.sin(ang)
         arch_depth = 1.75 - 0.35 * math.sin(ang)
 
+        # The angle decreases from pi to zero. The tangent rises at the west
+        # pier and descends at the east one, keeping every ring facing outward.
         tx = math.sin(ang) * 6.6
-        tz = math.cos(ang) * 9.8
+        tz = -math.cos(ang) * 9.8
         t_len = max(1e-5, math.hypot(tx, tz))
         # Normal perpendicular to arch spine in X-Z plane
         nx, nz = -tz / t_len, tx / t_len

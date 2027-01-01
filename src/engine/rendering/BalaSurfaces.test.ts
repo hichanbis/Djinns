@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { bakeTalus } from './BalaTalus';
 import { applyBalaSurfaces } from './BalaSurfaces';
 
 afterEach(() => vi.restoreAllMocks());
@@ -15,6 +16,25 @@ function landscape() {
   root.add(ground, rock);
   return { root, ground, rock };
 }
+
+it('bakes local sky occlusion and ground elevation but ignores the arch overhead', () => {
+  const ground = new THREE.PlaneGeometry(32, 64).rotateX(-Math.PI / 2).translate(0, 1, 0);
+  const rock = new THREE.BoxGeometry(1, 1, 1).translate(0, 1, 0);
+  const sample = (mesh: THREE.BufferGeometry) => {
+    const { map, geometry } = bakeTalus(ground, mesh);
+    const { data, width, height } = map.image;
+    if (!data) throw new Error('Missing ground atlas');
+    const index = 2 * ((height / 2) * width + width / 2 + 10);
+    expect(map.format).toBe(THREE.RGFormat);
+    expect(data[index + 1] / 255 * 16 - 1).toBeCloseTo(1, 1);
+    geometry.dispose();
+    map.dispose();
+    return data[index];
+  };
+  const contact = sample(rock);
+  expect(contact).toBeLessThan(200);
+  expect(sample(rock.translate(0, 5, 0))).toBe(255);
+});
 
 it('keeps the path UVs, projects two CC0 layers per material and bakes the loose stones off the collision mesh', async () => {
   const load = vi.spyOn(THREE.TextureLoader.prototype, 'loadAsync').mockImplementation(async () => new THREE.Texture());
@@ -37,7 +57,7 @@ it('keeps the path UVs, projects two CC0 layers per material and bakes the loose
     expect(shader.uniforms.detailSurfaceScan.value.colorSpace).toBe(THREE.NoColorSpace);
     expect(shader.fragmentShader).toContain(mesh === ground ? 'vec3 pebbles' : 'Surface rock');
     expect(shader.fragmentShader).toContain('roughnessFactor = clamp(grain');
-    expect(shader.uniforms.groundOcclusion.value.image.data.some((v: number) => v < 200)).toBe(true);
+    expect(shader.uniforms.groundOcclusion.value.image.data.some((v: number, i: number) => i % 2 === 0 && v < 200)).toBe(true);
   }
 });
 

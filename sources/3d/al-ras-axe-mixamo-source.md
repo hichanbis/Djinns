@@ -6,6 +6,14 @@ La prise `standing melee attack downward.fbx` du *Pro Melee Axe Pack* remplace `
 
 Le [GLB du jeu](../../public/models/al-ras-axe-mixamo.glb) expose `AlRasWeapon` et `AttackContact`, utilisés par la [scène de combat](../../src/engine/BalaBattleScene.ts). Le [fichier Blender éditable](al-ras-axe-mixamo.blend) contient la peau, l’arme et les actions transférées.
 
+## Visage et réplique à cheval
+
+Les lèvres utilisent `mouth_talk` et `mouth_round`. Leur bord suit la tête avec l’arcade dentaire `DentalArch`. Les deux replis internes sont distingués par leur profondeur. Pour régénérer uniquement le visage du sbire à partir du fichier éditable actuel, la commande suivante réécrit le `.blend` et le `.glb` du projet.
+
+```powershell
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/blender/update_facial_shapekeys.py -- --axe-only
+```
+
 ## Refaire l’export dans le dossier temporaire
 
 ```powershell

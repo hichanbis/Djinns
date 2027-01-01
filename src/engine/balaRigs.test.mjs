@@ -771,8 +771,7 @@ it.each(['cassim-mixamo', 'mahdi-mixamo', 'al-ras-leader-mixamo', 'al-ras-axe-mi
     expect(Object.keys(mainMesh.morphTargetDictionary ?? {})).toEqual(
       expect.arrayContaining(['blink', 'mouth_talk', 'expr_serious', 'expr_pain', 'expr_smile']),
     );
-    if (name === 'al-ras-axe-mixamo') return;
-    expect(scene.getObjectByName('DentalArch')).toBeDefined();
+    expect(scene.getObjectByName('DentalArch')?.parent).toBe(mainMesh.skeleton.getBoneByName('mixamorigHead'));
     expect(scene.getObjectByName('MouthOverlay')).toBeUndefined();
     const position = mainMesh.geometry.getAttribute('position');
     const morph = key => mainMesh.geometry.morphAttributes.position[mainMesh.morphTargetDictionary[key]];
@@ -789,6 +788,17 @@ it.each(['cassim-mixamo', 'mahdi-mixamo', 'al-ras-leader-mixamo', 'al-ras-axe-mi
       expect(jaw).toBeGreaterThan(0.008);
       expect(rounding).toBeGreaterThan(0.002);
       expect(brow).toBeGreaterThan(0.001);
+    }
+    if (name === 'al-ras-axe-mixamo') {
+      // The rider looks back over his shoulder. Neck influence here separates
+      // the front of the lips from the teeth, which follow only the head.
+      const { skinIndex, skinWeight } = mainMesh.geometry.attributes;
+      const head = scene.getObjectByName('DentalArch').parent;
+      for (let i = 0; i < position.count; i++) {
+        if (morph('mouth_round').getZ(i) <= .002) continue;
+        expect(mainMesh.skeleton.bones[skinIndex.getX(i)] === head).toBe(true);
+        expect(skinWeight.getX(i)).toBeCloseTo(1, 5);
+      }
     }
     if (name === 'mahdi-mixamo') {
       expect(scene.getObjectByName('MahdiEyes').morphTargetDictionary.blink).toBeDefined();

@@ -1,4 +1,4 @@
-"""Re-bake pinch-free facial shape keys, attach curved cel-shaded MouthOverlay on all 4 rigs,
+"""Re-bake pinch-free facial shape keys, recess the dental arch on all 4 rigs,
 and calm Cassim's Idle animation (removing frantic head scanning + relaxed hand-near-hip pose).
 
 Run with Blender 5.3:
@@ -9,17 +9,15 @@ Run with Blender 5.3:
 """
 from __future__ import annotations
 
-import math
 import sys
 from pathlib import Path
 import bpy
-from mathutils import Euler, Matrix, Quaternion, Vector
+from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from djinns_rig_pipeline import (
-    FACE_PROFILES,
     LIP_PROFILES,
     MIXAMO_DIR,
     PoseSample,
@@ -44,102 +42,36 @@ CHARACTERS = (
 )
 
 
-def attach_mouth_overlay(rig: bpy.types.Object, body: bpy.types.Object, char_id: str) -> bpy.types.Object:
-    """Attach a curved anime/JRPG MouthOverlay mesh flush on the lip surface, parented to Head."""
-    # Remove any prior MouthOverlay cleanly
+def attach_dental_arch(rig: bpy.types.Object, char_id: str) -> bpy.types.Object:
+    """The sculpted lips occlude a fixed, curved dental arch parented to the head."""
     for obj in list(bpy.data.objects):
         if obj.name.startswith(("MouthOverlay", "DentalArch")):
             bpy.data.objects.remove(obj, do_unlink=True)
 
-    fp = FACE_PROFILES[char_id]
-    # Switch armature to REST pose briefly so raycast hits the exact unposed lip surface
-    # matching rig.data.bones.
-    prev_pose_pos = rig.data.pose_position
-    rig.data.pose_position = "REST"
-    bpy.context.view_layer.update()
-    inv_mat = body.matrix_world.inverted()
-    ray_orig = inv_mat @ Vector((0.0, -0.60, fp.mouth_z))
-    ray_dir = (inv_mat.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
-    hit, loc, _norm, _idx = body.ray_cast(ray_orig, ray_dir)
-    rig.data.pose_position = prev_pose_pos
-    bpy.context.view_layer.update()
-    if hit:
-        front_y = (body.matrix_world @ loc).y
-    else:
-        lip_verts = [
-            v.co for v in body.data.vertices
-            if abs(v.co.x) < 0.016 and abs(v.co.z - fp.mouth_z) < 0.012 and v.co.y < fp.mouth_back_y + 0.01
-        ]
-        front_y = min(co.y for co in lip_verts) if lip_verts else fp.mouth_back_y - 0.025
-
-    # Build a smooth, natural anime D-shaped mouth opening (wider, flat-ish top lip, curved bottom)
-    rx = fp.mouth_rx * 0.66
-    rz = fp.mouth_rz * 0.54
-    curve_depth = 0.0022
-    segs = 20
-
-    mesh = bpy.data.meshes.new("DentalArchMesh" if char_id in LIP_PROFILES else "MouthOverlayMesh")
-    verts = [(0.0, -0.0005, 0.0)]
-    for i in range(segs):
-        ang = 2.0 * math.pi * i / segs
-        vx = rx * math.cos(ang)
-        s = math.sin(ang)
-        # Slightly flatter upper lip, fuller lower lip (classic anime speech mouth)
-        vz = rz * (s * 0.65 if s > 0 else s * 1.15)
-        vy = curve_depth * (vx / rx) ** 2 - 0.0005
-        verts.append((vx, vy, vz))
-
-    # Add subtle upper-teeth arc inside top third of the mouth
-    teeth_start = len(verts)
-    teeth_segs = 8
-    for i in range(teeth_segs + 1):
-        u = -0.78 + 1.56 * (i / teeth_segs)
-        vx = rx * u
-        vy = curve_depth * (vx / rx) ** 2 - 0.0009
-        vz_top = rz * math.sqrt(max(0.0, 1.0 - u * u)) * 0.60
-        vz_bot = vz_top - rz * 0.30
-        verts.append((vx, vy, vz_top))
-        verts.append((vx, vy, vz_bot))
-
-    faces = []
-    mat_indices = []
-    for i in range(segs):
-        a = 1 + i
-        b = 1 + ((i + 1) % segs)
-        faces.append((0, a, b))
-        mat_indices.append(0)
-    for i in range(teeth_segs):
-        t0 = teeth_start + i * 2
-        b0 = t0 + 1
-        t1 = t0 + 2
-        b1 = t0 + 3
-        faces.append((t0, b0, b1, t1))
-        mat_indices.append(1)
-
-    if char_id in LIP_PROFILES:
-        # Fixed, recessed upper teeth and oral cavity. The actual lips occlude
-        # these surfaces as the jaw closes, including in profile.
-        centre, rise, depth, width = LIP_PROFILES[char_id]
-        verts, faces, mat_indices = [], [], []
-        for material, half_width, top, bottom in ((0, width * 0.84, 0.003, -0.010),
-                                                   (1, width * 0.65, 0.002, -0.0018)):
-            for step in range(17):
-                x = half_width * (step / 8 - 1)
-                u = abs(x) / width
-                y = 0.015 * u * u + (0.0045 if material == 0 else 0.0012)
-                # Cassim has a shallow oral fold. Keep the teeth between its
-                # inner wall and the lip edge, curving back toward the corners.
-                if char_id == "cassim":
-                    y = 0.017 * u * u + (-0.0007 if material == 0 else -0.0022)
-                offset = rise * u + 0.001 * u * u
-                n = len(verts)
-                recess = 0.008 if material == 0 else 0.0006
-                if char_id == "cassim" and material == 0:
-                    recess = 0.005
-                verts.extend([(x, y, top + offset), (x, y + recess, bottom + offset)])
-                if step:
-                    faces.append((n - 2, n - 1, n + 1, n))
-                    mat_indices.append(material)
+    mesh = bpy.data.meshes.new("DentalArchMesh")
+    centre, rise, depth, width = LIP_PROFILES[char_id]
+    verts, faces, mat_indices = [], [], []
+    for material, half_width, top, bottom in ((0, width * 0.84, 0.003, -0.010),
+                                               (1, width * 0.65, 0.002, -0.0018)):
+        for step in range(17):
+            x = half_width * (step / 8 - 1)
+            u = abs(x) / width
+            y = 0.015 * u * u + (0.0045 if material == 0 else 0.0012)
+            # Cassim has a shallow oral fold. Keep the teeth between its
+            # inner wall and the lip edge, curving back toward the corners.
+            if char_id == "cassim":
+                y = 0.017 * u * u + (-0.0007 if material == 0 else -0.0022)
+            if char_id == "axe":
+                y = 0.013 * u * u + (0.003 if material == 0 else 0.0015)
+            offset = rise * u + 0.001 * u * u
+            n = len(verts)
+            recess = 0.008 if material == 0 else 0.0006
+            if char_id == "cassim" and material == 0:
+                recess = 0.005
+            verts.extend([(x, y, top + offset), (x, y + recess, bottom + offset)])
+            if step:
+                faces.append((n - 2, n - 1, n + 1, n))
+                mat_indices.append(material)
 
     mesh.from_pydata(verts, [], faces)
     mesh.update()
@@ -163,18 +95,14 @@ def attach_mouth_overlay(rig: bpy.types.Object, body: bpy.types.Object, char_id:
     for poly, mi in zip(mesh.polygons, mat_indices):
         poly.material_index = mi
 
-    obj = bpy.data.objects.new("MouthOverlay", mesh)
+    obj = bpy.data.objects.new("DentalArch", mesh)
     bpy.context.scene.collection.objects.link(obj)
 
     head_bone = rig.data.bones.get("mixamorig:Head") or rig.data.bones.get("mixamorigHead")
     if head_bone is None:
         raise RuntimeError(f"Missing Head bone on {char_id}")
 
-    # Place 2.6 mm cleanly in front of the rest-mesh raycast lip surface.
-    world_pos = Vector((0.0, front_y - 0.0026, fp.mouth_z))
-    if char_id in LIP_PROFILES:
-        obj.name = "DentalArch"
-        world_pos = Vector((0, -depth, centre))
+    world_pos = Vector((0, -depth, centre))
     obj.parent = rig
     obj.parent_type = "BONE"
     obj.parent_bone = head_bone.name
@@ -182,10 +110,6 @@ def attach_mouth_overlay(rig: bpy.types.Object, body: bpy.types.Object, char_id:
     bone_tail_world = rig.matrix_world @ Matrix.Translation(head_bone.tail_local) @ head_bone.matrix_local.to_3x3().to_4x4()
     obj.matrix_parent_inverse = bone_tail_world.inverted()
     obj.location = world_pos
-    # Start closed/hidden at rest; FacialAnimation scales it open smoothly during speech.
-    if char_id not in LIP_PROFILES:
-        obj.scale = (0.001, 0.001, 0.001)
-    print(f"  Attached MouthOverlay at world=({world_pos.x:.4f}, {world_pos.y:.4f}, {world_pos.z:.4f})")
     return obj
 
 
@@ -216,7 +140,7 @@ def replace_cassim_idle_with_mixamo(rig: bpy.types.Object, body: bpy.types.Objec
 def main() -> None:
     models_dir = ROOT / "public" / "models"
     for char_id, blend_name, glb_name in CHARACTERS:
-        if "--faces-only" in sys.argv and char_id not in LIP_PROFILES:
+        if "--axe-only" in sys.argv and char_id != "axe":
             continue
         if "--heroes-only" in sys.argv and char_id not in ("cassim", "mahdi"):
             continue
@@ -248,7 +172,7 @@ def main() -> None:
                 centre = 1.4234 - (abs(x) - 0.0348) * 0.045
                 point.co.z = centre - 0.002 + 0.04 * (z - centre)
                 point.co.y += 0.003
-        mouth_obj = attach_mouth_overlay(rig, body, char_id)
+        mouth_obj = attach_dental_arch(rig, char_id)
         if char_id == "cassim" and "--faces-only" not in sys.argv:
             replace_cassim_idle_with_mixamo(rig, body)
 

@@ -7,10 +7,11 @@ const width = 512;
 const height = width * 2;
 const density = width / 32;
 
-export function bakeTalus(ground: THREE.BufferGeometry) {
-  const pos = ground.getAttribute('position');
-  const indices = ground.index!;
-  const elevations = new Float32Array(width * height).fill(NaN);
+// Road meshes are exported in world space. Project each triangle onto the
+// existing ground atlas, without adding any geometry to the playable surface.
+function rasterize(geometry: THREE.BufferGeometry, visit: (pixel: number, y: number) => void) {
+  const pos = geometry.getAttribute('position');
+  const indices = geometry.index!;
   const x = (i: number) => (pos.getX(i) + 16) * density;
   const z = (i: number) => (pos.getZ(i) + 32) * density;
   // Rasterize the actual triangles once instead of raycasting every pebble.
@@ -26,13 +27,58 @@ export function bakeTalus(ground: THREE.BufferGeometry) {
         const u = ((i - ax) * (cz - az) - (j - az) * (cx - ax)) / det;
         const v = ((j - az) * (bx - ax) - (i - ax) * (bz - az)) / det;
         if (u >= -1e-5 && v >= -1e-5 && u + v <= 1.00001) {
-          elevations[j * width + i] = (1 - u - v) * pos.getY(a) + u * pos.getY(b) + v * pos.getY(c);
+          visit(j * width + i, (1 - u - v) * pos.getY(a) + u * pos.getY(b) + v * pos.getY(c));
         }
       }
     }
   }
+}
 
+// Estimate the fraction of sky blocked by nearby rock in eight directions.
+// Ignore overhead spans of the arch. Their direct shadow is already in the PCF map.
+function rockOcclusion(rocks: THREE.BufferGeometry, ground: Float32Array, occlusion: Uint8Array) {
+  const relief = new Float32Array(ground.length);
+  rasterize(rocks, (index, y) => {
+    const rise = y - ground[index];
+    if (rise > 0 && rise < 2.5) relief[index] = Math.max(relief[index], rise);
+  });
+
+  // Cosine-weighted loss for a horizon at angle a is sin(a)^2.
+  const directions = [1, width, width + 1, width - 1, -1, -width, -width - 1, 1 - width];
+  const distances = [1, 3, 7, 14, 26];
+  const margin = distances[distances.length - 1];
+  for (let z = margin; z < height - margin; z++) {
+    for (let x = margin; x < width - margin; x++) {
+      const i = z * width + x;
+      let blocked = 0;
+      for (let k = 0; k < directions.length; k++) {
+        let slope = 0;
+        for (let s = 0; s < distances.length; s++) {
+          const step = distances[s];
+          slope = Math.max(slope, relief[i + directions[k] * step] / step);
+        }
+        const squared = slope * slope * density * density * (k % 4 < 2 ? 1 : 0.5);
+        blocked += squared / (1 + squared);
+      }
+      occlusion[i] *= 1 - Math.min(1, blocked * 0.18);
+    }
+  }
+
+  // Soften the eight sampled directions before adding the smaller pebble marks.
+  for (const stride of [1, width]) {
+    const source = occlusion.slice();
+    for (let i = 2 * stride; i < source.length - 2 * stride; i++) {
+      occlusion[i] = (source[i - 2 * stride] + 4 * source[i - stride] + 6 * source[i]
+        + 4 * source[i + stride] + source[i + 2 * stride]) / 16;
+    }
+  }
+}
+
+export function bakeTalus(ground: THREE.BufferGeometry, rocks: THREE.BufferGeometry) {
+  const elevations = new Float32Array(width * height).fill(NaN);
+  rasterize(ground, (index, y) => { elevations[index] = y; });
   const occlusion = new Uint8Array(width * height).fill(255);
+  rockOcclusion(rocks, elevations, occlusion);
   function shade(px: number, pz: number, rx: number, rz: number, strength: number) {
     const u = (px + 16) * density, v = (pz + 32) * density;
     const dx = rx * density, dz = rz * density;
@@ -88,7 +134,13 @@ export function bakeTalus(ground: THREE.BufferGeometry) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
-  const map = new THREE.DataTexture(occlusion, width, height, THREE.RedFormat);
+  // G encodes the terrain height from -1 to 15 m for the stone/sand junction.
+  const pixels = new Uint8Array(occlusion.length * 2);
+  for (let i = 0; i < occlusion.length; i++) {
+    pixels[i * 2] = occlusion[i];
+    pixels[i * 2 + 1] = THREE.MathUtils.clamp(Math.round((elevations[i] + 1) * 255 / 16), 0, 255);
+  }
+  const map = new THREE.DataTexture(pixels, width, height, THREE.RGFormat);
   map.minFilter = map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   return { geometry, map };

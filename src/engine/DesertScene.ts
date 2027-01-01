@@ -124,8 +124,10 @@ export class DesertScene {
     private events: SceneEvents,
     private phase: ScenePhase,
   ) {
-    this.scene.fog = new THREE.FogExp2(0xf3d2bc, 0.0095);
+    // Long-range aerial perspective beyond the sunlit dust volume.
+    this.scene.fog = new THREE.FogExp2(0xe4c3b0, 0.006);
     this.camera = new THREE.PerspectiveCamera(51, 1, 0.1, 3500);
+    this.camera.focus = 0;
     this.camera.position.set(0, 2.85, 6.4);
     this.battleScene = new BalaBattleScene(
       this.camera,
@@ -140,21 +142,24 @@ export class DesertScene {
       },
     );
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    // Only the scene target needs MSAA. The canvas receives a fullscreen triangle.
+    this.renderer = new THREE.WebGLRenderer({ antialias: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.compactRendering ? 1.5 : 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.container.appendChild(this.renderer.domElement);
+    const sun = this.setupLights();
     this.postPipeline = new DjinnsPostPipeline(this.renderer, this.scene, this.camera, {
+      sun,
+      mirageStrength: 0.32,
       localHeat: this.battleScene.localHeat,
       compactRendering: this.compactRendering,
       reducedMotion: this.reduceMotion,
     });
 
-    this.setupLights();
-    this.addSky();
+    this.addSky(sun);
     this.handleResize();
     void this.loadAssets();
     void this.loadAmbushActors();
@@ -164,12 +169,12 @@ export class DesertScene {
     this.animate();
   }
 
-  private setupLights(): void {
+  private setupLights(): THREE.DirectionalLight {
     // Warm-lavender sky hemisphere fill + terracotta sand bounce avoids greenish shadow tint on dunes.
-    this.scene.add(new THREE.HemisphereLight(0xb6d6ff, 0xe59a75, 1.48));
+    this.scene.add(new THREE.HemisphereLight(0xa6c8ff, 0xffb779, 1.32));
 
-    const sun = new THREE.DirectionalLight(0xffe3bd, 2.83);
-    sun.position.set(10, 25, 7);
+    const sun = new THREE.DirectionalLight(0xffe4bd, 3.65);
+    sun.position.set(12, 24, 6);
     sun.target.position.set(0, 0, -8);
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(this.compactRendering ? 2048 : 4096);
@@ -178,24 +183,26 @@ export class DesertScene {
     sun.shadow.camera.top = 34;
     sun.shadow.camera.bottom = -34;
     sun.shadow.camera.far = 88;
-    sun.shadow.radius = 2.4;
+    sun.shadow.radius = 1.65;
     sun.shadow.bias = -0.00012;
-    sun.shadow.normalBias = 0.014;
+    sun.shadow.normalBias = 0.009;
     this.scene.add(sun, sun.target);
 
-    const skyCounterFill = new THREE.DirectionalLight(0xb3cafe, 0.48);
+    const skyCounterFill = new THREE.DirectionalLight(0xb8ceff, 0.42);
     skyCounterFill.position.set(-12, 8, -14);
     this.scene.add(skyCounterFill);
+    return sun;
   }
 
-  private addSky(): void {
+  private addSky(sun: THREE.DirectionalLight): void {
     const material = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
       uniforms: {
         zenith: { value: new THREE.Color(0x184f9d) },
-        midSky: { value: new THREE.Color(0x62b5f0) },
+        sunDir: { value: sun.position.clone().sub(sun.target.position).normalize() },
+        midSky: { value: new THREE.Color(0x429ee8) },
         horizon: { value: new THREE.Color(0xffdcad) },
         haze: { value: new THREE.Color(0xffe9ba) },
         cloudTint: { value: new THREE.Color(0xf5ecd9) },
@@ -209,6 +216,7 @@ export class DesertScene {
       `,
       fragmentShader: `
         uniform vec3 zenith;
+        uniform vec3 sunDir;
         uniform vec3 midSky;
         uniform vec3 horizon;
         uniform vec3 haze;
@@ -232,7 +240,6 @@ export class DesertScene {
           skyColor = mix(skyColor, zenith, upperBlend);
 
           // Warm solar scattering band toward the eastern desert sun
-          vec3 sunDir = normalize(vec3(10.0, 25.0, 15.0));
           float sunDot = max(dot(direction, sunDir), 0.0);
           float sunHalo = pow(sunDot, 5.0) * 0.42 + pow(sunDot, 28.0) * 0.26;
           float horizonBand = (1.0 - smoothstep(0.0, 0.28, max(y, 0.0))) * 0.32;
@@ -246,12 +253,13 @@ export class DesertScene {
           vec3 shade = mix(vec3(0.52, 0.63, 0.78), cloudTint, smoothstep(0.50, 0.78, mass));
           skyColor = mix(skyColor, shade, cloud * 0.86);
 
-          // Keep linear sky peak strictly below the 0.92 selective HDR bloom threshold
+          // Keep the sky outside the solar disk below the 0.92 selective HDR bloom threshold
           float peak = max(skyColor.r, max(skyColor.g, skyColor.b));
           if (peak > 0.84) {
             skyColor *= 0.84 / peak;
           }
 
+          skyColor += vec3(1., .86, .61) * (pow(sunDot, 480.) * .45 + 5. * smoothstep(.99982, .99996, sunDot));
           gl_FragColor = vec4(skyColor, 1.0);
           #include <colorspace_fragment>
         }
@@ -266,7 +274,7 @@ export class DesertScene {
 
   private async loadAssets(): Promise<void> {
     const [environment, cassim, mahdi] = await Promise.allSettled([
-      loadEnvironment('./models/bala-road.glb?v=3'),
+      loadEnvironment('./models/bala-road.glb?v=4'),
       loadCelModel('./models/cassim-mixamo.glb?v=10'),
       loadCelModel('./models/mahdi-mixamo.glb?v=8'),
     ]);
@@ -321,7 +329,7 @@ export class DesertScene {
   private async loadAmbushActors(): Promise<void> {
     const [captain, henchman, camel] = await Promise.allSettled([
       loadCelModel('./models/al-ras-leader-mixamo.glb?v=12'),
-      loadCelModel('./models/al-ras-axe-mixamo.glb?v=7'),
+      loadCelModel('./models/al-ras-axe-mixamo.glb?v=8'),
       loadCelModel('./models/bala-camel.glb?v=4'),
     ]);
 
@@ -515,6 +523,7 @@ export class DesertScene {
     }
 
     if (this.phase === 'cinematic') {
+      this.camera.focus = 0;
       delete this.container.dataset.shot;
       this.opening?.leave();
       if (this.cassim && this.mahdi) {

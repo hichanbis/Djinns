@@ -543,12 +543,7 @@ class FaceProfile:
     brow_rz: float
     brow_max_z: float
     mouth_z: float
-    mouth_rx: float
-    mouth_rz: float
-    mouth_back_y: float
     jaw_min_z: float
-    serious_corner_dz: float
-    pain_corner_dz: float
 
 
 FACE_PROFILES: dict[str, FaceProfile] = {
@@ -556,29 +551,29 @@ FACE_PROFILES: dict[str, FaceProfile] = {
         eye_x=0.033, eye_z=1.526, eye_rx=0.022, eye_rz=0.015,
         eye_max_front_y=-0.147, eye_back_y=-0.095, lid_drop=0.0092, lid_fwd=-0.0016,
         brow_x=0.032, brow_z=1.544, brow_rx=0.025, brow_rz=0.012, brow_max_z=1.555,
-        mouth_z=1.465, mouth_rx=0.027, mouth_rz=0.015, mouth_back_y=-0.105,
-        jaw_min_z=1.425, serious_corner_dz=-0.0026, pain_corner_dz=-0.0046,
+        mouth_z=1.465,
+        jaw_min_z=1.425,
     ),
     "mahdi": FaceProfile(
         eye_x=0.0348, eye_z=1.4234, eye_rx=0.021, eye_rz=0.014,
         eye_max_front_y=-0.0865, eye_back_y=-0.052, lid_drop=0.0088, lid_fwd=-0.0022,
         brow_x=0.034, brow_z=1.441, brow_rx=0.024, brow_rz=0.011, brow_max_z=1.456,
-        mouth_z=1.366, mouth_rx=0.027, mouth_rz=0.015, mouth_back_y=-0.062,
-        jaw_min_z=1.325, serious_corner_dz=-0.0052, pain_corner_dz=-0.0074,
+        mouth_z=1.366,
+        jaw_min_z=1.325,
     ),
     "leader": FaceProfile(
         eye_x=0.034, eye_z=1.688, eye_rx=0.022, eye_rz=0.015,
         eye_max_front_y=-0.198, eye_back_y=-0.145, lid_drop=0.0092, lid_fwd=-0.0018,
         brow_x=0.034, brow_z=1.704, brow_rx=0.025, brow_rz=0.011, brow_max_z=1.715,
-        mouth_z=1.613, mouth_rx=0.028, mouth_rz=0.016, mouth_back_y=-0.155,
-        jaw_min_z=1.560, serious_corner_dz=-0.0028, pain_corner_dz=-0.0048,
+        mouth_z=1.613,
+        jaw_min_z=1.560,
     ),
     "axe": FaceProfile(
         eye_x=0.033, eye_z=1.666, eye_rx=0.022, eye_rz=0.015,
         eye_max_front_y=-0.178, eye_back_y=-0.115, lid_drop=0.0090, lid_fwd=-0.0016,
         brow_x=0.033, brow_z=1.683, brow_rx=0.025, brow_rz=0.011, brow_max_z=1.696,
-        mouth_z=1.596, mouth_rx=0.027, mouth_rz=0.015, mouth_back_y=-0.125,
-        jaw_min_z=1.545, serious_corner_dz=-0.0026, pain_corner_dz=-0.0046,
+        mouth_z=1.596,
+        jaw_min_z=1.545,
     ),
 }
 
@@ -638,7 +633,27 @@ LIP_PROFILES = {
     "mahdi": (1.3620, 0.0030, 0.087, 0.026),
     "cassim": (1.4654, 0.0016, 0.136, 0.024),
     "leader": (1.6180, 0.0000, 0.188, 0.026),
+    "axe": (1.5913, -0.0007, 0.155, 0.026),
 }
+
+
+def anchor_axe_lips(body):
+    """Keep the lips rigid with the teeth when the rider turns to look back."""
+    head = body.vertex_groups[mixamo("Head")]
+    neck = body.vertex_groups[mixamo("Neck")]
+    centre, _, depth, _ = LIP_PROFILES["axe"]
+    for v in body.data.vertices:
+        x, y, z = v.co
+        radius = max(abs(x), abs(z - centre) * 1.5, abs(y + depth))
+        if radius >= 0.065:
+            continue
+        # Cap rather than accumulate so regenerating an edited rig is idempotent.
+        limit = 0.18 * smoothstep(0.030, 0.065, radius)
+        weights = {g.group: g.weight for g in v.groups}
+        excess = weights.get(neck.index, 0) - limit
+        if excess > 1e-6 and head.index in weights:
+            neck.add([v.index], limit, 'REPLACE')
+            head.add([v.index], weights[head.index] + excess, 'REPLACE')
 
 
 def sculpt_lips(body, keys, character_id):
@@ -658,6 +673,14 @@ def sculpt_lips(body, keys, character_id):
         aperture = 1 - smoothstep(0.10, 1.04, u)
         corner = lip * smoothstep(0.02, 1.13, u) * (1 - smoothstep(1.12, 1.85, u))
         lower = 1 - smoothstep(-0.00032, 0.00032, h)
+        if character_id == "axe" and u < 0.8 and abs(h) < 0.004:
+            # Both inner folds curl past the lip line. Separate the two
+            # layers by depth so the upper fold doesn't stretch over the teeth.
+            inset = y + 0.156 - 0.013 * u * u
+            if 0.002 < inset < 0.005:
+                lower = 0.0
+            elif 0.005 <= inset < 0.012:
+                lower = 1.0
         jaw = lower * front * (1 - smoothstep(0.010, 0.050, -h)) * (1 - smoothstep(0.3, 1.8, u))
         opening = 0.0016 * lip * aperture * (1 - lower) - 0.006 * jaw - 0.006 * lower * lip * aperture
         keys["mouth_talk"].data[i].co += Vector((0, 0.0015 * jaw, opening))
@@ -711,7 +734,6 @@ def add_facial_shape_keys(body: bpy.types.Object, character_id: str) -> None:
         x, y, z = p.x, p.y, p.z
         ax = abs(x)
         # Smooth lateral factor passing through 0 at the midline (prevents lip/brow pinch creases).
-        x_mouth = x / max(0.008, fp.mouth_rx)
         x_brow = x / max(0.012, fp.brow_x)
 
         if fp.eye_max_front_y - 0.003 < y < fp.eye_back_y + 0.003 and z < fp.brow_max_z + 0.002:
@@ -743,30 +765,9 @@ def add_facial_shape_keys(body: bpy.types.Object, character_id: str) -> None:
                 keys["expr_pain"].data[idx].co += Vector((-x_brow * 0.0032 * bf * inner, -0.0010 * bf, pain_dz))
                 keys["expr_smile"].data[idx].co += Vector((0.0, -0.0004 * bf, 0.0026 * bf))
 
-        if character_id not in LIP_PROFILES and y < fp.mouth_back_y + 0.004 and fp.jaw_min_z - 0.004 <= z <= fp.mouth_z + fp.mouth_rz * 1.35:
-            dx_m = ax / (fp.mouth_rx * 1.12)
-            dz_m = (z - fp.mouth_z) / (fp.mouth_rz * 1.15)
-            r2_m = dx_m * dx_m + dz_m * dz_m
-
-            # Smooth, gentle chin/jaw drop with zero midline pinch or lip seam split.
-            if z <= fp.mouth_z + 0.001 and ax <= fp.mouth_rx * 1.45:
-                lat_w = 1.0 - smoothstep(fp.mouth_rx * 0.25, fp.mouth_rx * 1.45, ax)
-                jaw_w = lat_w * smoothstep(fp.jaw_min_z - 0.004, fp.mouth_z - 0.012, z) * (1.0 - smoothstep(fp.mouth_z - 0.006, fp.mouth_z + 0.001, z))
-                if jaw_w > 1e-4:
-                    keys["mouth_talk"].data[idx].co += Vector((0.0, 0.0, -0.0048 * jaw_w))
-            if r2_m < 1.0:
-                mf = (1.0 - r2_m) ** 1.25
-                corner = smoothstep(fp.mouth_rx * 0.25, fp.mouth_rx * 0.92, ax) * mf
-                center = (1.0 - smoothstep(0.0, fp.mouth_rx * 0.58, ax)) * mf
-                lip_press = -0.0012 * center if z > fp.mouth_z else 0.0010 * center
-                keys["expr_serious"].data[idx].co += Vector((-x_mouth * 0.0010 * corner, 0.0003 * corner, fp.serious_corner_dz * 1.35 * corner + lip_press))
-                wince_part = 0.0016 * center if z > fp.mouth_z else -0.0024 * center
-                keys["expr_pain"].data[idx].co += Vector((x_mouth * 0.0014 * corner, 0.0004 * corner, fp.pain_corner_dz * 1.65 * corner + wince_part))
-                keys["expr_smile"].data[idx].co += Vector((x_mouth * 0.0032 * corner, -0.0004 * corner, 0.0062 * corner))
-
-    if character_id in LIP_PROFILES:
-        sculpt_lips(body, keys, character_id)
-
+    if character_id == "axe":
+        anchor_axe_lips(body)
+    sculpt_lips(body, keys, character_id)
     body.data.update()
 
 

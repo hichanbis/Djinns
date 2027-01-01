@@ -218,6 +218,7 @@ export class BalaWoundCamera {
     if (beat === 'departure' || beat === 'title-card' || beat === 'purse' || beat === 'taunt') camera.position.copy(this.lens);
     else camera.position.lerp(this.lens, blend);
     camera.lookAt(this.aim);
+    camera.focus = focalLength ? camera.position.distanceTo(this.aim) : 0;
     if (camera.fov !== this.fov) {
       camera.fov = this.fov;
       camera.updateProjectionMatrix();

@@ -18,7 +18,7 @@ export function buildBalaSkyline(): THREE.Group {
   town.position.copy(balaGate);
   town.position.z -= gateOffset * townDepthScale;
 
-  // Cel-friendly contrasted masonry & dome palette matching the Bala storyboards
+  // Mute the masonry toward a shared shadow tone behind the sunlit sand.
   const stone = new THREE.Color(0xc99c6e);
   const ochre = new THREE.Color(0xab7b52);
   const lime = new THREE.Color(0xdec096);
@@ -27,7 +27,7 @@ export function buildBalaSkyline(): THREE.Group {
   const domeCopper = new THREE.Color(0x4f8e88);
   const shade = new THREE.Color(0x523e4b);
   const palmGreen = new THREE.Color(0x5b7648);
-  const haze = new THREE.Color(0xe6cba2);
+  const haze = new THREE.Color(0xa18b84);
 
   const groups = new Map<number, THREE.BufferGeometry[]>();
   const add = (geometry: THREE.BufferGeometry, color: THREE.Color, x: number, y: number, z: number) => {
@@ -130,7 +130,7 @@ export function buildBalaSkyline(): THREE.Group {
     const stitched = mergeGeometries(geometries);
     geometries.forEach((geometry) => geometry.dispose());
     if (!stitched) throw new Error('Impossible de fusionner la géométrie des remparts de Bala');
-    const color = new THREE.Color(tint).lerp(haze, 0.56);
+    const color = new THREE.Color(tint).lerp(haze, 0.42);
     // At 2 km distance the local exponential fog would hide the entire city.
     // Softened aerial-haze DjinnsCelMaterial pairs with the post-process desert mirage shimmer.
     town.add(new THREE.Mesh(

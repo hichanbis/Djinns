@@ -22,7 +22,6 @@ export function articulation(text: string, progress: number) {
 
 export class FacialAnimation {
   private readonly faces: Mesh[] = [];
-  private readonly mouthOverlay: Object3D | null;
   private mouthOpen = 0;
   private clock = 0;
   expression: Expression = 'neutral';
@@ -46,12 +45,6 @@ export class FacialAnimation {
   }
 
   constructor(root: Object3D, private readonly blinkOffset: number) {
-    this.mouthOverlay = root.getObjectByName('MouthOverlay') ?? null;
-    if (this.mouthOverlay) {
-      this.mouthOverlay.visible = false;
-      this.mouthOverlay.scale.set(0.001, 0.001, 0.001);
-      this.mouthOverlay.frustumCulled = false;
-    }
     root.traverse(node => {
       if (node instanceof Mesh && node.morphTargetDictionary && node.morphTargetInfluences && !node.userData.isCelOutline) {
         this.faces.push(node);
@@ -72,19 +65,6 @@ export class FacialAnimation {
     const targetMouth = this.speech?.open ?? restMouth;
     this.rounding = MathUtils.damp(this.rounding, this.speech?.round ?? 0, 30, dt);
     this.mouthOpen = MathUtils.damp(this.mouthOpen, targetMouth, 32, dt);
-
-    if (this.mouthOverlay) {
-      if (this.mouthOpen > 0.01) {
-        this.mouthOverlay.visible = true;
-        // Vary width subtly between rounded ("oh/oo") and open ("ah/eh") syllables.
-        const vowelShape = (0.90 - 0.24 * this.rounding) * MathUtils.smoothstep(this.mouthOpen, 0, 0.16);
-        const openScale = this.mouthOpen;
-        this.mouthOverlay.scale.set(vowelShape, openScale, 1);
-      } else {
-        this.mouthOverlay.visible = false;
-        this.mouthOverlay.scale.set(0.001, 0.001, 0.001);
-      }
-    }
 
     for (const mesh of this.faces) {
       const dict = mesh.morphTargetDictionary!;
@@ -122,10 +102,6 @@ export class FacialAnimation {
     this.clock = 0;
     this.wince = 0;
     this.intensity = 1;
-    if (this.mouthOverlay) {
-      this.mouthOverlay.visible = false;
-      this.mouthOverlay.scale.set(0.001, 0.001, 0.001);
-    }
     for (const mesh of this.faces) {
       for (const key of ['blink', 'mouth_talk', 'mouth_round', ...expressions.map(name => 'expr_' + name)]) {
         const index = mesh.morphTargetDictionary![key];

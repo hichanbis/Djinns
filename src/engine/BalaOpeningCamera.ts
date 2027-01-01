@@ -105,6 +105,7 @@ export class BalaOpeningCamera {
     this.camera.position.copy(this.position);
     this.aim.copy(this.target);
     this.camera.lookAt(this.aim);
+    this.camera.focus = shot.focalLength ? this.position.distanceTo(this.aim) : 0;
 
     const portraitFov = key === 'halte' ? 19 : key === 'bala' ? 12 : 7;
     const fov = shot.focalLength

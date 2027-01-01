@@ -102,25 +102,40 @@ void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryP
 		reflectedLight.directDiffuse += directLight.color * RECIPROCAL_PI * uRimColor * ( rimBand * lightAlign * faceAtten * uRimIntensity );
 	}
 
-	// Crisp toon specular driven by roughness & metalness
-	float gloss = saturate( 1.0 - material.roughness );
-	if ( gloss > 0.22 && nl > 0.0 ) {
-		vec3 halfVec = normalize( directLight.direction + geometryViewDir );
-		float ndoth = max( dot( geometryNormal, halfVec ), 0.0 );
-		float specExp = mix( 18.0, 96.0, gloss * gloss );
-		float specRaw = pow( ndoth, specExp );
-		float specFw = clamp( fwidth( specRaw ) * 1.25, 0.015, 0.12 );
-		float specBand = smoothstep( 0.52 - specFw, 0.52 + specFw, specRaw ) * smoothstep( -0.05, 0.15, nl );
-		vec3 specTint = mix( vec3( 1.0 ), material.diffuseColor, material.metalness * 0.72 );
-		float specStrength = mix( 0.035, 0.42, gloss * gloss ) * ( 1.0 + material.metalness * 0.65 );
-		reflectedLight.directSpecular += directLight.color * RECIPROCAL_PI * specTint * ( specBand * specStrength );
-	}
+	// GGX distribution and height-correlated Smith visibility. Retain the
+	// graphic highlight edge on polished metal without pinpricks on fabric.
+	float gloss = 1. - material.roughness;
+	float nv = saturate(dot(geometryNormal, geometryViewDir));
+	vec3 halfDir = normalize(directLight.direction + geometryViewDir);
+	float nh = saturate(dot(geometryNormal, halfDir));
+	float a2 = pow4(max(material.roughness, .24));
+	float distribution = RECIPROCAL_PI * a2 / pow2(1. + (a2 - 1.) * nh * nh);
+	float nlPos = saturate(nl);
+	float gv = nlPos * sqrt(a2 + (1. - a2) * nv * nv);
+	float gl = nv * sqrt(a2 + (1. - a2) * nlPos * nlPos);
+	float visibility = .5 / max(gv + gl, .0001);
+	vec3 f0 = mix(vec3(.04), material.diffuseColor, material.metalness);
+	vec3 fresnel = F_Schlick(f0, 1., saturate(dot(geometryViewDir, halfDir)));
+	float lobe = distribution * visibility * nlPos;
+	float glint = smoothstep(.5, .85, lobe) * material.metalness;
+	vec3 specular = fresnel * (lobe * .68 + glint * .30);
+	specular *= smoothstep(.08, .55, gloss) * (1. - .75 * material.faceMask);
+	reflectedLight.directSpecular += directLight.color * specular / (1. + specular);
 
 }
 
 void RE_IndirectDiffuse_Toon( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in ToonMaterial material, inout ReflectedLight reflectedLight ) {
 
 	reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+
+	// Reflect the scene's sky and sand hemispheres even on the shaded side.
+	vec3 reflected = reflect(-geometryViewDir, geometryNormal);
+	vec3 radiance = getIndirectLightRadiance(reflected, geometryNormal, material.roughness);
+	float nv = saturate(dot(geometryNormal, geometryViewDir));
+	vec3 f0 = mix(vec3(.04), material.diffuseColor, material.metalness);
+	vec3 fresnel = F_Schlick(f0, 1. - material.roughness, nv);
+	reflectedLight.indirectSpecular += radiance * fresnel * (1. - material.roughness * .7)
+		* (.1 + 1.32 * material.metalness);
 
 }
 
@@ -165,7 +180,8 @@ const TOON_MATERIAL_INIT_REPLACEMENT = /* glsl */`
 
 const OUTGOING_LIGHT_TARGET = 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;';
 const OUTGOING_LIGHT_REPLACEMENT = /* glsl */`
-	vec3 baseDiffuseLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+	vec3 baseDiffuseLight = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse)
+		* (1. - .75 * material.metalness);
 	vec3 albedoFloor = max( diffuseColor.rgb, vec3( 0.048, 0.038, 0.044 ) );
 	vec3 minChromaticShadow = albedoFloor * uShadowTint * uShadowFloor;
 	baseDiffuseLight = max( baseDiffuseLight, minChromaticShadow );
@@ -190,14 +206,14 @@ const OUTGOING_LIGHT_REPLACEMENT = /* glsl */`
 		focusRim = uRimColor * ( fBand * uFocusRimBoost * 1.35 );
 	}
 
-	vec3 outgoingLight = baseDiffuseLight + reflectedLight.directSpecular + focusRim + totalEmissiveRadiance;
+	vec3 outgoingLight = baseDiffuseLight + reflectedLight.directSpecular + reflectedLight.indirectSpecular + focusRim + totalEmissiveRadiance;
 `;
 
 /**
  * Modern JRPG cel-shading material (SMT V / Persona 5 inspired) built on MeshToonMaterial.
  * Preserves Three.js skinning, morphTargets, normalMap, shadowMap, vertexColors and fog,
  * while adding derivative anti-aliased painted shadow shapes, chromatic shadow floor, facial normal
- * softening, roughness-driven toon specular, and directional / Focus Fresnel rim lighting.
+ * softening, roughness-driven GGX highlights, and directional / Focus Fresnel rim lighting.
  */
 export class DjinnsCelMaterial extends THREE.MeshToonMaterial {
   public readonly isDjinnsCelMaterial = true;
