@@ -189,7 +189,7 @@ L’aptitude innée **Objet amplifié** de Mahdi réutilise le même type d’an
 | ↳ | **Maléfice d’oubli** | Nerf | ↳ | 10 | Réduit l’Intelligence d’1 ennemi (2 tours). |
 | ↳ | **Maléfice de faille** | Nerf | ↳ | 10 | Réduit la Défense d’1 ennemi (2 tours). |
 | ↳ | **Maléfice d’entrave** | Nerf | ↳ | 10 | Réduit l’Agilité d’1 ennemi (2 tours). |
-| **Sablier** *(Timeline)* | **Sablier de stase** | Nerf | Lancer tendu | 5 | Retarde le prochain tour d’1 ennemi de `+1` (repousse aussi un *Focus* sans l’annuler ; non cumulable avant son prochain tour). |
+| **Sablier** *(Timeline)* | **Sablier de stase** | Nerf | Lancer tendu | 5 | Retarde le prochain tour d’1 ennemi de `+2` (repousse aussi un *Focus* sans l’annuler ; non cumulable avant son prochain tour). |
 | **Utilitaire** | **Fumigène** | Utilitaire | Jet au sol | 10 | Permet de fuir un combat ordinaire (sans effet contre les boss). |
 
 **Objets clés**

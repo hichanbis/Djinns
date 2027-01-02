@@ -335,7 +335,7 @@ describe('L’embuscade sur la route de Bala', () => {
     expect(defeated.combatants.find(({ id }) => id === 'mahdi')?.mp).toBe(27);
   });
 
-  it('delays an enemy by +1 turn with Sablier de stase, prevents stacking until their next turn, and disallows Mahdi amplification', () => {
+  it('delays an enemy by +2 turns with Sablier de stase, prevents stacking until their next turn, and disallows Mahdi amplification', () => {
     const battle = createAmbushBattle();
 
     // Not amplifiable by Mahdi's Objet amplifié (GDD §2.7: discrete timeline delay)
@@ -345,9 +345,9 @@ describe('L’embuscade sur la route de Bala', () => {
       itemId: 'stasis_hourglass',
     })).toBe(battle);
 
-    // Preview shows al-ras-leader pushed behind al-ras-left (+1 slot)
+    // Preview shows al-ras-leader pushed behind al-ras-left AND Mahdi's next turn (+2 slots)
     const preview = previewBattleCommand(battle, 'item', { itemId: 'stasis_hourglass' }, 'al-ras-leader');
-    expect(preview.slice(0, 4).map(({ id }) => id)).toEqual(['cassim', 'al-ras-left', 'al-ras-leader', 'mahdi']);
+    expect(preview.slice(0, 4).map(({ id }) => id)).toEqual(['cassim', 'al-ras-left', 'mahdi', 'al-ras-leader']);
 
     // Execute Sablier de stase on al-ras-leader
     let next = advanceBattle(chooseBattleCommand(battle, 'item', 'al-ras-leader', { itemId: 'stasis_hourglass' }));
@@ -358,29 +358,59 @@ describe('L’embuscade sur la route de Bala', () => {
       itemId: 'stasis_hourglass',
       targetId: 'al-ras-leader',
       kind: 'delay',
-      amount: 1,
+      amount: 2,
     });
-    expect(getBattleTimeline(next).map(({ id }) => id)).toEqual(['cassim', 'al-ras-left', 'al-ras-leader', 'mahdi']);
+    expect(getBattleTimeline(next).map(({ id }) => id)).toEqual(['cassim', 'al-ras-left', 'mahdi', 'al-ras-leader']);
 
     // Non-stackable before al-ras-leader's next turn; only al-ras-left remains a valid stasis target
     expect(next.activeId).toBe('cassim');
     expect(getBattleTargets(next, 'item', { itemId: 'stasis_hourglass' }).map(({ id }) => id)).toEqual(['al-ras-left']);
     expect(chooseBattleCommand(next, 'item', 'al-ras-leader', { itemId: 'stasis_hourglass' })).toBe(next);
 
-    // After Cassim guards, al-ras-left acts BEFORE al-ras-leader, then al-ras-leader acts and clears stasisDelayed
+    // Cassim, al-ras-left, and Mahdi all act BEFORE al-ras-leader, then al-ras-leader acts and clears stasisDelayed
     next = advanceBattle(chooseBattleCommand(next, 'defend'));
     expect(next.lastAction?.actorId).toBe('cassim');
     next = advanceBattle(next);
     expect(next.lastAction?.actorId).toBe('al-ras-left');
+    expect(next.activeId).toBe('mahdi');
+    expect(getBattleTargets(next, 'item', { itemId: 'stasis_hourglass' }).map(({ id }) => id)).toEqual(['al-ras-left']);
+    next = advanceBattle(chooseBattleCommand(next, 'defend'));
+    expect(next.lastAction?.actorId).toBe('mahdi');
     next = advanceBattle(next);
     expect(next.lastAction?.actorId).toBe('al-ras-leader');
     expect(next.combatants.find(({ id }) => id === 'al-ras-leader')?.stasisDelayed).toBe(false);
-    expect(next.activeId).toBe('mahdi');
+    expect(next.activeId).toBe('cassim');
     expect(getBattleTargets(next, 'item', { itemId: 'stasis_hourglass' }).map(({ id }) => id))
       .toEqual(['al-ras-leader', 'al-ras-left']);
   });
 
-  it('pushes back an enemy Focus by +1 turn without cancelling it', () => {
+  it('gives two consecutive turns in a 1v1 duel before the enemy acts after Sablier de stase (+2)', () => {
+    const battle = duel(60);
+    const preview = previewBattleCommand(battle, 'item', { itemId: 'stasis_hourglass' }, 'al-ras-leader');
+    expect(preview.slice(0, 3).map(({ id }) => id)).toEqual(['cassim', 'cassim', 'al-ras-leader']);
+
+    let next = advanceBattle(chooseBattleCommand(battle, 'item', 'al-ras-leader', { itemId: 'stasis_hourglass' }));
+    expect(next.activeId).toBe('cassim');
+    expect(getBattleTargets(next, 'item', { itemId: 'stasis_hourglass' })).toEqual([]);
+
+    // First consecutive turn
+    next = advanceBattle(chooseBattleCommand(next, 'defend'));
+    expect(next.lastAction?.actorId).toBe('cassim');
+    expect(next.activeId).toBe('cassim');
+
+    // Second consecutive turn
+    next = advanceBattle(chooseBattleCommand(next, 'defend'));
+    expect(next.lastAction?.actorId).toBe('cassim');
+
+    // Enemy finally acts and becomes eligible for stasis again
+    next = advanceBattle(next);
+    expect(next.lastAction?.actorId).toBe('al-ras-leader');
+    expect(next.combatants.find(({ id }) => id === 'al-ras-leader')?.stasisDelayed).toBe(false);
+    expect(next.activeId).toBe('cassim');
+    expect(getBattleTargets(next, 'item', { itemId: 'stasis_hourglass' }).map(({ id }) => id)).toEqual(['al-ras-leader']);
+  });
+
+  it('pushes back an enemy Focus by +2 turns without cancelling it', () => {
     const base = createAmbushBattle();
     const withEnemyFocus: AmbushBattleState = {
       ...base,
@@ -399,12 +429,13 @@ describe('L’embuscade sur la route de Bala', () => {
     expect(afterStasis.lastAction).toMatchObject({
       itemId: 'stasis_hourglass',
       kind: 'delay',
+      amount: 2,
       delayedFocus: true,
     });
     expect(afterStasis.combatants.find(({ id }) => id === 'al-ras-leader')).toMatchObject({
       isFocused: true,
       stasisDelayed: true,
-      pendingAction: { commandId: 'ability', targetId: 'cassim', remainingTurns: 1 },
+      pendingAction: { commandId: 'ability', targetId: 'cassim', remainingTurns: 2 },
     });
   });
 

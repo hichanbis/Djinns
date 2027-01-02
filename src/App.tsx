@@ -8,6 +8,14 @@ import {
   type BattleCommandId,
   type BattleCommandSelection,
 } from './core/battle/ambush';
+import {
+  advanceBattleTutorialDialogue,
+  createBattleTutorial,
+  isBattleTutorialDialogue,
+  notifyBattleTutorialCommand,
+  notifyBattleTutorialTargetCycled,
+  syncBattleTutorialWithBattle,
+} from './core/battle/tutorial';
 import { advanceOpening, getOpeningLine, startOpening, type StartMode } from './core/exploration/opening';
 import { DesertScene, type SceneStatus } from './engine/DesertScene';
 import { GameAudio } from './platform/audio';
@@ -94,7 +102,10 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading');
   const [transition, setTransition] = useState<BattleTransition | null>(null);
   const inputMode = useInputMode();
-  const [battle, setBattle] = useState(createRandomAmbushBattle);
+  const [battle, setBattle] = useState(() => (
+    mode === 'story' ? createAmbushBattle() : createRandomAmbushBattle()
+  ));
+  const [tutorial, setTutorial] = useState(() => createBattleTutorial(mode === 'story'));
   const [impactedSequence, setImpactedSequence] = useState(0);
   const [presentedSequence, setPresentedSequence] = useState(0);
   const [highlightedTarget, setHighlightedTarget] = useState<string | null>(null);
@@ -116,9 +127,17 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
   const battleActive = opening.phase === 'battle' && sceneStatus === 'ready';
   const action = battle.lastAction;
   const playingAction = action !== null && presentedSequence < action.sequence;
+  const effectiveTutorial = useMemo(
+    () => (battleActive ? syncBattleTutorialWithBattle(tutorial, battle, playingAction) : tutorial),
+    [battle, battleActive, playingAction, tutorial],
+  );
+  const inTutorialDialogue = battleActive && isBattleTutorialDialogue(effectiveTutorial);
   const displayedBattle = useMemo(() => (
     playingAction ? { ...battle, phase: 'resolving' as const, activeId: null } : battle
   ), [battle, playingAction]);
+  const sceneBattle = useMemo(() => (
+    inTutorialDialogue ? { ...displayedBattle, phase: 'resolving' as const, activeId: null } : displayedBattle
+  ), [displayedBattle, inTutorialDialogue]);
   const hudBattle = useMemo(() => {
     if (!playingAction) return { ...displayedBattle, lastAction: null };
     if (!action || impactedSequence >= action.sequence) return displayedBattle;
@@ -200,16 +219,20 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
     return () => audio.stopVoice();
   }, [audio, line?.voice, sceneStatus, transition]);
 
+  useEffect(() => {
+    if (effectiveTutorial !== tutorial) setTutorial(effectiveTutorial);
+  }, [effectiveTutorial, tutorial]);
+
   useLayoutEffect(() => {
     if (!battleActive) return;
-    sceneRef.current?.updateBattle(displayedBattle, highlightedTarget);
-  }, [battleActive, displayedBattle, highlightedTarget]);
+    sceneRef.current?.updateBattle(sceneBattle, inTutorialDialogue ? null : highlightedTarget);
+  }, [battleActive, highlightedTarget, inTutorialDialogue, sceneBattle]);
 
   useEffect(() => {
-    if (!battleActive || transition || playingAction || battle.phase !== 'resolving') return;
+    if (!battleActive || transition || playingAction || inTutorialDialogue || battle.phase !== 'resolving') return;
     const timer = window.setTimeout(() => setBattle(advanceBattle), BATTLE_STEP_MS);
     return () => window.clearTimeout(timer);
-  }, [battleActive, battle, playingAction, transition]);
+  }, [battleActive, battle, inTutorialDialogue, playingAction, transition]);
 
   const switchUnderSmoke = useCallback(() => {
     if (transition === 'leave') {
@@ -220,7 +243,10 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
       advance({ type: 'cinematic-beat-finished', beat: 'battle-transition' });
       return;
     }
-    setBattle(createRandomAmbushBattle());
+    setBattle(mode === 'story' ? createAmbushBattle() : createRandomAmbushBattle());
+    setTutorial((current) => (mode === 'story' && current.step !== 'complete'
+      ? createBattleTutorial(true)
+      : current));
     setImpactedSequence(0);
     setPresentedSequence(0);
     setHighlightedTarget(null);
@@ -229,10 +255,27 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
   const finishTransition = useCallback(() => setTransition(null), []);
 
   function chooseCommand(commandId: BattleCommandId, targetId?: string, selection?: BattleCommandSelection) {
-    if (!battleActive || transition || playingAction) return;
+    if (!battleActive || transition || playingAction || inTutorialDialogue) return;
     setHighlightedTarget(null);
+    setTutorial((current) => notifyBattleTutorialCommand(
+      syncBattleTutorialWithBattle(current, battle, playingAction),
+      commandId,
+      selection,
+    ));
     setBattle((state) => chooseBattleCommand(state, commandId, targetId, selection));
   }
+
+  const advanceTutorial = useCallback(() => {
+    setTutorial((current) => advanceBattleTutorialDialogue(
+      syncBattleTutorialWithBattle(current, battle, playingAction),
+    ));
+  }, [battle, playingAction]);
+
+  const handleTutorialTargetCycled = useCallback(() => {
+    setTutorial((current) => notifyBattleTutorialTargetCycled(
+      syncBattleTutorialWithBattle(current, battle, playingAction),
+    ));
+  }, [battle, playingAction]);
 
   return (
     <main className="game-viewport" ref={viewportRef} aria-label="Route de Bala"
@@ -259,6 +302,9 @@ function OpeningGame({ mode, audio, muted, onToggleSound, onReplay, onExitToTitl
         <BattleHUD
           battle={hudBattle}
           preparing={action && impactedSequence < action.sequence ? action : null}
+          tutorial={effectiveTutorial}
+          onAdvanceTutorial={advanceTutorial}
+          onTutorialTargetCycled={handleTutorialTargetCycled}
           onChooseCommand={chooseCommand}
           onRetry={() => setTransition('retry')}
           onContinue={() => setTransition('leave')}

@@ -71,7 +71,45 @@ Gameplay bref: cassim doit rejoindre la halte où sont mahdi et les chameaux. Il
 
 Transition en combat.
 
-*Combat tutoriel face aux deux hommes d’Al Ras. Cassim enseigne à Mahdi les rudiments du Focus Time Battle: des attaques simples, des objets et de la timeline.*
+*Combat tutoriel face aux deux hommes d’Al Ras. Cassim enseigne à Mahdi les rudiments du Focus Time Battle (timeline, attaques simples, aptitudes en Focus, objets immédiats et garde) en alternant dialogue sobre et tours guidés.*
+
+*Étape 1 — Début du 1er tour de Mahdi (Timeline & Attaque immédiate, délai 0). Phase dialogue (HUD masqué, frise en haut à gauche mise en surbrillance) :*
+
+- **Cassim (calme, concentré, pédagogique) :** « Surveille la frise en haut, Mahdi. Elle indique l'ordre des tours, et tu es le plus rapide. »  
+- **Cassim (ferme, direct) :** « Une attaque simple part tout de suite, sans délai. Choisis ta cible et frappe en premier. »
+
+*Phase action guidée : La seule action possible est le changement de cible via gauche ou droite. Bandeau de rappel : « Choisis ta cible via \[Touche flèche gauche\] ou \[Touche flèche droite\]». Une fois que le joueur a changé de cible au moins une fois, on déverrouille la commande Attaque.*
+
+*Phase action guidée : seule la commande **Attaque** est déverrouillée (les autres sont grisées). Bandeau de rappel : « Attaque via \[Bouton attaque\]». Mahdi attaque.*
+
+*Étape 2 — 1er tour de Cassim (Aptitude, AP & état Focus, délai \+2). Phase dialogue (HUD masqué, frise en haut à gauche mise en surbrillance) :*
+
+- **Cassim (posé, sobre) :** « Bien. Maintenant je vais utiliser une aptitude. »  
+- **Cassim (explicatif, concentré) :** « *Une* aptitude consomme des AP et impose un délai : je vais passer en état Focus jusqu'au déclenchement. »  
+- **Mahdi (surpris, un peu inquiet) :** « Focus ?\! Ils ne vont pas nous regarder faire \! »  
+- **Cassim (pragmatique, sûr de lui) :** « C'est pour ça qu'on surveille la frise. »
+
+*Phase action guidée : seule la commande **Aptitudes** → **Frappe du calame** (`6 AP`, délai `+2`) est déverrouillée, avec prévision du créneau sur la frise.&nbsp;*
+
+*&nbsp;Bandeau de rappel : « Ouvre Aptitudes via \[Bouton Aptitudes\] puis choisit Frappe du Calame».*
+
+*Cassim passe en Focus ; les deux hommes d'Al Ras agissent (écoulant les 2 tours d'attente), puis Cassim déclenche automatiquement Frappe du calame.*
+
+*Étape 3 — 2e tour de Mahdi (Objets immédiats, Garde & passage en combat libre). Phase dialogue (HUD masqué) :*
+
+- **Cassim (lucide, protecteur) :** « Les objets ou la garde partent instantanément, sans délai ni AP. Essaye un remède.»
+
+*Phase action guidée : seule la commande **Objet** est déverrouillée (`Remède faible` mis en avant, les autres sont désactivés). Bandeau de rappel : « Ouvre Objet via \[Bouton Objet\] et utilise un Remède ».*
+
+*Juste après l'utilisation de l'objet — passage en combat libre :*
+
+- **Cassim (déterminé, regard sur les deux hommes) :** « Certains objets font des dégâts ou permettent même de retarder l’attaque adverse. Regarde. »
+
+*Phase action guidée : seule la commande **Objet** est déverrouillée (`Sablier de stase` mis en avant, les autres sont désactivés). Bandeau de rappel : « Ouvre Objet  via \[Bouton Objet\] et utilise un Sablier de stase».*
+
+- **Cassim (satisfait) :** « Voilà qui devrait nous laisser du temps pour gagner.»
+
+*Toutes les commandes (**Attaque**, **Aptitudes**, **Garde**, **Objet**) sont déverrouillées jusqu'à la fin du combat.*
 
 ## Acte 3 — La course contre le poison
 

@@ -60,7 +60,7 @@ describe('Catalogue GDD des aptitudes et objets', () => {
       name: 'Fiole de Feu', maxStack: 10, power: 15, element: 'fire', amplifiable: true, outOfCombat: false,
     });
     expect(BATTLE_ITEMS.stasis_hourglass).toMatchObject({
-      name: 'Sablier de stase', maxStack: 5, power: 1, category: 'delay', amplifiable: false, outOfCombat: false,
+      name: 'Sablier de stase', maxStack: 5, power: 2, category: 'delay', amplifiable: false, outOfCombat: false,
     });
     expect(getAmplifiedItemPower(BATTLE_ITEMS.remedy_weak.power)).toBe(36);
     expect(getAmplifiedItemPower(BATTLE_ITEMS.fire_vial.power)).toBe(18);

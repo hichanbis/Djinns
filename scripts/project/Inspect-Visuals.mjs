@@ -1532,12 +1532,11 @@ async function runPlaythrough(browser, baseUrl, options, report) {
             continue;
           }
           const verifyAttack = !battleActionCaptured && targetSequences.has('battle');
-          const attackTarget = verifyAttack ? await page.locator('.battle-target strong').textContent({ timeout: 2000 }) : null;
           await attackBtn.first().click();
           await wait(450);
           if (verifyAttack) {
-            if (await page.locator('.battle-target[data-resolving] strong').textContent({ timeout: 2000 }) !== attackTarget) {
-              throw new Error('Direct attack did not hit the displayed target');
+            if (await page.locator('.battle-target').count() > 0) {
+              throw new Error('Target panel stayed visible while resolving an action');
             }
             battleActionCaptured = true;
             await saveScreenshot(page, options.out, 'battle-action.png', report);

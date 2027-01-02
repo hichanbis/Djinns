@@ -651,7 +651,7 @@ export const BATTLE_ITEMS: Readonly<Record<BattleItemId, BattleItemDefinition>> 
     power: BALANCING.items.stasis_hourglass.power,
     amplifiable: false,
     outOfCombat: false,
-    description: 'Retarde le prochain tour d’1 ennemi de +1 (repousse aussi un Focus sans l’annuler ; non cumulable avant son prochain tour).',
+    description: `Retarde le prochain tour d’1 ennemi de +${BALANCING.items.stasis_hourglass.power} (repousse aussi un Focus sans l’annuler ; non cumulable avant son prochain tour).`,
   },
 };
 

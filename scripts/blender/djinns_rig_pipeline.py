@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass
 import math
+import os
 from pathlib import Path
 import tempfile
 from zipfile import ZipFile
@@ -20,7 +21,12 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCES_3D = ROOT / "sources" / "3d"
 MESHY_DIR = SOURCES_3D / "meshy-originals"
 MIXAMO_DIR = SOURCES_3D / "mixamo"
+AJIAN_DIR = SOURCES_3D / "ajian-motion"
 ROKOKO_ROOT = Path(r"C:\Users\hichem.hocine\Downloads\Rokoko_Free_Mocap_FBX_263\Rokoko Studio (Mocap)")
+AJIAN_MOTION_ROOT = Path(
+    os.environ.get("AJIAN_MOTION_ROOT")
+    or str(Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Djinns" / "AjianMotion")
+)
 
 HIPS = "mixamorig:Hips"
 SIDES = (("L", "Left", 1.0), ("R", "Right", -1.0))
@@ -947,8 +953,382 @@ def capture_current_pose(rig: bpy.types.Object) -> PoseSample:
     return PoseSample(rots, travel)
 
 
+AJIAN_TO_MIXAMO: dict[str, str] = {
+    "hips": mixamo("Hips"),
+    "spine": mixamo("Spine"),
+    "chest": mixamo("Spine2"),
+    "neck": mixamo("Neck"),
+    "head": mixamo("Head"),
+    "leftShoulder": mixamo("LeftShoulder"),
+    "leftUpperArm": mixamo("LeftArm"),
+    "leftLowerArm": mixamo("LeftForeArm"),
+    "leftHand": mixamo("LeftHand"),
+    "leftIndexProximal": mixamo("LeftHandIndex1"),
+    "leftIndexIntermediate": mixamo("LeftHandIndex2"),
+    "leftIndexDistal": mixamo("LeftHandIndex3"),
+    "leftMiddleProximal": mixamo("LeftHandMiddle1"),
+    "leftMiddleIntermediate": mixamo("LeftHandMiddle2"),
+    "leftMiddleDistal": mixamo("LeftHandMiddle3"),
+    "leftRingProximal": mixamo("LeftHandRing1"),
+    "leftRingIntermediate": mixamo("LeftHandRing2"),
+    "leftRingDistal": mixamo("LeftHandRing3"),
+    "leftLittleProximal": mixamo("LeftHandPinky1"),
+    "leftLittleIntermediate": mixamo("LeftHandPinky2"),
+    "leftLittleDistal": mixamo("LeftHandPinky3"),
+    "leftThumbMetacarpal": mixamo("LeftHandThumb1"),
+    "leftThumbProximal": mixamo("LeftHandThumb2"),
+    "leftThumbDistal": mixamo("LeftHandThumb3"),
+    "rightShoulder": mixamo("RightShoulder"),
+    "rightUpperArm": mixamo("RightArm"),
+    "rightLowerArm": mixamo("RightForeArm"),
+    "rightHand": mixamo("RightHand"),
+    "rightIndexProximal": mixamo("RightHandIndex1"),
+    "rightIndexIntermediate": mixamo("RightHandIndex2"),
+    "rightIndexDistal": mixamo("RightHandIndex3"),
+    "rightMiddleProximal": mixamo("RightHandMiddle1"),
+    "rightMiddleIntermediate": mixamo("RightHandMiddle2"),
+    "rightMiddleDistal": mixamo("RightHandMiddle3"),
+    "rightRingProximal": mixamo("RightHandRing1"),
+    "rightRingIntermediate": mixamo("RightHandRing2"),
+    "rightRingDistal": mixamo("RightHandRing3"),
+    "rightLittleProximal": mixamo("RightHandPinky1"),
+    "rightLittleIntermediate": mixamo("RightHandPinky2"),
+    "rightLittleDistal": mixamo("RightHandPinky3"),
+    "rightThumbMetacarpal": mixamo("RightHandThumb1"),
+    "rightThumbProximal": mixamo("RightHandThumb2"),
+    "rightThumbDistal": mixamo("RightHandThumb3"),
+    "leftUpperLeg": mixamo("LeftUpLeg"),
+    "leftLowerLeg": mixamo("LeftLeg"),
+    "leftFoot": mixamo("LeftFoot"),
+    "leftToes": mixamo("LeftToeBase"),
+    "rightUpperLeg": mixamo("RightUpLeg"),
+    "rightLowerLeg": mixamo("RightLeg"),
+    "rightFoot": mixamo("RightFoot"),
+    "rightToes": mixamo("RightToeBase"),
+}
+
+
+def resolve_ajian_bvh(source: str | Path) -> Path:
+    """Resolve an Ajian Motion preset ID (e.g. 'door/Palm') or BVH path to a local .bvh file."""
+    raw = str(source).strip()
+    if raw.lower().startswith("ajian:"):
+        raw = raw[6:].strip()
+    candidate = Path(raw)
+    if candidate.is_file():
+        return candidate.resolve()
+
+    normalized = raw.replace("\\", "/").lstrip("/")
+    for prefix in ("Motions/BVH/", "BVH/"):
+        if normalized.lower().startswith(prefix.lower()):
+            normalized = normalized[len(prefix):]
+    if not normalized.lower().endswith(".bvh"):
+        normalized = f"{normalized}.bvh"
+
+    for base in (AJIAN_DIR, AJIAN_MOTION_ROOT / "Motions" / "BVH", AJIAN_MOTION_ROOT):
+        hit = base / normalized
+        if hit.is_file():
+            return hit.resolve()
+
+    raise FileNotFoundError(
+        f"Ajian Motion BVH not found for {source!r}. "
+        f"Expected under {AJIAN_DIR} or {AJIAN_MOTION_ROOT / 'Motions' / 'BVH'} "
+        f"(run `npm.cmd run ajian:sync` or set AJIAN_MOTION_ROOT)."
+    )
+
+
+def _reflect_x_vec(v: Vector) -> Vector:
+    return Vector((-v.x, v.y, v.z))
+
+
+def _reflect_x_quat(q: Quaternion) -> Quaternion:
+    return Quaternion((q.w, q.x, -q.y, -q.z))
+
+
+def _ajian_head_world(donor: bpy.types.Object, bname: str) -> Vector | None:
+    b = donor.data.bones.get(bname)
+    return _reflect_x_vec(donor.matrix_world @ b.head_local) if b is not None else None
+
+
+def _ajian_rest_dir(donor: bpy.types.Object, bname: str) -> Vector | None:
+    b = donor.data.bones.get(bname)
+    if b is None:
+        return None
+    v = _reflect_x_vec(donor.matrix_world @ b.tail_local) - _reflect_x_vec(donor.matrix_world @ b.head_local)
+    return v.normalized() if v.length_squared > 1e-10 else None
+
+
+def calibrate_3axis_rest_ajian(
+    target_rig: bpy.types.Object,
+    donor_rig: bpy.types.Object,
+) -> dict[str, Quaternion]:
+    """Calibrate Mixamo target rest quaternions to an Ajian Motion BVH donor (reflected to right-handed Blender)."""
+    t_rest = rest_rotations(target_rig)
+    calibrated = {k: v.copy() for k, v in t_rest.items()}
+    y_local = Vector((0.0, 1.0, 0.0))
+
+    for _, side, sign in SIDES:
+        sl = side.lower()
+        sh_t = mixamo(f"{side}Shoulder")
+        d_sh_dir = _ajian_rest_dir(donor_rig, f"{sl}Shoulder")
+        if sh_t in t_rest and d_sh_dir is not None:
+            t_dir = t_rest[sh_t] @ y_local
+            sh_corr = Quaternion().slerp(t_dir.rotation_difference(d_sh_dir), 0.52)
+            calibrated[sh_t] = sh_corr @ t_rest[sh_t]
+        else:
+            sh_corr = Quaternion()
+
+        arm_t = mixamo(f"{side}Arm")
+        fa_t = mixamo(f"{side}ForeArm")
+        hand_t = mixamo(f"{side}Hand")
+        arm_d, fa_d, hand_d = f"{sl}UpperArm", f"{sl}LowerArm", f"{sl}Hand"
+
+        if all(n in t_rest for n in (arm_t, fa_t, hand_t)) and all(
+            donor_rig.data.bones.get(d) is not None for d in (arm_d, fa_d, hand_d)
+        ):
+            def _target_palm() -> tuple[Vector, Vector]:
+                hw = _bone_head_world(target_rig, hand_t)
+                mw = _bone_head_world(target_rig, mixamo(f"{side}HandMiddle1"))
+                iw = _bone_head_world(target_rig, mixamo(f"{side}HandIndex1"))
+                pw = _bone_head_world(target_rig, mixamo(f"{side}HandPinky1"))
+                along = (mw - hw).normalized() if (hw and mw and (mw - hw).length > 1e-4) else (t_rest[hand_t] @ y_local)
+                if iw and pw and (iw - pw).length > 1e-4:
+                    dorsal = (along.cross((iw - pw).normalized()) * sign).normalized()
+                else:
+                    dorsal = t_rest[hand_t] @ Vector((0.0, 0.0, 1.0))
+                return along, dorsal
+
+            def _donor_palm() -> tuple[Vector, Vector]:
+                hw = _ajian_head_world(donor_rig, hand_d)
+                mw = _ajian_head_world(donor_rig, f"{sl}MiddleProximal")
+                iw = _ajian_head_world(donor_rig, f"{sl}IndexProximal")
+                pw = _ajian_head_world(donor_rig, f"{sl}LittleProximal")
+                fallback_along = _ajian_rest_dir(donor_rig, hand_d) or Vector((sign, 0.0, 0.0))
+                along = (mw - hw).normalized() if (hw and mw and (mw - hw).length > 1e-4) else fallback_along
+                if iw and pw and (iw - pw).length > 1e-4:
+                    dorsal = (along.cross((iw - pw).normalized()) * sign).normalized()
+                else:
+                    dorsal = Vector((0.0, 0.0, 1.0))
+                return along, dorsal
+
+            t_along_h, t_dorsal_h = _target_palm()
+            d_along_h, d_dorsal_h = _donor_palm()
+
+            parent_corr = sh_corr
+            for part_t, part_d, is_hand in ((arm_t, arm_d, False), (fa_t, fa_d, False), (hand_t, hand_d, True)):
+                cur_t = parent_corr @ t_rest[part_t]
+                if is_hand:
+                    cur_along = parent_corr @ t_along_h
+                    cur_dorsal = parent_corr @ t_dorsal_h
+                    frame_t = _safe_orthonormal_quat(cur_along, cur_dorsal)
+                    frame_d = _safe_orthonormal_quat(d_along_h, d_dorsal_h)
+                    corr = frame_d @ frame_t.inverted()
+                else:
+                    limb_axis = _ajian_rest_dir(donor_rig, part_d)
+                    if limb_axis is None:
+                        corr = Quaternion()
+                    else:
+                        swing = (cur_t @ y_local).rotation_difference(limb_axis)
+                        swung_dorsal = (swing @ parent_corr) @ t_dorsal_h
+                        a_proj = swung_dorsal - limb_axis * limb_axis.dot(swung_dorsal)
+                        b_proj = d_dorsal_h - limb_axis * limb_axis.dot(d_dorsal_h)
+                        if a_proj.length_squared > 1e-6 and b_proj.length_squared > 1e-6:
+                            a_proj.normalize()
+                            b_proj.normalize()
+                            roll_ang = math.atan2(
+                                limb_axis.dot(a_proj.cross(b_proj)),
+                                max(-1.0, min(1.0, a_proj.dot(b_proj))),
+                            )
+                            roll_ang = max(math.radians(-45.0), min(math.radians(45.0), roll_ang)) * (
+                                0.45 if part_t == arm_t else 0.72
+                            )
+                            twist = Quaternion(limb_axis, roll_ang)
+                        else:
+                            twist = Quaternion()
+                        corr = twist @ swing
+                calibrated[part_t] = corr @ cur_t
+                parent_corr = calibrated[part_t] @ t_rest[part_t].inverted()
+
+            for bname in t_rest:
+                if bname.startswith(hand_t) and bname != hand_t:
+                    calibrated[bname] = parent_corr @ t_rest[bname]
+
+        ul_t, lg_t = mixamo(f"{side}UpLeg"), mixamo(f"{side}Leg")
+        ft_t, toe_t = mixamo(f"{side}Foot"), mixamo(f"{side}ToeBase")
+        ul_d, lg_d, ft_d, toe_d = f"{sl}UpperLeg", f"{sl}LowerLeg", f"{sl}Foot", f"{sl}Toes"
+        if all(n in t_rest for n in (ul_t, lg_t, ft_t)) and all(
+            donor_rig.data.bones.get(d) is not None for d in (ul_d, lg_d, ft_d)
+        ):
+            leg_corr = Quaternion()
+            for lt, ld in ((ul_t, ul_d), (lg_t, lg_d)):
+                cur_t = leg_corr @ t_rest[lt]
+                d_ld = _ajian_rest_dir(donor_rig, ld)
+                if d_ld is not None:
+                    swing = (cur_t @ y_local).rotation_difference(d_ld)
+                    calibrated[lt] = Quaternion().slerp(swing, 0.85) @ cur_t
+                else:
+                    calibrated[lt] = cur_t
+                leg_corr = calibrated[lt] @ t_rest[lt].inverted()
+            cur_foot = leg_corr @ t_rest[ft_t]
+            t_fw = (
+                (_bone_head_world(target_rig, toe_t) - _bone_head_world(target_rig, ft_t))
+                if toe_t in t_rest
+                else (t_rest[ft_t] @ y_local)
+            )
+            d_ft_h = _ajian_head_world(donor_rig, ft_d)
+            d_toe_h = _ajian_head_world(donor_rig, toe_d)
+            d_fw = (d_toe_h - d_ft_h) if (d_ft_h and d_toe_h) else (_ajian_rest_dir(donor_rig, ft_d) or Vector())
+            if t_fw.length_squared > 1e-6 and d_fw.length_squared > 1e-6:
+                cur_fw = leg_corr @ t_fw.normalized()
+                f_swing = cur_fw.rotation_difference(d_fw.normalized())
+                calibrated[ft_t] = Quaternion().slerp(f_swing, 0.75) @ cur_foot
+                foot_corr = calibrated[ft_t] @ t_rest[ft_t].inverted()
+                if toe_t in t_rest:
+                    calibrated[toe_t] = foot_corr @ t_rest[toe_t]
+
+    return calibrated
+
+
+def load_ajian_take(
+    source: str | Path,
+    target_rig: bpy.types.Object,
+    *,
+    fps: int = 30,
+    subwindow: tuple[float, float] | None = None,
+    intervals: int | None = None,
+    unyaw: bool = False,
+    in_place: bool = False,
+    close_seam: bool = False,
+    seam_blend_frames: int = 4,
+    first_contact: int | None = None,
+    mirror_x: bool = False,
+) -> list[PoseSample]:
+    """Import an Ajian Motion BVH take (preset ID or .bvh path), calibrate 3-axis rest, scale pelvis, and resample."""
+    bvh_path = resolve_ajian_bvh(source)
+    scene = bpy.context.scene
+    prev_fps, prev_base = scene.render.fps, scene.render.fps_base
+
+    before_objs = set(bpy.data.objects)
+    before_acts = set(bpy.data.actions)
+    try:
+        bpy.ops.import_anim.bvh(
+            filepath=str(bvh_path),
+            global_scale=0.01,
+            axis_forward="-Z",
+            axis_up="Y",
+            update_scene_fps=True,
+            update_scene_duration=False,
+        )
+        imported = set(bpy.data.objects) - before_objs
+        armatures = [o for o in imported if o.type == "ARMATURE"]
+        if not armatures:
+            raise RuntimeError(f"No armature in BVH: {bvh_path}")
+        donor = armatures[0]
+        if donor.animation_data is None or donor.animation_data.action is None:
+            raise RuntimeError(f"No animation action in BVH: {bvh_path}")
+
+        action = donor.animation_data.action
+        raw_start, raw_end = action.frame_range
+        donor_rate = scene.render.fps / scene.render.fps_base
+
+        start_f = float(subwindow[0]) if subwindow is not None else float(raw_start)
+        end_f = float(subwindow[1]) if subwindow is not None else float(raw_end)
+        if end_f <= start_f:
+            raise ValueError(f"Invalid frame window ({start_f}, {end_f}) for {bvh_path}")
+
+        if intervals is None:
+            intervals = max(2, round((end_f - start_f) * fps / donor_rate))
+
+        donor_rest = rest_rotations(donor)
+        target_rest = rest_rotations(target_rig)
+        calibrated = calibrate_3axis_rest_ajian(target_rig, donor)
+
+        target_hip_z = max(0.45, target_rig.data.bones[HIPS].head_local.z)
+        hips_rest_z = (donor.matrix_world @ donor.data.bones["hips"].head_local).z
+        toe_zs = [
+            (donor.matrix_world @ donor.data.bones[t].head_local).z
+            for t in ("leftToes", "rightToes")
+            if t in donor.data.bones
+        ]
+        # Ajian rig.json places hips at y=0.910 m and toes at y=0.025 m above floor.
+        donor_rest_hip_z = (hips_rest_z - min(toe_zs) + 0.025) if toe_zs else 0.910
+        if donor_rest_hip_z < 0.05:
+            donor_rest_hip_z = target_hip_z
+        hip_scale = target_hip_z / donor_rest_hip_z
+
+        hips_pb = donor.pose.bones["hips"]
+        s_whole = math.floor(start_f)
+        scene.frame_set(s_whole, subframe=start_f - s_whole)
+        origin_world = (donor.matrix_world @ hips_pb.head).copy()
+        support_z = (origin_world.z - donor_rest_hip_z) * hip_scale
+
+        yaw_undo = Quaternion()
+        if unyaw:
+            hips_start_q = (donor.matrix_world @ hips_pb.matrix).to_quaternion()
+            hips_start_delta = _reflect_x_quat(hips_start_q @ donor_rest["hips"].inverted())
+            fwd = hips_start_delta @ Vector((0.0, -1.0, 0.0))
+            yaw_rad = math.atan2(fwd.x, -fwd.y)
+            yaw_undo = Quaternion(Vector((0.0, 0.0, 1.0)), -yaw_rad)
+
+        spine1_name = mixamo("Spine1")
+        active_map = [
+            (dn, tn)
+            for dn, tn in AJIAN_TO_MIXAMO.items()
+            if dn in donor_rest and tn in calibrated
+        ]
+
+        samples: list[PoseSample] = []
+        for idx in range(intervals + 1):
+            t_donor = min(end_f, start_f + (end_f - start_f) * (idx / intervals))
+            w_frame = math.floor(t_donor)
+            scene.frame_set(w_frame, subframe=t_donor - w_frame)
+            d_pose = pose_rotations(donor)
+
+            d_deltas = {
+                dn: _reflect_x_quat(d_pose[dn] @ donor_rest[dn].inverted())
+                for dn, _ in active_map
+            }
+            rots = {bname: t_q.copy() for bname, t_q in target_rest.items()}
+            for dn, tn in active_map:
+                rots[tn] = yaw_undo @ (d_deltas[dn] @ calibrated[tn])
+            if spine1_name in calibrated and "spine" in d_deltas and "chest" in d_deltas:
+                mid_delta = d_deltas["spine"].slerp(d_deltas["chest"], 0.5)
+                rots[spine1_name] = yaw_undo @ (mid_delta @ calibrated[spine1_name])
+
+            raw_disp = _reflect_x_vec((donor.matrix_world @ hips_pb.head - origin_world) * hip_scale)
+            travel = yaw_undo @ raw_disp
+            travel.z += support_z
+
+            if mirror_x:
+                rots = _mirror_pose_rotations(rots, target_rest)
+                travel.x = -travel.x
+
+            samples.append(PoseSample(rots, travel))
+    finally:
+        for o in set(bpy.data.objects) - before_objs:
+            bpy.data.objects.remove(o, do_unlink=True)
+        for act in set(bpy.data.actions) - before_acts:
+            bpy.data.actions.remove(act)
+        scene.render.fps = prev_fps
+        scene.render.fps_base = prev_base
+
+    if in_place:
+        total_disp = samples[-1].travel - samples[0].travel
+        horiz = Vector((total_disp.x, total_disp.y, 0.0))
+        n_int = len(samples) - 1
+        for i, s in enumerate(samples):
+            s.travel -= horiz * (i / n_int)
+
+    if first_contact is not None and 0 < first_contact < len(samples) - 1:
+        cycle = samples[first_contact:-1] + samples[:first_contact]
+        samples = cycle + [cycle[0].copy()]
+    elif close_seam and len(samples) > seam_blend_frames + 2:
+        samples = close_loop_seam(samples, blend_frames=seam_blend_frames)
+
+    return samples
+
+
 def load_mocap_take(
-    source: Path | tuple[Path, str],
+    source: str | Path | tuple[Path, str],
     target_rig: bpy.types.Object,
     *,
     fps: int = 30,
@@ -962,7 +1342,28 @@ def load_mocap_take(
     first_contact: int | None = None,
     mirror_x: bool = False,
 ) -> list[PoseSample]:
-    """Import Mixamo or Rokoko *_mixamo.fbx take, calibrate 3-axis rest, scale pelvis, and resample."""
+    """Import Mixamo FBX, Rokoko *_mixamo.fbx, or Ajian Motion BVH/preset, calibrate 3-axis rest, and resample."""
+    if not isinstance(source, tuple):
+        src_str = str(source).strip()
+        if (
+            src_str.lower().endswith(".bvh")
+            or src_str.lower().startswith("ajian:")
+            or (not src_str.lower().endswith(".fbx") and not Path(src_str).is_file())
+        ):
+            return load_ajian_take(
+                source,
+                target_rig,
+                fps=fps,
+                subwindow=subwindow,
+                intervals=intervals,
+                unyaw=unyaw,
+                in_place=in_place,
+                close_seam=close_seam,
+                seam_blend_frames=seam_blend_frames,
+                first_contact=first_contact,
+                mirror_x=mirror_x,
+            )
+
     scene = bpy.context.scene
     prev_fps, prev_base = scene.render.fps, scene.render.fps_base
 

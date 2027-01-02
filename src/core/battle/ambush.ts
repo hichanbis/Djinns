@@ -563,9 +563,10 @@ function completeTurn(combatants: readonly AmbushCombatant[], actor: AmbushComba
 function applyStasisAfterTurn(
   combatants: readonly AmbushCombatant[],
   targetId: string,
+  delayTurns: number,
 ): { combatants: AmbushCombatant[]; delayedFocus: boolean } {
   const target = combatants.find(({ id, hp }) => id === targetId && hp > 0);
-  if (!target) return { combatants: [...combatants], delayedFocus: false };
+  if (!target || delayTurns <= 0) return { combatants: [...combatants], delayedFocus: false };
 
   if (target.pendingAction) {
     return {
@@ -574,34 +575,40 @@ function applyStasisAfterTurn(
         ? {
           ...unit,
           stasisDelayed: true,
-          pendingAction: { ...unit.pendingAction, remainingTurns: unit.pendingAction.remainingTurns + 1 },
+          pendingAction: { ...unit.pendingAction, remainingTurns: unit.pendingAction.remainingTurns + delayTurns },
         }
         : unit),
     };
   }
 
-  // Simulate forward from the post-turn timeline to find the turn immediately following target's next turn.
+  // Simulate forward until target's next turn, then freeze target and count delayTurns turns of other combatants.
   let timeline = sortTimeline(combatants.filter(({ hp }) => hp > 0));
   let sawTarget = false;
-  let follower: AmbushCombatant | undefined;
-  for (let step = 0; step < combatants.length + 2; step++) {
+  let remainingDelay = delayTurns;
+  let minDelayedTick: number | null = null;
+  const maxSteps = combatants.length * 3 + delayTurns + 4;
+  for (let step = 0; step < maxSteps; step++) {
     const next = getNextTurn(timeline);
     if (!next) break;
-    if (sawTarget) {
-      follower = next;
-      break;
+    if (!sawTarget) {
+      if (next.id === targetId) {
+        sawTarget = true;
+        timeline = timeline.filter(({ id }) => id !== targetId);
+        continue;
+      }
+      timeline = sortTimeline(completeTurn(timeline, next));
+      continue;
     }
-    if (next.id === targetId) sawTarget = true;
+    const tickAfterNext = target.agility < next.agility ? next.timelineTick : next.timelineTick + 1;
+    minDelayedTick = minDelayedTick === null ? tickAfterNext : Math.max(minDelayedTick, tickAfterNext);
+    remainingDelay -= 1;
+    if (remainingDelay <= 0) break;
     timeline = sortTimeline(completeTurn(timeline, next));
   }
 
-  const delayedTick = follower
-    ? (follower.id === targetId
-      ? target.timelineTick + computeBaseInterval(target.agility)
-      : target.agility < follower.agility
-        ? Math.max(target.timelineTick, follower.timelineTick)
-        : Math.max(target.timelineTick, follower.timelineTick) + 1)
-    : target.timelineTick + computeBaseInterval(target.agility);
+  const delayedTick = minDelayedTick !== null
+    ? Math.max(target.timelineTick, minDelayedTick)
+    : target.timelineTick + computeBaseInterval(target.agility) * delayTurns;
 
   return {
     delayedFocus: false,
@@ -695,7 +702,7 @@ function resolveAction(
 
   let nextCombatants = completeTurn(combatants, actor);
   if (kind === 'delay') {
-    const stasis = applyStasisAfterTurn(nextCombatants, target.id);
+    const stasis = applyStasisAfterTurn(nextCombatants, target.id, amount);
     nextCombatants = stasis.combatants;
     delayedFocus = stasis.delayedFocus;
   }

@@ -9,6 +9,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "mixamo:download": "node scripts/project/Download-Mixamo.mjs",
+    "ajian:sync": "node scripts/project/Sync-AjianMotion.mjs --sync --with-venv",
+    "ajian:find": "node scripts/project/Sync-AjianMotion.mjs --find",
+    "ajian:generate": "node scripts/project/Sync-AjianMotion.mjs --generate",
     "vfx:export": "nixie-fx export sources/vfx && node -e \"const fs=require('node:fs');fs.rmSync('public/vfx',{recursive:true,force:true});fs.cpSync('sources/vfx/out/vfx','public/vfx',{recursive:true});\""
   },
   "dependencies": {

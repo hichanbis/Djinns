@@ -49,7 +49,7 @@ describe('Équilibrage chargé depuis references/docs/balancing.md', () => {
     expect(BALANCING.items).toEqual({
       remedy_weak: { id: 'remedy_weak', name: 'Remède faible', maxStack: 10, initialStock: 3, power: 30 },
       fire_vial: { id: 'fire_vial', name: 'Fiole de Feu', maxStack: 10, initialStock: 2, power: 15 },
-      stasis_hourglass: { id: 'stasis_hourglass', name: 'Sablier de stase', maxStack: 5, initialStock: 5, power: 1 },
+      stasis_hourglass: { id: 'stasis_hourglass', name: 'Sablier de stase', maxStack: 5, initialStock: 5, power: 2 },
     });
   });
 

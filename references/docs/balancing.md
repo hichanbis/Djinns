@@ -79,7 +79,7 @@ Ce document est la **source directe** des valeurs chiffrées du jeu pour les per
 | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
 | **Remède faible** | Soins *(hors combat)* | 10 | 3 | 30 PV | 36 PV | Soigne 1 allié blessé |
 | **Fiole de Feu** | Combat (Feu) | 10 | 2 | 15 dégâts | 18 dégâts | `19` dégâts sur faiblesse Feu + entame la Rupture |
-| **Sablier de stase** | Combat (Timeline) | 5 | 5 | +1 tour | Non amplifiable | Retarde le prochain tour ou Focus d’1 ennemi (non cumulable) |
+| **Sablier de stase** | Combat (Timeline) | 5 | 5 | +2 tours | Non amplifiable | Retarde le prochain tour ou Focus d’1 ennemi (non cumulable) |
 
 ---
 

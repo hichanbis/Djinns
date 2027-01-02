@@ -11,7 +11,7 @@ Suivre [AGENTS.md](../../../AGENTS.md), le [GDD](../../../references/docs/GDD.md
 
 - Respecter strictement la séparation des fichiers 3D :
   - `sources/3d/meshy-originals/` : maillages et accessoires bruts Meshy (sources des normal/metallic/roughness maps à UV 1:1).
-  - `sources/3d/` : fichiers `.blend` éditables, bibliothèque Mixamo (`sources/3d/mixamo/`) et accessoires modélisés sous Blender.
+  - `sources/3d/` : fichiers `.blend` éditables, bibliothèque Mixamo (`sources/3d/mixamo/`), documentation/pistes figées Ajian Motion (`sources/3d/ajian-motion/`) et accessoires modélisés sous Blender.
   - `sources/3d/archives/` : anciens exports GLB archivés (jamais livrés au jeu).
   - `public/models/` : **uniquement** les GLB actifs chargés au runtime par le jeu.
 - Partir du `.blend` éditable et du GLB chargé par la scène. Identifier l’armature standardisée (`mixamorig*`), les os déformants additionnels (`ForeArmTwist.L/R`, pans de tunique 4-os `CoatFront.L/R` et `CoatBack.L/R`), les shape keys faciaux (`blink`, `mouth_talk`, `expr_serious`, `expr_pain`, `expr_smile`), les attaches d’armes et la liste exacte des clips attendus.
@@ -19,7 +19,7 @@ Suivre [AGENTS.md](../../../AGENTS.md), le [GDD](../../../references/docs/GDD.md
 
 ## Choisir et transférer une prise mocap
 
-- Sélectionner une prise mocap (Mixamo, Rokoko `*_mixamo.fbx`, Quaternius CC0) fidèle à l’intention du geste. Noter provenance, licence, plage temporelle, cadence et slot d’Action (`action.layers[0].strips[0].channelbag(slot).fcurves` sous Blender 5.3).
+- Sélectionner une prise mocap ou procédurale vérifiée (Mixamo, Rokoko `*_mixamo.fbx`, Ajian Motion MIT via `npm.cmd run ajian:find` / `load_ajian_take` / `load_mocap_take`, Quaternius CC0) fidèle à l’intention du geste. Noter provenance, licence, plage temporelle, cadence et slot d’Action (`action.layers[0].strips[0].channelbag(slot).fcurves` sous Blender 5.3). Pour Ajian Motion, n’utiliser que les pistes BVH/JSON MIT (jamais le personnage `Ajian-AC02.ajian`).
 - Utiliser une **calibration 3-axes complète** entre donneur et cible (Swing + Twist/Roll + inclinaison des clavicules) afin d’absorber proprement les écarts entre T-pose et A-poses sans épaules rentrées ni poignets tordus.
 - Pour la stabilité au sol au bake, appliquer un **lissage temporel du bassin + Foot-Lock IK** (ne jamais décaler brutalement `Hips.location.z` image par image selon `min(vertex.z)` brut, ce qui provoque des micro-saccades verticales).
 - Retirer la trajectoire horizontale du donneur sur les boucles de locomotion pilotées par Three.js tout en conservant le rebond naturel et le déhanché.

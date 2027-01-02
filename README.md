@@ -74,6 +74,19 @@ Les nouveaux téléchargements réutilisent la session Playwright tant qu’elle
 
 Si Chrome utilise un autre dossier de réception que `Téléchargements`, renseigne son chemin dans le champ `downloads` du fichier local `connection.json`.
 
+## Réutiliser la bibliothèque Ajian Motion
+
+[Ajian Motion](https://github.com/Ajian-Motion/ajian-motion) (licence MIT pour le moteur et les 500 pistes BVH/JSON) fournit des animations prêtes à être retargetées dans Blender 5.3 (dont 180 actions de vie PNJ, escaliers, franchissements, portes et locomotion) ainsi qu’un générateur procédural hors ligne. La bibliothèque locale est stockée hors dépôt dans `%LOCALAPPDATA%\Djinns\AjianMotion` (surchargeable via `AJIAN_MOTION_ROOT`).
+
+```powershell
+npm.cmd run ajian:sync
+npm.cmd run ajian:find -- door
+npm.cmd run ajian:find -- --npc market
+npm.cmd run ajian:generate -- --example walk --speed 1.2 --seconds 3 --out sources/3d/ajian-motion/walk-custom.bvh
+```
+
+Dans Blender 5.3, `load_mocap_take("door/Palm", rig)` ou `load_ajian_take(...)` dans [djinns_rig_pipeline.py](scripts/blender/djinns_rig_pipeline.py) importe, convertit et calibre automatiquement les pistes BVH sur les rigs Mixamo du projet. [Documentation Ajian Motion du dépôt](sources/3d/ajian-motion/README.md)
+
 ## Pousser des changements sur GitHub
 
 Dans le clone local, `origin` pointe sur le dépôt personnel `git@github-hichanbis:hichanbis/Djinns.git`. L’alias SSH `github-hichanbis` doit être configuré avec une clé autorisée sur ce compte. Ces commandes permettent de vérifier le dépôt distant et de tester l’accès SSH.
