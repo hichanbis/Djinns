@@ -1,3 +1,4 @@
+import { BALANCING } from '../balancing';
 import type { CommandKind, ElementType } from '../battle/types';
 
 export type AptitudeType = 'physical' | ElementType;
@@ -617,37 +618,37 @@ export const BATTLE_ITEM_ORDER: readonly BattleItemId[] = ['remedy_weak', 'fire_
 export const BATTLE_ITEMS: Readonly<Record<BattleItemId, BattleItemDefinition>> = {
   remedy_weak: {
     id: 'remedy_weak',
-    name: 'Remède faible',
+    name: BALANCING.items.remedy_weak.name,
     family: 'Remède',
     menuCategory: 'Soins',
     category: 'heal',
-    maxStack: 10,
-    power: 30,
+    maxStack: BALANCING.items.remedy_weak.maxStack,
+    power: BALANCING.items.remedy_weak.power,
     amplifiable: true,
     outOfCombat: true,
-    description: 'Restaure 30 PV à 1 allié blessé.',
+    description: `Restaure ${BALANCING.items.remedy_weak.power} PV à 1 allié blessé.`,
   },
   fire_vial: {
     id: 'fire_vial',
-    name: 'Fiole de Feu',
+    name: BALANCING.items.fire_vial.name,
     family: 'Fiole',
     menuCategory: 'Combat',
     category: 'damage',
     element: 'fire',
-    maxStack: 10,
-    power: 20,
+    maxStack: BALANCING.items.fire_vial.maxStack,
+    power: BALANCING.items.fire_vial.power,
     amplifiable: true,
     outOfCombat: false,
     description: 'Inflige des dégâts de Feu très faibles sur 1 ennemi ; entame la Rupture si faiblesse.',
   },
   stasis_hourglass: {
     id: 'stasis_hourglass',
-    name: 'Sablier de stase',
+    name: BALANCING.items.stasis_hourglass.name,
     family: 'Sablier',
     menuCategory: 'Combat',
     category: 'delay',
-    maxStack: 5,
-    power: 1,
+    maxStack: BALANCING.items.stasis_hourglass.maxStack,
+    power: BALANCING.items.stasis_hourglass.power,
     amplifiable: false,
     outOfCombat: false,
     description: 'Retarde le prochain tour d’1 ennemi de +1 (repousse aussi un Focus sans l’annuler ; non cumulable avant son prochain tour).',
@@ -655,9 +656,9 @@ export const BATTLE_ITEMS: Readonly<Record<BattleItemId, BattleItemDefinition>> 
 };
 
 export const INITIAL_INVENTORY: Readonly<Record<BattleItemId, number>> = {
-  remedy_weak: 3,
-  fire_vial: 2,
-  stasis_hourglass: 5,
+  remedy_weak: BALANCING.items.remedy_weak.initialStock,
+  fire_vial: BALANCING.items.fire_vial.initialStock,
+  stasis_hourglass: BALANCING.items.stasis_hourglass.initialStock,
 };
 
 export function createInitialInventory(): Record<BattleItemId, number> {

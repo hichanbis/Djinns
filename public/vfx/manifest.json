@@ -1,0 +1,833 @@
+{
+  "kind": "vfx-manifest",
+  "version": 1,
+  "generatedAt": "2027-01-02T07:24:35.357Z",
+  "sourceHash": "fnv1a32:8a949a73",
+  "effects": [
+    {
+      "id": "fire-vial-burn",
+      "name": "Fire Vial Chest Burn",
+      "path": "effects/fire-vial-burn.json",
+      "sourceEffectFile": "fire-vial-burn.json",
+      "sourceEffectId": "fire-vial-burn",
+      "sourceHash": "fnv1a32:a3c0fca7",
+      "support": {
+        "status": "partial",
+        "overall": "partial",
+        "targetProfile": "three-world-3d",
+        "preferredBackend": "three3d",
+        "portableSubset": false,
+        "backends": {
+          "pixi2d": {
+            "backend": "pixi2d",
+            "status": "partial",
+            "warnings": [
+              {
+                "code": "unsupported-module",
+                "path": "emitters.0.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.modules.noise",
+                "message": "noise has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.3.modules.noise",
+                "message": "noise has partial runtime export support; validate authored subfields before shipping."
+              }
+            ],
+            "blockers": [],
+            "notes": [
+              {
+                "code": "unsupported-module",
+                "path": "emitters.0.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.2.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.3.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              }
+            ]
+          },
+          "three3d": {
+            "backend": "three3d",
+            "status": "partial",
+            "warnings": [
+              {
+                "code": "unsupported-module",
+                "path": "emitters.0.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.modules.noise",
+                "message": "noise has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.3.modules.noise",
+                "message": "noise has partial runtime export support; validate authored subfields before shipping."
+              }
+            ],
+            "blockers": []
+          }
+        },
+        "unsupportedModules": [],
+        "partialModules": [
+          "emitters.0.modules.textureSheetAnimation",
+          "emitters.1.modules.noise",
+          "emitters.1.modules.textureSheetAnimation",
+          "emitters.3.modules.noise"
+        ],
+        "warnings": [
+          "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping.",
+          "noise has partial runtime export support; validate authored subfields before shipping.",
+          "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping.",
+          "noise has partial runtime export support; validate authored subfields before shipping."
+        ],
+        "notes": [
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+        ]
+      },
+      "validation": {
+        "valid": true,
+        "errors": [],
+        "warnings": [
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.0.modules.textureSheetAnimation",
+            "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+          },
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.1.modules.noise",
+            "message": "noise has partial runtime export support; validate authored subfields before shipping."
+          },
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.1.modules.textureSheetAnimation",
+            "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+          },
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.3.modules.noise",
+            "message": "noise has partial runtime export support; validate authored subfields before shipping."
+          }
+        ],
+        "infos": [
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.0.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.1.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.2.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.3.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          }
+        ],
+        "blockers": []
+      }
+    },
+    {
+      "id": "fire-vial-flight",
+      "name": "Fire Vial Flight",
+      "path": "effects/fire-vial-flight.json",
+      "sourceEffectFile": "fire-vial-flight.json",
+      "sourceEffectId": "fire-vial-flight",
+      "sourceHash": "fnv1a32:30d9fa8f",
+      "support": {
+        "status": "partial",
+        "overall": "partial",
+        "targetProfile": "three-world-3d",
+        "preferredBackend": "three3d",
+        "portableSubset": false,
+        "backends": {
+          "pixi2d": {
+            "backend": "pixi2d",
+            "status": "partial",
+            "warnings": [
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.2.modules.inheritVelocity",
+                "message": "inheritVelocity has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.3.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              }
+            ],
+            "blockers": [],
+            "notes": [
+              {
+                "code": "unsupported-module",
+                "path": "emitters.0.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.2.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.3.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.4.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              }
+            ]
+          },
+          "three3d": {
+            "backend": "three3d",
+            "status": "partial",
+            "warnings": [
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.2.modules.inheritVelocity",
+                "message": "inheritVelocity has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.3.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              }
+            ],
+            "blockers": []
+          }
+        },
+        "unsupportedModules": [],
+        "partialModules": [
+          "emitters.1.modules.textureSheetAnimation",
+          "emitters.2.modules.inheritVelocity",
+          "emitters.3.modules.textureSheetAnimation"
+        ],
+        "warnings": [
+          "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping.",
+          "inheritVelocity has partial runtime export support; validate authored subfields before shipping.",
+          "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+        ],
+        "notes": [
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+        ]
+      },
+      "validation": {
+        "valid": true,
+        "errors": [],
+        "warnings": [
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.1.modules.textureSheetAnimation",
+            "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+          },
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.2.modules.inheritVelocity",
+            "message": "inheritVelocity has partial runtime export support; validate authored subfields before shipping."
+          },
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.3.modules.textureSheetAnimation",
+            "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+          }
+        ],
+        "infos": [
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.0.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.1.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.2.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.3.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.4.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          }
+        ],
+        "blockers": []
+      }
+    },
+    {
+      "id": "fire-vial-impact",
+      "name": "Fire Vial Impact",
+      "path": "effects/fire-vial-impact.json",
+      "sourceEffectFile": "fire-vial-impact.json",
+      "sourceEffectId": "fire-vial-impact",
+      "sourceHash": "fnv1a32:d792daab",
+      "support": {
+        "status": "partial",
+        "overall": "partial",
+        "targetProfile": "three-world-3d",
+        "preferredBackend": "three3d",
+        "portableSubset": false,
+        "backends": {
+          "pixi2d": {
+            "backend": "pixi2d",
+            "status": "partial",
+            "warnings": [
+              {
+                "code": "unsupported-module",
+                "path": "emitters.0.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.modules.noise",
+                "message": "noise has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.2.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.5.modules.noise",
+                "message": "noise has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.6.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              }
+            ],
+            "blockers": [],
+            "notes": [
+              {
+                "code": "unsupported-module",
+                "path": "emitters.0.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.2.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.3.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.4.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.5.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.6.render.depthTest",
+                "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+              }
+            ]
+          },
+          "three3d": {
+            "backend": "three3d",
+            "status": "partial",
+            "warnings": [
+              {
+                "code": "unsupported-module",
+                "path": "emitters.0.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.modules.noise",
+                "message": "noise has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.1.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.2.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.5.modules.noise",
+                "message": "noise has partial runtime export support; validate authored subfields before shipping."
+              },
+              {
+                "code": "unsupported-module",
+                "path": "emitters.6.modules.textureSheetAnimation",
+                "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+              }
+            ],
+            "blockers": []
+          }
+        },
+        "unsupportedModules": [],
+        "partialModules": [
+          "emitters.0.modules.textureSheetAnimation",
+          "emitters.1.modules.noise",
+          "emitters.1.modules.textureSheetAnimation",
+          "emitters.2.modules.textureSheetAnimation",
+          "emitters.5.modules.noise",
+          "emitters.6.modules.textureSheetAnimation"
+        ],
+        "warnings": [
+          "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping.",
+          "noise has partial runtime export support; validate authored subfields before shipping.",
+          "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping.",
+          "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping.",
+          "noise has partial runtime export support; validate authored subfields before shipping.",
+          "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+        ],
+        "notes": [
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+          "[pixi2d] depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering."
+        ]
+      },
+      "validation": {
+        "valid": true,
+        "errors": [],
+        "warnings": [
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.0.modules.textureSheetAnimation",
+            "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+          },
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.1.modules.noise",
+            "message": "noise has partial runtime export support; validate authored subfields before shipping."
+          },
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.1.modules.textureSheetAnimation",
+            "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+          },
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.2.modules.textureSheetAnimation",
+            "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+          },
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.5.modules.noise",
+            "message": "noise has partial runtime export support; validate authored subfields before shipping."
+          },
+          {
+            "severity": "warning",
+            "code": "unsupported-module",
+            "path": "emitters.6.modules.textureSheetAnimation",
+            "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+          }
+        ],
+        "infos": [
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.0.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.1.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.2.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.3.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.4.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.5.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          },
+          {
+            "severity": "info",
+            "code": "unsupported-module",
+            "path": "emitters.6.render.depthTest",
+            "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+            "backend": "pixi2d"
+          }
+        ],
+        "blockers": []
+      }
+    }
+  ],
+  "assets": [
+    {
+      "id": "smoke-puff",
+      "type": "texture",
+      "path": "textures/smoke-puff.png"
+    },
+    {
+      "id": "flame-lick-sheet",
+      "type": "texture",
+      "path": "textures/flame-lick-sheet.png"
+    },
+    {
+      "id": "flash-star",
+      "type": "texture",
+      "path": "textures/flash-star.png"
+    },
+    {
+      "id": "spark-streak",
+      "type": "texture",
+      "path": "textures/spark-streak.png"
+    },
+    {
+      "id": "flame-sheet",
+      "type": "texture",
+      "path": "textures/flame-sheet.png"
+    },
+    {
+      "id": "shockwave-ring",
+      "type": "texture",
+      "path": "textures/shockwave-ring.png"
+    },
+    {
+      "id": "glass-shard",
+      "type": "texture",
+      "path": "textures/glass-shard.png"
+    }
+  ],
+  "validation": {
+    "valid": true,
+    "errors": [],
+    "warnings": [
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.0.modules.textureSheetAnimation",
+        "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+      },
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.1.modules.noise",
+        "message": "noise has partial runtime export support; validate authored subfields before shipping."
+      },
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.1.modules.textureSheetAnimation",
+        "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+      },
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.3.modules.noise",
+        "message": "noise has partial runtime export support; validate authored subfields before shipping."
+      },
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.1.modules.textureSheetAnimation",
+        "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+      },
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.2.modules.inheritVelocity",
+        "message": "inheritVelocity has partial runtime export support; validate authored subfields before shipping."
+      },
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.3.modules.textureSheetAnimation",
+        "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+      },
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.0.modules.textureSheetAnimation",
+        "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+      },
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.1.modules.noise",
+        "message": "noise has partial runtime export support; validate authored subfields before shipping."
+      },
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.1.modules.textureSheetAnimation",
+        "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+      },
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.2.modules.textureSheetAnimation",
+        "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+      },
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.5.modules.noise",
+        "message": "noise has partial runtime export support; validate authored subfields before shipping."
+      },
+      {
+        "severity": "warning",
+        "code": "unsupported-module",
+        "path": "emitters.6.modules.textureSheetAnimation",
+        "message": "textureSheetAnimation has partial runtime export support; validate authored subfields before shipping."
+      }
+    ],
+    "infos": [
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.0.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.1.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.2.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.3.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.0.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.1.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.2.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.3.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.4.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.0.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.1.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.2.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.3.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.4.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.5.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      },
+      {
+        "severity": "info",
+        "code": "unsupported-module",
+        "path": "emitters.6.render.depthTest",
+        "message": "depthTest exports as deterministic Pixi 2.5D draw-order/ink semantics, not GPU depth-buffer rendering.",
+        "backend": "pixi2d"
+      }
+    ],
+    "blockers": []
+  }
+}

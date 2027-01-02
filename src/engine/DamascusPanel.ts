@@ -5,7 +5,7 @@ import { createShadow } from './DamascusShadow';
 // All effects live in the same coordinate system as the original ink, including the sword edge.
 export function createPanelRenderer(canvas: HTMLCanvasElement, art: HTMLImageElement,
   faces: Record<'blink' | 'smile' | 'speaking', HTMLImageElement>, timing: ReturnType<typeof shotTiming>) {
-  const ctx = canvas.getContext('2d', { alpha: false })!;
+  const ctx = canvas.getContext('2d')!;
   const { camera, effects: { lights, dust, glint, smoke } } = damascusShot;
   const shadow = createShadow();
   const eyes = new Path2D('M783 221 Q807 185 846 197 L880 202 L909 193 L916 210 L913 253 L880 254 L870 242 L853 259 L789 254Z');
@@ -46,6 +46,8 @@ export function createPanelRenderer(canvas: HTMLCanvasElement, art: HTMLImageEle
       canvas.height = height;
     }
     ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
     ctx.scale(width / w, height / h);
     ctx.translate(camera.x * (1 - frame.zoom), camera.y * (1 - frame.zoom));
     ctx.scale(frame.zoom, frame.zoom);
@@ -84,13 +86,14 @@ export function createPanelRenderer(canvas: HTMLCanvasElement, art: HTMLImageEle
       band.addColorStop(0, '#fff3d300');
       band.addColorStop(0.5, '#fffdf1');
       band.addColorStop(1, '#fff3d300');
+      ctx.save();
       ctx.globalAlpha = 0.95;
       ctx.strokeStyle = band;
       ctx.lineWidth = 6;
       ctx.shadowBlur = 20;
       ctx.shadowColor = '#ffe1a3';
       ctx.stroke(blade);
-      ctx.shadowBlur = 0;
+      ctx.restore();
     }
 
     // Blue stage smoke rolls along the bottom of the courtyard.
@@ -106,6 +109,7 @@ export function createPanelRenderer(canvas: HTMLCanvasElement, art: HTMLImageEle
       ctx.fillStyle = haze;
       ctx.fillRect(x - 330, y - 330, 660, 660);
     }
+    ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
     return frame;
   };

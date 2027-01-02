@@ -1,6 +1,6 @@
 # Djinns — Game Design Document (GDD)
 
-> **Documents compagnons :** *Lore.md & Scénario.md*  
+> **Documents compagnons :** [lore.md](lore.md), [scenario.md](scenario.md) & [balancing.md](balancing.md)  
 > **Approche de production :** Vertical slice Acte 1 chapitres 2 et 3\. Puis approche itérative, chapitre par chapitre.
 
 **Sommaire**
@@ -320,11 +320,13 @@ Gagner de l’expérience avec un djinn lié fait progresser sa maîtrise. Une f
 
 Chaque personnage a les statistiques suivantes :
 
-- **Vitalité :** Détermine les HP.  
+- **Vitalité :** Détermine les HP (`PV max = Vitalité × 6`).  
 - **Force :** Détermine la puissance d’attaque et d’aptitude physique.  
-- **Agilité :** Détermine la rapidité, la précision et la probabilité d’esquiver les attaques/aptitudes.  
+- **Agilité :** Détermine la rapidité sur la timeline, la précision et la probabilité d’esquiver les attaques/aptitudes.  
 - **Intelligence :** Détermine la puissance d’aptitude magique.  
-- **Volonté :** Détermine les AP.
+- **Volonté :** Détermine les AP (`AP max = Volonté × 3`).
+
+**Étalonnage de référence (niveau 1) :** **Cassim** sert de gabarit équilibré avec **`10` dans chaque statistique** (`VIT 10 · FOR 10 · AGI 10 · INT 10 · VOL 10`, soit `60 PV` et `30 AP`). Les autres protagonistes et les ennemis s’écartent de cette base selon leur rôle (par ex. **Mahdi** plus agile mais un peu moins fort et robuste). L’ensemble des tables chiffrées (personnages, ennemis, boss, objets et formules détaillées) est regroupé dans [balancing.md](balancing.md).
 
 ### 2.6 Équipe
 

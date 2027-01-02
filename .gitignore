@@ -10,3 +10,6 @@ sources/3d/mixamo-upload/
 
 # Essais de casting vocal intermediaires
 sources/audio/voices/casting/
+
+# Exports intermediaires NixieFX (copies dans public/vfx)
+sources/vfx/out/

@@ -69,7 +69,7 @@ it('displays Objet amplifié and Fiole de Feu action summaries with fire styling
     element: 'fire',
     targetId: 'al-ras-left',
     kind: 'damage',
-    amount: 24,
+    amount: 18,
     defeated: false,
     blocked: false,
   };
@@ -79,7 +79,7 @@ it('displays Objet amplifié and Fiole de Feu action summaries with fire styling
   );
   expect(markup).toContain('data-element="fire"');
   expect(markup).toContain('Objet amplifié');
-  expect(markup).toContain('Fiole de Feu (+20 %) : Sbire d’Al Ras perd 24 PV.');
+  expect(markup).toContain('Fiole de Feu (+20 %) : Sbire d’Al Ras perd 18 PV.');
 });
 
 it('displays Sablier de stase delay summary', () => {

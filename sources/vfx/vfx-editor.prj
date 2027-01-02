@@ -1,0 +1,17 @@
+{
+  "app": "vfx-editor",
+  "kind": "project",
+  "version": 1,
+  "id": "djinns-vfx",
+  "name": "Djinns VFX",
+  "settings": {
+    "effectDataPath": "effects",
+    "outputPath": "out/vfx",
+    "assetRootPath": "assets",
+    "materialsFolder": "materials",
+    "allowExternalOutput": false,
+    "lastEffectFile": "fire-vial-impact.json"
+  },
+  "createdAt": "2027-01-02T07:20:00.000Z",
+  "updatedAt": "2027-01-02T07:20:00.000Z"
+}

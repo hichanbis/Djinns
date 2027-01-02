@@ -1,4 +1,4 @@
-import { AnimationClip, Group, InstancedMesh, MathUtils, Matrix4, Mesh, Object3D, PerspectiveCamera, PointLight, Scene, Vector3 } from 'three';
+import { AnimationClip, Group, MathUtils, Object3D, PerspectiveCamera, PointLight, Scene, Vector3 } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createAmbushBattle } from '../core/battle/ambush';
 import { BalaBattleScene } from './BalaBattleScene';
@@ -247,10 +247,7 @@ it.each([['cassim', false], ['mahdi', false], ['mahdi', true]] as const)(
   scene.enter(cassim, mahdi, [leader, guard]);
   const home = actor.root.position.clone();
   const vial = world.getObjectByName('FireVial')!;
-  const wake = world.getObjectByName('VialWake') as Mesh;
   const light = world.getObjectByName('VialLight') as PointLight;
-  const burst = world.getObjectByName('VialFlame')!;
-  const splash = world.getObjectByName('VialSplash') as InstancedMesh;
 
   const resolving = {
     ...createAmbushBattle(),
@@ -287,18 +284,8 @@ it.each([['cassim', false], ['mahdi', false], ['mahdi', true]] as const)(
   expect(vial.visible).toBe(true);
   expect(vial.position.x).toBeGreaterThan(held.x + 1);
   expect(vial.position.x).toBeLessThan(leader.root.position.x);
-  expect(wake.visible).toBe(!reduced);
-  expect(splash.visible).toBe(false);
   expect(scene.localHeat.strength > 0).toBe(!reduced);
   if (!reduced) expect(scene.localHeat.tail.x).toBeLessThan(scene.localHeat.head.x);
-  if (!reduced) {
-    const strip = wake.geometry.attributes.position;
-    const head = new Vector3().fromBufferAttribute(strip, 0)
-      .lerp(new Vector3().fromBufferAttribute(strip, strip.count / 2), .5);
-    expect(head.distanceTo(vial.position)).toBeLessThan(.001);
-    expect(strip.getX(strip.count - 1)).toBeLessThan(head.x - 1);
-  }
-  expect(burst.visible).toBe(false);
   expect(light.position).toEqual(vial.position);
   expect(onImpact).not.toHaveBeenCalled();
 
@@ -306,10 +293,6 @@ it.each([['cassim', false], ['mahdi', false], ['mahdi', true]] as const)(
   scene.update(1 / 60, 720);
   expect(actor.root.position).toEqual(home);
   expect(vial.visible).toBe(false);
-  expect(burst.visible).toBe(true);
-  expect(splash.visible).toBe(true);
-  expect(splash.count).toBeGreaterThan(0);
-  expect(world.getObjectByName('VialFragments')?.visible).toBe(!reduced);
   expect(light.intensity > 0).toBe(!reduced);
   expect(onImpact).toHaveBeenCalledExactlyOnceWith(1);
   expect(onWeapon).toHaveBeenCalledWith('hit', actorId === 'mahdi' ? 'light' : 'medium');
@@ -317,20 +300,13 @@ it.each([['cassim', false], ['mahdi', false], ['mahdi', true]] as const)(
 
   clock.mockReturnValue(1410);
   scene.update(1 / 60, 720);
-  const fuel = splash.geometry.attributes.fuel;
-  const shapes = () => Array.from({ length: splash.count }, (_, i) => fuel.getZ(i));
-  expect(shapes().includes(1)).toBe(!reduced);
-  expect(wake.visible).toBe(false);
   if (!reduced) expect(scene.localHeat.tail.y).toBeGreaterThan(scene.localHeat.head.y);
 
-  // During recovery, only the fire on the recoiling chest remains.
+  // During recovery, heat plume and point light track the recoiling chest.
   chest.position.x += .65;
   clock.mockReturnValue(1730);
   scene.update(1 / 60, 720);
-  expect([...new Set(shapes())]).toEqual([2]);
-  const pose = new Matrix4();
-  splash.getMatrixAt(0, pose);
-  expect(new Vector3().setFromMatrixPosition(pose).distanceTo(chest.getWorldPosition(new Vector3()))).toBeLessThan(.5);
+  if (!reduced) expect(scene.localHeat.head.distanceTo(chest.getWorldPosition(new Vector3()))).toBeLessThan(.6);
 
   clock.mockReturnValue(1900);
   scene.update(1 / 60, 720);
@@ -346,5 +322,5 @@ it.each([['cassim', false], ['mahdi', false], ['mahdi', true]] as const)(
   scene.dispose();
   expect(world.getObjectByName('FireVial')).toBeUndefined();
   expect(world.getObjectByName('VialLight')).toBeUndefined();
-  expect(world.getObjectByName('VialSplash')).toBeUndefined();
+  expect(world.getObjectByName('FireVialVfx')).toBeUndefined();
 });

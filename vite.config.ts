@@ -5,8 +5,8 @@ import { realpathSync } from 'node:fs';
 export default defineConfig({
   plugins: [react()],
   base: './',
-  // The reference art directory may be a junction into the local Drive mirror.
-  server: { fs: { allow: ['.', realpathSync('references/concept-art')] } },
+  // The references directory may be a junction into the local Drive mirror.
+  server: { fs: { allow: ['.', realpathSync('references')] } },
   build: {
     outDir: 'dist',
     sourcemap: true

@@ -1,3 +1,4 @@
+import { BALANCING } from '../balancing';
 import {
   BATTLE_ITEM_ORDER,
   BATTLE_ITEMS,
@@ -120,14 +121,16 @@ const timelineCommand: Record<BattleCommandId, CommandKind> = {
 };
 
 type CombatantProfile = Pick<AmbushCombatant,
-  'id' | 'name' | 'team' | 'vitality' | 'strength' | 'agility' | 'intelligence' | 'willpower'
->;
+  'id' | 'name' | 'team' | 'vitality' | 'strength' | 'agility' | 'intelligence' | 'willpower' | 'maxBreakGauge'
+> & {
+  readonly weaknesses: readonly ElementType[];
+};
 
 const profiles: readonly CombatantProfile[] = [
-  { id: 'cassim', name: 'Cassim', team: 'player', vitality: 16, strength: 16, agility: 19, intelligence: 10, willpower: 8 },
-  { id: 'mahdi', name: 'Mahdi', team: 'player', vitality: 14, strength: 14, agility: 17, intelligence: 10, willpower: 7 },
-  { id: 'al-ras-leader', name: 'Homme d’Al Ras', team: 'enemy', vitality: 12, strength: 12, agility: 15, intelligence: 6, willpower: 0 },
-  { id: 'al-ras-left', name: 'Sbire d’Al Ras', team: 'enemy', vitality: 10, strength: 10, agility: 12, intelligence: 4, willpower: 0 },
+  { ...BALANCING.protagonists.cassim, team: 'player', maxBreakGauge: 1, weaknesses: [] },
+  { ...BALANCING.protagonists.mahdi, team: 'player', maxBreakGauge: 1, weaknesses: [] },
+  { ...BALANCING.enemies['al-ras-leader'], team: 'enemy' },
+  { ...BALANCING.enemies['al-ras-left'], team: 'enemy' },
 ];
 
 function createCombatant(profile: CombatantProfile): AmbushCombatant {
@@ -144,13 +147,13 @@ function createCombatant(profile: CombatantProfile): AmbushCombatant {
     isGuarding: false,
     stasisDelayed: false,
     pendingAction: null,
-    breakGauge: 1,
-    maxBreakGauge: 1,
+    breakGauge: profile.maxBreakGauge,
+    maxBreakGauge: profile.maxBreakGauge,
     brokenTurns: 0,
     isEnhanced: false,
     enhanceHpCostPct: 0,
     enhancePowerPct: 0,
-    weaknesses: [],
+    weaknesses: [...profile.weaknesses],
   };
 }
 

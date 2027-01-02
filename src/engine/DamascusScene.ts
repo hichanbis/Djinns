@@ -72,7 +72,7 @@ export async function loadIllustrations() {
 }
 
 export function createScene(canvas: HTMLCanvasElement, images: Record<string, HTMLImageElement>, scene: Sequence) {
-  const ctx = canvas.getContext('2d', { alpha: false })!;
+  const ctx = canvas.getContext('2d')!;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const faces = damascusShot.faces;
   const closeup = createPanelRenderer(canvas, images[damascusShot.image], {
@@ -106,6 +106,8 @@ export function createScene(canvas: HTMLCanvasElement, images: Record<string, HT
     }
     const { zoom, dx, dy } = camera(frame, still);
     ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
     ctx.scale(width / 1600, height / 900);
     ctx.translate(dx, dy);
     ctx.scale(zoom, zoom);
@@ -121,6 +123,7 @@ export function createScene(canvas: HTMLCanvasElement, images: Record<string, HT
       if (id === '02' && !still) courtyardShadow(ctx, panelTwoShadowPose(time, false));
     }
     effects(ctx, id, still ? 0 : time, still);
+    ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
     if (time < dissolve) {
       const progress = time / dissolve;

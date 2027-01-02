@@ -57,13 +57,13 @@ describe('Catalogue GDD des aptitudes et objets', () => {
       name: 'Remède faible', maxStack: 10, power: 30, amplifiable: true, outOfCombat: true,
     });
     expect(BATTLE_ITEMS.fire_vial).toMatchObject({
-      name: 'Fiole de Feu', maxStack: 10, element: 'fire', amplifiable: true, outOfCombat: false,
+      name: 'Fiole de Feu', maxStack: 10, power: 15, element: 'fire', amplifiable: true, outOfCombat: false,
     });
     expect(BATTLE_ITEMS.stasis_hourglass).toMatchObject({
       name: 'Sablier de stase', maxStack: 5, power: 1, category: 'delay', amplifiable: false, outOfCombat: false,
     });
     expect(getAmplifiedItemPower(BATTLE_ITEMS.remedy_weak.power)).toBe(36);
-    expect(getAmplifiedItemPower(BATTLE_ITEMS.fire_vial.power)).toBe(24);
+    expect(getAmplifiedItemPower(BATTLE_ITEMS.fire_vial.power)).toBe(18);
     expect(getOutOfCombatBattleItems(INITIAL_INVENTORY).map(({ item, quantity }) => [item.id, quantity]))
       .toEqual([['remedy_weak', 3]]);
   });

@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "nixie-fx-authoring": {
+      "commit": "35fb0ff65385618fb8dde38edf336d81e4a5791b",
+      "computedHash": "0da6dced4c693fe839fd17eee0b439c9bdad46b92260c2564b9381e13f0c03e9",
+      "skillPath": "skills/nixie-fx-authoring/SKILL.md",
+      "source": "azakhary/nixie-fx",
+      "sourceType": "github"
+    },
+    "nixie-fx-runtime": {
+      "commit": "35fb0ff65385618fb8dde38edf336d81e4a5791b",
+      "computedHash": "0525d1a981bde2c1af6f4d23d2b7ef53f4a79f082f2165f6a42141325c4956f6",
+      "skillPath": "skills/nixie-fx-runtime/SKILL.md",
+      "source": "azakhary/nixie-fx",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
