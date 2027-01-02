@@ -99,6 +99,10 @@ export function puppetPartMatrices(root: Matrix2D, pose: ReturnType<typeof shado
   return { body: root, head, left, claw, right, talon };
 }
 
+function toDomMatrix(m: Matrix2D): DOMMatrix2DInit {
+  return typeof DOMMatrix === 'function' ? new DOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f]) : m;
+}
+
 function makeSilhouette() {
   const body = new Path2D(shadowPaths.body);
   const head = new Path2D(shadowPaths.head);
@@ -109,12 +113,12 @@ function makeSilhouette() {
   return (root: Matrix2D, pose: ReturnType<typeof shadowPose>) => {
     const m = puppetPartMatrices(root, pose);
     const silhouette = new Path2D();
-    silhouette.addPath(body, m.body);
-    silhouette.addPath(head, m.head);
-    silhouette.addPath(left, m.left);
-    silhouette.addPath(claw, m.claw);
-    silhouette.addPath(right, m.right);
-    silhouette.addPath(talon, m.talon);
+    silhouette.addPath(body, toDomMatrix(m.body));
+    silhouette.addPath(head, toDomMatrix(m.head));
+    silhouette.addPath(left, toDomMatrix(m.left));
+    silhouette.addPath(claw, toDomMatrix(m.claw));
+    silhouette.addPath(right, toDomMatrix(m.right));
+    silhouette.addPath(talon, toDomMatrix(m.talon));
     return silhouette;
   };
 }
